@@ -189,6 +189,6 @@ fn renderBackground(self: *Button, currentFrame: *graphics.vulkan.Frame, mousePo
 }
 
 pub fn getTooltip(self: *Button, _: Vec2f) ?[]const u8 {
-    //if (!self.disabled) return null;
+    if (!self.disabled) return null;
     return self.disabledReason;
 }
