@@ -130,7 +130,7 @@ fn resolutionScaleCallback(newValue: u16) void {
 	main.window.glfw_callbacks.framebufferSize(null, main.window.width, main.window.height);
 }
 
-fn windowDecorationsCallback(newValue: bool) void  {
+fn windowDecorationsCallback(newValue: bool) void {
 	settings.windowDecorations = newValue;
 	settings.save();
 	main.Window.setWindowDecoration(newValue);
