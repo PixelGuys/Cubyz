@@ -7,8 +7,7 @@
 	.onTick = .{.type = .spawn_structure, .sbb = .{
 		.structure = "cubyz:cactus/saguaro",
 		.placeMode = .degradable,
-		.duringWorldGeneration = false,
-		.chance = 0.01,
+		.averageSpawnSeconds = 600,
 	}},
 	.selectionCapabilities = .{.toolEffective},
 	.replaceable = true,

@@ -166,10 +166,15 @@ pub const Blueprint = struct { // MARK: Blueprint
 
 	pub const PasteFlags = struct {
 		preserveVoid: bool = false,
-		preserveTerrain: bool = false,
 	};
 
-	pub fn paste(self: Blueprint, pos: Vec3i, flags: PasteFlags) void {
+	pub fn paste(self: Blueprint, pos: Vec3i, flags: PasteFlags, mode: PasteMode) void {
+		switch (mode) {
+			inline else => |comptimeMode| _paste(self, pos, flags, comptimeMode),
+		}
+	}
+
+	fn _paste(self: Blueprint, pos: Vec3i, flags: PasteFlags, comptime mode: PasteMode) void {
 		const startX = pos[0];
 		const startY = pos[1];
 		const startZ = pos[2];
@@ -187,11 +192,9 @@ pub const Blueprint = struct { // MARK: Blueprint
 					if (block.typ == voidType and !flags.preserveVoid) continue;
 
 					while (true) {
-						const oldBlock = main.server.world.?.getBlock(@intCast(worldX), @intCast(worldY), @intCast(worldZ));
-						if (oldBlock) |_oldBlock| {
-							if (!_oldBlock.degradable() and flags.preserveTerrain) break;
-						}
-						if (main.server.world.?.cmpxchgBlock(worldX, worldY, worldZ, oldBlock, block, .noUpdate) == null) {
+						const oldBlock = main.server.ServerWorld.getOrGenerateBlock(@intCast(worldX), @intCast(worldY), @intCast(worldZ));
+						if (mode == .degradable and !oldBlock.degradable()) break;
+						if (main.server.world.?.cmpxchgBlock(worldX, worldY, worldZ, oldBlock, block, .{.updateNeighbors = false}) == null) {
 							break;
 						}
 					}

@@ -1,12 +1,13 @@
 const std = @import("std");
 
 const main = @import("main");
+const server = main.server;
 const Vec3i = main.vec.Vec3i;
 const SbbGen = main.server.terrain.structures.simple_structures.SbbGen;
 const SimpleStructureModel = main.server.terrain.biomes.SimpleStructureModel;
 
 sbb: *SbbGen,
-chance: f32,
+averageSpawnSeconds: f32,
 
 pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*@This() {
 	const result = main.worldArena.create(@This());
@@ -18,7 +19,7 @@ pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*@This() {
 		return null;
 	};
 	result.sbb = vtableModel;
-	result.chance = sbbZon.get(f32, "chance") orelse {
+	result.averageSpawnSeconds = sbbZon.get(f32, "averageSpawnSeconds") orelse {
 		std.log.err("Missing field \"chance\" for spawn_structure event", .{});
 		return null;
 	};
@@ -26,11 +27,19 @@ pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*@This() {
 }
 
 pub fn run(self: *@This(), params: main.callbacks.ServerBlockCallback.Params) main.callbacks.Result {
+	const tickSpeed = server.world.?.tickSpeed.load(.monotonic);
+	const tickedBlocksInChunkPerSecond = tickSpeed*server.updatesPerSec;
+
+	const blocksInChunk = 32*32*32;
+	const blockTickChancePerSecond = @as(f32, @floatFromInt(tickedBlocksInChunkPerSecond))/blocksInChunk;
+
+	const expectedBlockTicksInDuration = blockTickChancePerSecond*self.averageSpawnSeconds;
+	const spawnChancePerBlockTick = 1/expectedBlockTicksInDuration;
 
 	// copied from SimpleStructureGen.generate.
 	const randomValue = main.random.nextFloat(&main.seed);
-	if (randomValue < self.chance) {
-		self.sbb.placeSbb(self.sbb.structureRef, Vec3i{params.blockPos.x, params.blockPos.y, params.blockPos.z}, null, self.sbb.rotation.getInitialRotation(&main.seed), params.chunk, &main.seed);
+	if (randomValue < spawnChancePerBlockTick) {
+		self.sbb.placeSbb(Vec3i{params.blockPos.x, params.blockPos.y, params.blockPos.z}, null, self.sbb.rotation.getInitialRotation(&main.seed), Vec3i{params.chunk.super.pos.wx, params.chunk.super.pos.wy, params.chunk.super.pos.wz}, &main.seed);
 	}
 
 	return .handled;

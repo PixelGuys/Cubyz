@@ -23,7 +23,7 @@ pub fn execute(_: Args, source: Source) void {
 		defer action.deinit();
 
 		const redo = Blueprint.capture(main.globalAllocator, action.selection());
-		action.blueprint.paste(action.position, .{.preserveVoid = true});
+		action.blueprint.paste(action.position, .{.preserveVoid = true}, .all);
 
 		switch (redo) {
 			.success => |blueprint| {

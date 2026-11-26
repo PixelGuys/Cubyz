@@ -9,8 +9,7 @@
 		.sbb = .{
 			.structure = "cubyz:tree/oak/white",
 			.placeMode = .degradable,
-			.duringWorldGeneration = false,
-			.chance = 0.03,
+			.averageSpawnSeconds = 600,
 		},
 	},
 	.selectionCapabilities = .{.toolEffective},

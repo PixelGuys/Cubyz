@@ -39,7 +39,7 @@ pub fn execute(args: Args, source: Source) void {
 			},
 		}
 
-		clipboard.paste(pos, .{.preserveVoid = args.@"/paste [-v|--keep-void]".void != null});
+		clipboard.paste(pos, .{.preserveVoid = args.@"/paste [-v|--keep-void]".void != null}, .all);
 	} else {
 		user.sendMessage("#ff0000Error: No clipboard content to paste.", .{});
 	}

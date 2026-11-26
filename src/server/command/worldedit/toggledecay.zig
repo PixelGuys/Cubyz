@@ -66,7 +66,7 @@ pub fn execute(args: Args, source: Source) void {
 
 			const posStart: Vec3i = @min(pos1, pos2);
 
-			blueprint.paste(posStart, .{.preserveVoid = true});
+			blueprint.paste(posStart, .{.preserveVoid = true}, .all);
 			blueprint.deinit(main.stackAllocator);
 
 			return user.sendMessage("#00ff00Selection modified. History entry created.", .{});

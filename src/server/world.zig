@@ -1046,7 +1046,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		try files.cubyzDir().write(itemsPath, itemDropData.data.items);
 	}
 
-	fn getOrGenerateBlock(wx: i32, wy: i32, wz: i32) Block {
+	pub fn getOrGenerateBlock(wx: i32, wy: i32, wz: i32) Block {
 		const pos = chunk.ChunkPosition.initFromWorldPos(.{wx, wy, wz}, 1);
 		const ch = ChunkManager.getOrGenerateChunkAndIncreaseRefCount(pos);
 		defer ch.decreaseRefCount();
@@ -1214,10 +1214,12 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		return block;
 	}
 
-	const BlockUpdateMode = enum { updateNeighbors, noUpdate };
+	const BlockUpdateFlags = struct {
+		updateNeighbors: bool = true,
+	};
 
 	/// Returns the actual block on failure
-	pub fn cmpxchgBlock(self: *ServerWorld, wx: i32, wy: i32, wz: i32, oldBlock: ?Block, _newBlock: Block, comptime blockUpdateMode: BlockUpdateMode) ?Block {
+	pub fn cmpxchgBlock(self: *ServerWorld, wx: i32, wy: i32, wz: i32, oldBlock: ?Block, _newBlock: Block, blockUpdateFlags: BlockUpdateFlags) ?Block {
 		main.sync.threadContext.assertCorrectContext(.server);
 		const baseChunk = ChunkManager.getOrGenerateChunkAndIncreaseRefCount(.{.wx = wx & ~@as(i32, chunk.chunkMask), .wy = wy & ~@as(i32, chunk.chunkMask), .wz = wz & ~@as(i32, chunk.chunkMask), .voxelSize = 1});
 		defer baseChunk.decreaseRefCount();
@@ -1295,7 +1297,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 				});
 			}
 		}
-		if (blockUpdateMode == .updateNeighbors) {
+		if (blockUpdateFlags.updateNeighbors) {
 			self.triggerNeighborBlockUpdates(wx, wy, wz);
 		}
 
@@ -1320,8 +1322,8 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 	}
 
-	pub fn updateBlock(self: *ServerWorld, wx: i32, wy: i32, wz: i32, newBlock: Block, comptime blockUpdateMode: BlockUpdateMode) void {
-		_ = self.cmpxchgBlock(wx, wy, wz, null, newBlock, blockUpdateMode);
+	pub fn updateBlock(self: *ServerWorld, wx: i32, wy: i32, wz: i32, newBlock: Block, comptime blockUpdateFlags: BlockUpdateFlags) void {
+		_ = self.cmpxchgBlock(wx, wy, wz, null, newBlock, blockUpdateFlags);
 	}
 
 	pub fn queueChunkUpdateAndDecreaseRefCount(self: *ServerWorld, ch: *ServerChunk) void {
