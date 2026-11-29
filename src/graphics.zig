@@ -1671,6 +1671,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 		lastFrameFreed: usize,
 		capacity: u31,
 		used: u31,
+		granularity: u31, // Align the start of allocations to allow uploading them without causing problems
 		binding: c_uint,
 		stagingBuffer: ?vulkan.Buffer.Staging = null,
 		options: Options,
@@ -1704,8 +1705,10 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 			self.createBuffer(size);
 			self.activeFreeList = 0;
 			if (main.settings.launch_config.vulkanTestingMode) {
+				self.granularity = @max(1, @as(u31, @intCast(vulkan.deviceProperties.v10.limits.nonCoherentAtomSize)) >> @ctz(@as(usize, @sizeOf(Entry))));
 				self.lastFrameFreed = vulkan.gpu_garbage_collection.currentFrame;
 			} else {
+				self.granularity = 1;
 				for (&self.fences) |*fence| {
 					fence.* = c.glFenceSync(c.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 				}
@@ -1767,22 +1770,25 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 		}
 
 		pub fn rawAlloc(self: *Self, size: u31) SubAllocation {
+			const sizeWithGranularity = std.mem.alignForward(u31, size, self.granularity);
 			self.processFreeLists();
 			var smallestBlock: ?*SubAllocation = null;
 			for (self.freeBlocks.items, 0..) |*block, i| {
-				if (size == block.len) {
+				if (sizeWithGranularity == block.len) {
 					self.used += size;
-					return self.freeBlocks.swapRemove(i);
+					var result = self.freeBlocks.swapRemove(i);
+					result.len = size;
+					return result;
 				}
-				if (size < block.len and if (smallestBlock) |_smallestBlock| block.len < _smallestBlock.len else true) {
+				if (sizeWithGranularity < block.len and if (smallestBlock) |_smallestBlock| block.len < _smallestBlock.len else true) {
 					smallestBlock = block;
 				}
 			}
 			if (smallestBlock) |block| {
 				const result = SubAllocation{.start = block.start, .len = size};
-				block.start += size;
-				block.len -= size;
-				self.used += size;
+				block.start += sizeWithGranularity;
+				block.len -= sizeWithGranularity;
+				self.used += sizeWithGranularity;
 				return result;
 			} else {
 				std.log.info("Resizing internal mesh buffer from {} MiB to {} MiB", .{@as(usize, self.capacity)*@sizeOf(Entry) >> 20, (@as(usize, self.capacity)*@sizeOf(Entry) >> 20)*2});
@@ -1828,8 +1834,9 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 
 		fn finalFree(self: *Self, _allocation: SubAllocation) void {
 			if (_allocation.len == 0) return;
-			self.used -= _allocation.len;
 			var allocation = _allocation;
+			allocation.len = std.mem.alignForward(u31, _allocation.len, self.granularity);
+			self.used -= _allocation.len;
 			for (self.freeBlocks.items, 0..) |*block, i| {
 				if (allocation.start + allocation.len == block.start) {
 					allocation.len += block.len;
