@@ -1043,6 +1043,7 @@ pub const Buffer = struct { // MARK: Buffer
 	allocation: c.VmaAllocation,
 
 	const BufferOptions = struct {
+		deviceUploadFrequency: enum {once, regularly, everyFrame},
 		usage: c.VkBufferUsageFlags,
 		hostAccessible: bool = false,
 		alignment: usize = 0,
@@ -1286,7 +1287,11 @@ pub const Image = struct { // MARK: Image
 
 	pub fn uploadData(self: Image, data: []const u8, config: UploadDataConfig) void {
 		if (data.len == 0) return;
-		const stagingBuffer: Buffer = .init(data.len, .{.usage = c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT, .hostAccessible = true});
+		const stagingBuffer: Buffer = .init(data.len, .{
+			.usage = c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+			.hostAccessible = true,
+			.deviceUploadFrequency = .once,
+		});
 		defer stagingBuffer.deferredDeinit();
 		var gpuMemory: ?*anyopaque = undefined;
 		checkResult(c.vmaMapMemory(gpu_allocator.handle, stagingBuffer.allocation, &gpuMemory));

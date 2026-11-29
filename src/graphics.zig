@@ -1548,7 +1548,10 @@ pub const VertexArray = struct { // MARK: VertexArray
 			result.indicesOffset = std.mem.alignForward(usize, data.len*@sizeOf(T), @alignOf(u32));
 			result.buffer = .init(
 				result.indicesOffset + indices.len*@sizeOf(u32),
-				.{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | c.VK_BUFFER_USAGE_INDEX_BUFFER_BIT},
+				.{
+					.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | c.VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+					.deviceUploadFrequency = .once,
+				},
 			);
 			result.buffer.uploadData(0, std.mem.sliceAsBytes(data));
 			result.buffer.uploadData(result.indicesOffset, std.mem.sliceAsBytes(indices));
@@ -1587,7 +1590,10 @@ pub const SSBO = struct { // MARK: SSBO
 	pub fn initStatic(comptime T: type, data: []const T) SSBO {
 		var self = SSBO{.bufferID = undefined};
 		if (main.settings.launch_config.vulkanTestingMode) {
-			self.buffer = .init(data.len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
+			self.buffer = .init(data.len*@sizeOf(T), .{
+				.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+				.deviceUploadFrequency = .once,
+			});
 			self.buffer.?.uploadData(0, std.mem.sliceAsBytes(data));
 		} else {
 			c.glGenBuffers(1, &self.bufferID);
@@ -1600,7 +1606,10 @@ pub const SSBO = struct { // MARK: SSBO
 	pub fn initStaticSize(comptime T: type, len: usize) SSBO {
 		var self = SSBO{.bufferID = undefined};
 		if (main.settings.launch_config.vulkanTestingMode) {
-			self.buffer = .init(len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
+			self.buffer = .init(len*@sizeOf(T), .{
+				.usage = c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+				.deviceUploadFrequency = .once,
+			});
 		} else {
 			c.glGenBuffers(1, &self.bufferID);
 			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.bufferID);
@@ -1612,7 +1621,10 @@ pub const SSBO = struct { // MARK: SSBO
 	pub fn initDynamicSize(comptime T: type, len: usize) SSBO {
 		var self = SSBO{.bufferID = undefined};
 		if (main.settings.launch_config.vulkanTestingMode) {
-			self.buffer = .init(len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
+			self.buffer = .init(len*@sizeOf(T), .{
+				.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+				.deviceUploadFrequency = .regularly,
+			});
 		} else {
 			c.glGenBuffers(1, &self.bufferID);
 			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.bufferID);
@@ -1685,6 +1697,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 			if (main.settings.launch_config.vulkanTestingMode) {
 				self.ssbo.buffer = .init(bytes, .{
 					.usage = @as(c.VkBufferUsageFlags, c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) | self.options.extraUsageFlags,
+					.deviceUploadFrequency = .regularly,
 				});
 			} else {
 				c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.ssbo.bufferID);
@@ -2687,6 +2700,7 @@ pub const frame_uniforms = struct { // MARK: frame_uniforms
 			for (&vulkanBuffers) |*buf| {
 				buf.* = .init(@sizeOf(Data), .{
 					.usage = c.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | c.VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+					.deviceUploadFrequency = .once,
 				});
 			}
 		} else {
@@ -2761,6 +2775,7 @@ pub const frame_uniforms = struct { // MARK: frame_uniforms
 			if (main.settings.launch_config.vulkanTestingMode) {
 				self.vulkanBuffer = .init(@sizeOf(Data), .{
 					.usage = c.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | c.VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+					.deviceUploadFrequency = .once,
 				});
 				self.vulkanBuffer.uploadData(0, std.mem.asBytes(&data));
 			} else {
