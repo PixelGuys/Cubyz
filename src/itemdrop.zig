@@ -666,7 +666,7 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 				const img = self.item.getImage();
 				const size = Vec3i{img.width, 1, img.height};
 				var dataSection = modelData.allocateAndMapRange(@intCast(3 + @reduce(.Mul, size)), &self.allocation);
-				defer modelData.unmapRange(dataSection, self.allocation);
+				defer modelData.unmapRange(dataSection);
 				dataSection[0] = @intCast(size[0]);
 				dataSection[1] = @intCast(size[1]);
 				dataSection[2] = @intCast(size[2]);

@@ -1685,7 +1685,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 		used: u31,
 		granularity: u31, // Align the start of allocations to allow uploading them without causing problems
 		binding: c_uint,
-		stagingBuffer: ?vulkan.Buffer.Staging = null,
+		stagingBuffer: ?vulkan.Buffer.Mapping = null,
 		options: Options,
 
 		const Self = @This();
@@ -1882,7 +1882,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 			allocation.* = self.rawAlloc(@intCast(len));
 			if (main.settings.launch_config.vulkanTestingMode) {
 				std.debug.assert(self.stagingBuffer == null);
-				self.stagingBuffer = vulkan.Buffer.createStagingBuffer(len*@sizeOf(Entry), .{.alignment = @alignOf(Entry)});
+				self.stagingBuffer = self.ssbo.buffer.?.map(@as(usize, allocation.start)*@sizeOf(Entry), len*@sizeOf(Entry), .{.alignment = @alignOf(Entry)});
 				return std.mem.bytesAsSlice(Entry, @as([]align(@alignOf(Entry)) u8, @alignCast(self.stagingBuffer.?.mapping)));
 			} else {
 				c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.ssbo.bufferID);
@@ -1896,11 +1896,11 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 			}
 		}
 
-		pub fn unmapRange(self: *Self, range: []Entry, allocation: SubAllocation) void {
+		pub fn unmapRange(self: *Self, range: []Entry) void {
 			if (range.len == 0) return;
 			if (main.settings.launch_config.vulkanTestingMode) {
 				std.debug.assert(std.meta.eql(self.stagingBuffer.?.mapping, std.mem.sliceAsBytes(range)));
-				self.ssbo.buffer.?.uploadAndDestroyStaging(self.stagingBuffer.?, @as(usize, allocation.start)*@sizeOf(Entry));
+				self.ssbo.buffer.?.unmap(self.stagingBuffer.?);
 				self.stagingBuffer = null;
 			} else {
 				c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.ssbo.bufferID);
