@@ -382,6 +382,11 @@ const optionalDeviceFeatures: DeviceFeatures = .{
 pub var enabledDeviceFeatures: DeviceFeatures = undefined;
 pub var deviceProperties: DeviceProperties = undefined;
 
+pub var additionalDeviceProperties: struct {
+	allMemoryIsHostVisible: bool,
+	memoryTypes: []const c.VkMemoryType,
+} = undefined;
+
 const QueueFamilyIndidices = struct {
 	graphicsFamily: ?u32 = null,
 	presentFamily: ?u32 = null,
@@ -532,6 +537,24 @@ fn createLogicalDevice() void {
 				}
 			}
 		}
+	}
+
+	var memProperties: c.VkPhysicalDeviceMemoryProperties = undefined;
+	c.vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);
+	additionalDeviceProperties.memoryTypes = main.globalArena.dupe(c.VkMemoryType, memProperties.memoryTypes[0..memProperties.memoryTypeCount]);
+
+	var isHostVisible: [memProperties.memoryHeaps.len]bool = @splat(false);
+	for(memProperties.memoryTypes[0..memProperties.memoryTypeCount]) |memType| {
+		isHostVisible[memType.heapIndex] = memType.propertyFlags & c.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT != 0;
+	}
+	var allMemoryIsHostVisible: bool = true;
+	for(0..memProperties.memoryHeapCount) |i| {
+		allMemoryIsHostVisible &= isHostVisible[i];
+	}
+
+	additionalDeviceProperties.allMemoryIsHostVisible = allMemoryIsHostVisible;
+	if (allMemoryIsHostVisible) {
+		std.log.info("All GPU memory is host-visible, skipping staging buffer for transfer.", .{});
 	}
 
 	const createInfo: c.VkDeviceCreateInfo = .{
