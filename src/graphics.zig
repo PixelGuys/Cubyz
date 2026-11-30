@@ -1786,11 +1786,17 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 				return result;
 			} else {
 				std.log.info("Resizing internal mesh buffer from {} MiB to {} MiB", .{@as(usize, self.capacity)*@sizeOf(Entry) >> 20, (@as(usize, self.capacity)*@sizeOf(Entry) >> 20)*2});
-				if (@as(usize, self.capacity)*@sizeOf(Entry)*2 > 1 << 31) @panic("OpenGL 2 GiB buffer size limit reached. Please lower your render distance.");
+				const oldCapacity = self.capacity;
+				var newCapacity = self.capacity*|2;
+				if (main.settings.launch_config.vulkanTestingMode) {
+					if (@as(usize, newCapacity)*@sizeOf(Entry) >= vulkan.deviceProperties.v10.limits.maxStorageBufferRange) newCapacity -= @sizeOf(Entry);
+					if (@as(usize, newCapacity)*@sizeOf(Entry) >= vulkan.deviceProperties.v10.limits.maxStorageBufferRange) @panic("Vulkan buffer size limit reached. Please lower your render distance.");
+				} else {
+					if (@as(usize, self.capacity)*@sizeOf(Entry)*2 > 1 << 31) @panic("OpenGL 2 GiB buffer size limit reached. Please lower your render distance.");
+				}
 				const oldBuffer = self.ssbo;
 				defer oldBuffer.deinit();
-				const oldCapacity = self.capacity;
-				self.createBuffer(self.capacity*|2); // TODO: Is there a way to free the old buffer before creating the new one?
+				self.createBuffer(newCapacity);
 				self.used += self.capacity - oldCapacity;
 				self.finalFree(.{.start = oldCapacity, .len = self.capacity - oldCapacity});
 
