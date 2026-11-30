@@ -39,7 +39,10 @@ pub fn run(self: *@This(), params: main.callbacks.ServerBlockCallback.Params) ma
 	// copied from SimpleStructureGen.generate.
 	const randomValue = main.random.nextFloat(&main.seed);
 	if (randomValue < spawnChancePerBlockTick) {
-		self.sbb.placeSbb(Vec3i{params.blockPos.x, params.blockPos.y, params.blockPos.z}, null, self.sbb.rotation.getInitialRotation(&main.seed), Vec3i{params.chunk.super.pos.wx, params.chunk.super.pos.wy, params.chunk.super.pos.wz}, &main.seed);
+		const placementPosition = Vec3i{params.blockPos.x, params.blockPos.y, params.blockPos.z};
+		const worldPos = Vec3i{params.chunk.super.pos.wx, params.chunk.super.pos.wy, params.chunk.super.pos.wz};
+
+		self.sbb.placeSbb(placementPosition, null, self.sbb.rotation.getInitialRotation(&main.seed), worldPos, &main.seed);
 	}
 
 	return .handled;
