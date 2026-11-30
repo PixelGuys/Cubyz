@@ -292,6 +292,34 @@ const deviceExtensions = blk: {
 	break :blk baseDeviceExtensions;
 };
 
+const DeviceProperties = struct {
+	v10: c.VkPhysicalDeviceProperties,
+	v11: c.VkPhysicalDeviceVulkan11Properties,
+	v12: c.VkPhysicalDeviceVulkan12Properties,
+	v13: c.VkPhysicalDeviceVulkan13Properties,
+
+	fn getFromDevice(dev: c.VkPhysicalDevice) DeviceProperties {
+		var self: DeviceProperties = undefined;
+		var properties: c.VkPhysicalDeviceProperties2 = .{
+			.sType = c.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+			.pNext = self.chain(),
+		};
+		c.vkGetPhysicalDeviceProperties2(dev, &properties);
+		self.v10 = properties.properties;
+		return self;
+	}
+
+	fn chain(self: *DeviceProperties) *anyopaque {
+		self.v11.sType = c.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES;
+		self.v11.pNext = &self.v12;
+		self.v12.sType = c.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES;
+		self.v12.pNext = &self.v13;
+		self.v13.sType = c.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES;
+		self.v13.pNext = null;
+		return &self.v11;
+	}
+};
+
 const DeviceFeatures = struct {
 	v10: c.VkPhysicalDeviceFeatures,
 	v11: c.VkPhysicalDeviceVulkan11Features,
@@ -353,6 +381,12 @@ const optionalDeviceFeatures: DeviceFeatures = .{
 };
 
 pub var enabledDeviceFeatures: DeviceFeatures = undefined;
+pub var deviceProperties: DeviceProperties = undefined;
+
+pub var additionalDeviceProperties: struct {
+	allMemoryIsHostVisible: bool,
+	memoryTypes: []const c.VkMemoryType,
+} = undefined;
 
 const QueueFamilyIndidices = struct {
 	graphicsFamily: ?u32 = null,
@@ -396,14 +430,13 @@ fn checkDeviceExtensionSupport(dev: c.VkPhysicalDevice) bool {
 }
 
 fn getDeviceScore(dev: c.VkPhysicalDevice) f32 {
-	var properties: c.VkPhysicalDeviceProperties = undefined;
-	c.vkGetPhysicalDeviceProperties(dev, &properties);
+	const properties: DeviceProperties = .getFromDevice(dev);
 	const features: DeviceFeatures = .getFromDevice(dev);
-	std.log.debug("Device: {s}", .{@as([*:0]const u8, @ptrCast(&properties.deviceName))});
+	std.log.debug("Device: {s}", .{@as([*:0]const u8, @ptrCast(&properties.v10.deviceName))});
 	std.log.debug("Properties: {}", .{properties});
 	std.log.debug("Features: {}", .{features});
 
-	const baseScore: f32 = switch (properties.deviceType) {
+	const baseScore: f32 = switch (properties.v10.deviceType) {
 		c.VK_PHYSICAL_DEVICE_TYPE_CPU => 1e-9,
 		c.VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU => 1e9,
 		c.VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU => 1,
@@ -489,6 +522,7 @@ fn createLogicalDevice() void {
 		});
 	}
 
+	deviceProperties = .getFromDevice(physicalDevice);
 	enabledDeviceFeatures = deviceFeatures;
 	const availableFeatures: DeviceFeatures = .getFromDevice(physicalDevice);
 	inline for (@typeInfo(@TypeOf(optionalDeviceFeatures)).@"struct".field_names) |ver| {
@@ -504,6 +538,24 @@ fn createLogicalDevice() void {
 				}
 			}
 		}
+	}
+
+	var memProperties: c.VkPhysicalDeviceMemoryProperties = undefined;
+	c.vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);
+	additionalDeviceProperties.memoryTypes = main.globalArena.dupe(c.VkMemoryType, memProperties.memoryTypes[0..memProperties.memoryTypeCount]);
+
+	var isHostVisible: [memProperties.memoryHeaps.len]bool = @splat(false);
+	for(memProperties.memoryTypes[0..memProperties.memoryTypeCount]) |memType| {
+		isHostVisible[memType.heapIndex] = memType.propertyFlags & c.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT != 0;
+	}
+	var allMemoryIsHostVisible: bool = true;
+	for(0..memProperties.memoryHeapCount) |i| {
+		allMemoryIsHostVisible &= isHostVisible[i];
+	}
+
+	additionalDeviceProperties.allMemoryIsHostVisible = allMemoryIsHostVisible;
+	if (allMemoryIsHostVisible) {
+		std.log.info("All GPU memory is host-visible, skipping staging buffer for transfer.", .{});
 	}
 
 	const createInfo: c.VkDeviceCreateInfo = .{
@@ -1013,8 +1065,11 @@ pub const CommandArena = struct { // MARK: CommandArena
 pub const Buffer = struct { // MARK: Buffer
 	handle: c.VkBuffer,
 	allocation: c.VmaAllocation,
+	hostMapping: ?[*]u8 = null,
+	coherent: bool = false,
 
 	const BufferOptions = struct {
+		deviceUploadFrequency: enum {once, regularly, everyFrame},
 		usage: c.VkBufferUsageFlags,
 		hostAccessible: bool = false,
 		alignment: usize = 0,
@@ -1027,12 +1082,26 @@ pub const Buffer = struct { // MARK: Buffer
 			.size = size,
 			.usage = options.usage,
 		};
+		var flags: c.VmaAllocationCreateFlags = 0;
+		if (options.hostAccessible) flags |= c.VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT;
+		switch (options.deviceUploadFrequency) {
+			.once => {},
+			.regularly => {
+				if (additionalDeviceProperties.allMemoryIsHostVisible) flags |= c.VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | c.VMA_ALLOCATION_CREATE_MAPPED_BIT;
+			},
+			.everyFrame => {
+				flags |= c.VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | c.VMA_ALLOCATION_CREATE_MAPPED_BIT | c.VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT;
+			},
+		}
 		const allocCreateInfo: c.VmaAllocationCreateInfo = .{
 			.usage = c.VMA_MEMORY_USAGE_AUTO,
-			.flags = if (options.hostAccessible) c.VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT else 0,
+			.flags = flags,
 			.minAlignment = options.alignment,
 		};
-		checkResult(c.vmaCreateBuffer(gpu_allocator.handle, &bufferInfo, &allocCreateInfo, &self.handle, &self.allocation, null));
+		var allocationInfo: c.VmaAllocationInfo = undefined;
+		checkResult(c.vmaCreateBuffer(gpu_allocator.handle, &bufferInfo, &allocCreateInfo, &self.handle, &self.allocation, &allocationInfo));
+		self.coherent = additionalDeviceProperties.memoryTypes[allocationInfo.memoryType].propertyFlags & c.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT != 0;
+		self.hostMapping = @ptrCast(allocationInfo.pMappedData);
 		return self;
 	}
 
@@ -1046,40 +1115,60 @@ pub const Buffer = struct { // MARK: Buffer
 
 	pub fn uploadData(self: Buffer, offset: usize, data: []const u8) void {
 		if (data.len == 0) return;
-		const staging = createStagingBuffer(data.len, .{});
-		@memcpy(staging.mapping, data);
-		self.uploadAndDestroyStaging(staging, offset);
+		const mapping = self.map(offset, data.len, .{});
+		@memcpy(mapping.mapping, data);
+		self.unmap(mapping);
 	}
 
-	pub const Staging = struct {
-		buffer: Buffer,
+	pub const Mapping = struct {
+		stagingBuffer: ?Buffer,
+		offset: usize,
 		mapping: []u8,
 	};
 
-	pub fn createStagingBuffer(len: usize, options: struct { alignment: usize = 0 }) Staging {
-		const stagingBuffer: Buffer = .init(len, .{.usage = c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT, .hostAccessible = true, .alignment = options.alignment});
+	pub fn map(self: Buffer, offset: usize, len: usize, options: struct { alignment: usize = 0 }) Mapping {
+		if (self.hostMapping) |mapping| {
+			return .{
+				.stagingBuffer = null,
+				.offset = offset,
+				.mapping = mapping[offset..][0..len],
+			};
+		}
+		const stagingBuffer: Buffer = .init(len, .{
+			.usage = c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+			.hostAccessible = true,
+			.alignment = options.alignment,
+			.deviceUploadFrequency = .once,
+		});
 		var gpuMemory: ?*anyopaque = undefined;
 		checkResult(c.vmaMapMemory(gpu_allocator.handle, stagingBuffer.allocation, &gpuMemory));
 		return .{
-			.buffer = stagingBuffer,
+			.stagingBuffer = stagingBuffer,
+			.offset = offset,
 			.mapping = @as([*]u8, @ptrCast(gpuMemory.?))[0..len],
 		};
 	}
 
-	pub fn uploadAndDestroyStaging(self: Buffer, staging: Staging, offset: usize) void {
-		c.vmaUnmapMemory(gpu_allocator.handle, staging.buffer.allocation);
-		upload.commands.copyBuffer(self, offset, staging.buffer, 0, staging.mapping.len*@sizeOf(@TypeOf(staging.mapping[0])));
-		staging.buffer.deferredDeinit();
-		upload.commands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
-			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-			.srcStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
-			.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
-			.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
-			.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT,
-			.buffer = self.handle,
-			.offset = 0,
-			.size = c.VK_WHOLE_SIZE,
-		}}});
+	pub fn unmap(self: Buffer, mapping: Mapping) void {
+		if (mapping.stagingBuffer) |staging| {
+			c.vmaUnmapMemory(gpu_allocator.handle, (mapping.stagingBuffer orelse self).allocation);
+			upload.commands.copyBuffer(self, mapping.offset, staging, 0, mapping.mapping.len);
+			staging.deferredDeinit();
+			upload.commands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+				.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+				.srcStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
+				.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
+				.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+				.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT,
+				.buffer = self.handle,
+				.offset = 0,
+				.size = c.VK_WHOLE_SIZE,
+			}}});
+		} else {
+			if (!self.coherent) {
+				checkResult(c.vmaFlushAllocation(gpu_allocator.handle, self.allocation, mapping.offset, mapping.mapping.len));
+			}
+		}
 	}
 };
 
@@ -1258,7 +1347,11 @@ pub const Image = struct { // MARK: Image
 
 	pub fn uploadData(self: Image, data: []const u8, config: UploadDataConfig) void {
 		if (data.len == 0) return;
-		const stagingBuffer: Buffer = .init(data.len, .{.usage = c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT, .hostAccessible = true});
+		const stagingBuffer: Buffer = .init(data.len, .{
+			.usage = c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+			.hostAccessible = true,
+			.deviceUploadFrequency = .once,
+		});
 		defer stagingBuffer.deferredDeinit();
 		var gpuMemory: ?*anyopaque = undefined;
 		checkResult(c.vmaMapMemory(gpu_allocator.handle, stagingBuffer.allocation, &gpuMemory));

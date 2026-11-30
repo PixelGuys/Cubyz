@@ -894,7 +894,12 @@ pub const menu_background = struct { // MARK: menu_background
 				frame.beginRender();
 				main.renderer.render(&frame, game.player.getEyePosBlocking(), 0);
 				// Copy the pixels directly from Vulkan
-				const tempBuffer: vulkan.Buffer = .init(4*size*size, .{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT, .hostAccessible = true, .alignment = 4});
+				const tempBuffer: vulkan.Buffer = .init(4*size*size, .{
+					.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+					.hostAccessible = true,
+					.alignment = 4,
+					.deviceUploadFrequency = .once,
+				});
 				defer tempBuffer.deferredDeinit();
 				frame.guiCommands.endRendering();
 				frame.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
