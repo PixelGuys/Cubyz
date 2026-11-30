@@ -216,6 +216,7 @@ const validationLayers: []const [*:0]const u8 = &.{
 };
 
 fn checkValidationLayerSupport() bool {
+	if (!builtin.optimize.runtimeSafety()) return false;
 	const availableLayers = enumerateInstanceLayerProperties(main.stackAllocator);
 	defer main.stackAllocator.free(availableLayers);
 	for (validationLayers) |layerName| continueOuter: {
@@ -341,6 +342,17 @@ const deviceFeatures: DeviceFeatures = .{
 		.dynamicRendering = c.VK_TRUE,
 	},
 };
+
+const optionalDeviceFeatures: DeviceFeatures = .{
+	.v10 = .{
+		.samplerAnisotropy = c.VK_TRUE,
+	},
+	.v11 = .{},
+	.v12 = .{},
+	.v13 = .{},
+};
+
+pub var enabledDeviceFeatures: DeviceFeatures = undefined;
 
 const QueueFamilyIndidices = struct {
 	graphicsFamily: ?u32 = null,
@@ -477,16 +489,29 @@ fn createLogicalDevice() void {
 		});
 	}
 
-	var features = deviceFeatures;
+	enabledDeviceFeatures = deviceFeatures;
+	const availableFeatures: DeviceFeatures = .getFromDevice(physicalDevice);
+	inline for (@typeInfo(@TypeOf(optionalDeviceFeatures)).@"struct".field_names) |ver| {
+		inline for (@typeInfo(@TypeOf(@field(optionalDeviceFeatures, ver))).@"struct".field_names) |name| {
+			if (comptime std.mem.eql(u8, name, "sType")) continue;
+			if (comptime std.mem.eql(u8, name, "pNext")) continue;
+			if (@field(@field(optionalDeviceFeatures, ver), name) == c.VK_TRUE) {
+				if (@field(@field(availableFeatures, ver), name) == c.VK_TRUE) {
+					std.log.info("Enabling optional feature {s}", .{name});
+					@field(@field(enabledDeviceFeatures, ver), name) = c.VK_TRUE;
+				} else {
+					std.log.info("Optional feature {s} is not supported", .{name});
+				}
+			}
+		}
+	}
 
 	const createInfo: c.VkDeviceCreateInfo = .{
 		.sType = c.VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
-		.pNext = features.chain(),
+		.pNext = enabledDeviceFeatures.chain(),
 		.pQueueCreateInfos = queueCreateInfos.items.ptr,
 		.queueCreateInfoCount = @intCast(queueCreateInfos.items.len),
-		.pEnabledFeatures = &features.v10,
-		.ppEnabledLayerNames = validationLayers.ptr,
-		.enabledLayerCount = if (checkValidationLayerSupport()) validationLayers.len else 0,
+		.pEnabledFeatures = &enabledDeviceFeatures.v10,
 		.ppEnabledExtensionNames = &deviceExtensions,
 		.enabledExtensionCount = @intCast(deviceExtensions.len),
 	};
@@ -594,7 +619,6 @@ pub const Frame = struct { // MARK: Frame
 	swapChainImage: c.VkImage = undefined,
 	swapChainImageView: c.VkImageView = undefined,
 
-	imageAvailable: Semaphore = undefined,
 	renderFinished: Semaphore = undefined,
 
 	commandArena: CommandArena = undefined,
@@ -605,11 +629,10 @@ pub const Frame = struct { // MARK: Frame
 	minDepth: f32 = 0,
 	maxDepth: f32 = 1,
 
-	fn init() Frame {
+	pub fn init() Frame {
 		return .{
 			.fence = .init(true),
 			.uploadFence = .init(true),
-			.imageAvailable = .init(),
 			.renderFinished = .init(),
 			.swapChainImage = undefined,
 			.swapChainImageView = undefined,
@@ -620,15 +643,14 @@ pub const Frame = struct { // MARK: Frame
 		};
 	}
 
-	fn deinit(self: Frame) void {
+	pub fn deinit(self: Frame) void {
 		self.fence.privateDeinit();
 		self.uploadFence.privateDeinit();
-		self.imageAvailable.privateDeinit();
 		self.renderFinished.privateDeinit();
 		self.commandArena.deinit();
 	}
 
-	fn beginRender(self: *Frame) void {
+	pub fn beginRender(self: *Frame) void {
 		self.commandArena.reset();
 		self.guiCommands = self.commandArena.createBuffer();
 		self.renderCommands = self.commandArena.createBuffer();
@@ -661,7 +683,11 @@ pub const Frame = struct { // MARK: Frame
 		self.renderCommands.beginRecording(0);
 	}
 
-	fn endRender(self: Frame) void {
+	const EndRenderOptions = struct {
+		imageAvailable: ?Semaphore = null,
+		transitionToPresent: bool = false,
+	};
+	pub fn endRender(self: Frame, options: EndRenderOptions) void {
 		upload.submitCommands();
 
 		self.renderCommands.endRecording();
@@ -674,24 +700,26 @@ pub const Frame = struct { // MARK: Frame
 		);
 
 		self.guiCommands.endRendering();
-		self.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
-			.{
-				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-				.srcStageMask = c.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-				.srcAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-				.dstStageMask = c.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-				.dstAccessMask = 0,
-				.oldLayout = c.VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL,
-				.newLayout = c.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-				.image = self.swapChainImage,
-				.subresourceRange = .{.aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
-			},
-		}});
+		if (options.transitionToPresent) {
+			self.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
+				.{
+					.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+					.srcStageMask = c.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+					.srcAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+					.dstStageMask = c.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+					.dstAccessMask = 0,
+					.oldLayout = c.VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL,
+					.newLayout = c.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+					.image = self.swapChainImage,
+					.subresourceRange = .{.aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1},
+				},
+			}});
+		}
 		self.guiCommands.endRecording();
 		self.guiCommands.submit(
 			graphicsQueue,
-			&.{self.imageAvailable.handle},
-			&.{c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT},
+			if (options.imageAvailable) |semaphore| &.{semaphore.handle} else &.{},
+			if (options.imageAvailable != null) &.{c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT} else &.{},
 			&.{self.renderFinished.handle},
 			self.fence.handle,
 		);
@@ -709,6 +737,9 @@ pub const SwapChain = struct { // MARK: SwapChain
 
 	pub var imageFormat: c.VkFormat = undefined;
 	var instance: *SwapChain = undefined;
+	var imageAvailable: [frames.len]Semaphore = undefined;
+	var vsync: bool = undefined;
+	var requiresSwapChainRecreation: bool = false;
 
 	const SupportDetails = struct {
 		capabilities: c.VkSurfaceCapabilitiesKHR,
@@ -738,7 +769,11 @@ pub const SwapChain = struct { // MARK: SwapChain
 		}
 
 		fn chooseSwapPresentMode(self: SupportDetails) c.VkPresentModeKHR {
-			_ = self; // TODO: Use MAILBOX if vsync is disabled
+			if (!vsync) {
+				for (self.presentModes) |presentMode| {
+					if (presentMode == c.VK_PRESENT_MODE_MAILBOX_KHR) return presentMode;
+				}
+			}
 			return c.VK_PRESENT_MODE_FIFO_KHR;
 		}
 
@@ -782,21 +817,28 @@ pub const SwapChain = struct { // MARK: SwapChain
 	}
 
 	fn globalInit() void {
+		vsync = main.settings.vsync;
 		for (&frames) |*frame| {
 			frame.* = .init();
 		}
+		for (0..imageAvailable.len) |i| {
+			imageAvailable[i] = .init();
+		}
 
-		SwapChain.instance = .init();
+		SwapChain.instance = .init(null);
 	}
 
 	fn globalDeinit() void {
 		SwapChain.instance.privateDeinit();
+		for (imageAvailable) |semaphore| {
+			semaphore.privateDeinit();
+		}
 		for (&frames) |frame| {
 			frame.deinit();
 		}
 	}
 
-	fn init() *SwapChain {
+	fn init(oldInstance: ?*SwapChain) *SwapChain {
 		var self: *SwapChain = main.globalAllocator.create(SwapChain);
 		const support = SupportDetails.init(main.stackAllocator, physicalDevice);
 		defer support.deinit(main.stackAllocator);
@@ -822,7 +864,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 			.compositeAlpha = c.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
 			.presentMode = presentMode,
 			.clipped = c.VK_TRUE,
-			.oldSwapchain = null,
+			.oldSwapchain = if (oldInstance) |swapChain| swapChain.handle else null,
 		};
 		const queueFamilies = findQueueFamilies(physicalDevice);
 		if (queueFamilies.graphicsFamily.? != queueFamilies.presentFamily.?) {
@@ -858,15 +900,19 @@ pub const SwapChain = struct { // MARK: SwapChain
 	}
 
 	fn recreate() void {
+		requiresSwapChainRecreation = false;
 		waitForDeviceToFinish();
 		gpu_garbage_collection.deferredFree(.{.swapChain = SwapChain.instance});
-		SwapChain.instance = .init();
+		SwapChain.instance = .init(SwapChain.instance);
 	}
 
 	fn beginRender() *Frame {
 		frames[frameIndex].fence.waitAndReset();
+		if (requiresSwapChainRecreation) {
+			recreate();
+		}
 		while (true) {
-			const result = c.vkAcquireNextImageKHR(device, SwapChain.instance.handle, c.UINT64_MAX, frames[frameIndex].imageAvailable.handle, null, &SwapChain.instance.currentImageIndex);
+			const result = c.vkAcquireNextImageKHR(device, SwapChain.instance.handle, c.UINT64_MAX, imageAvailable[frameIndex].handle, null, &SwapChain.instance.currentImageIndex);
 			if (result != c.VK_ERROR_OUT_OF_DATE_KHR and result != c.VK_SUBOPTIMAL_KHR) {
 				checkResult(result);
 				break;
@@ -882,7 +928,10 @@ pub const SwapChain = struct { // MARK: SwapChain
 	}
 
 	fn endRender() void {
-		frames[frameIndex].endRender();
+		frames[frameIndex].endRender(.{
+			.imageAvailable = imageAvailable[frameIndex],
+			.transitionToPresent = true,
+		});
 
 		const presentInfo: c.VkPresentInfoKHR = .{
 			.sType = c.VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
@@ -899,6 +948,13 @@ pub const SwapChain = struct { // MARK: SwapChain
 			checkResult(result);
 		} else {
 			recreate();
+		}
+	}
+
+	pub fn setVsync(value: bool) void {
+		if (vsync != value) {
+			vsync = value;
+			requiresSwapChainRecreation = true;
 		}
 	}
 };
@@ -1014,6 +1070,16 @@ pub const Buffer = struct { // MARK: Buffer
 		c.vmaUnmapMemory(gpu_allocator.handle, staging.buffer.allocation);
 		upload.commands.copyBuffer(self, offset, staging.buffer, 0, staging.mapping.len*@sizeOf(@TypeOf(staging.mapping[0])));
 		staging.buffer.deferredDeinit();
+		upload.commands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+			.srcStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
+			.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
+			.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+			.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT,
+			.buffer = self.handle,
+			.offset = 0,
+			.size = c.VK_WHOLE_SIZE,
+		}}});
 	}
 };
 
@@ -1125,8 +1191,8 @@ pub const Image = struct { // MARK: Image
 			.addressModeV = @backingInt(options.addressMode),
 			.addressModeW = @backingInt(options.addressMode),
 			.mipLodBias = options.mipLodBias,
-			.anisotropyEnable = if (options.maxAnisotropy != null) c.VK_TRUE else c.VK_FALSE,
-			.maxAnisotropy = options.maxAnisotropy orelse 0,
+			.anisotropyEnable = if (options.maxAnisotropy != null and enabledDeviceFeatures.v10.samplerAnisotropy == c.VK_TRUE) c.VK_TRUE else c.VK_FALSE,
+			.maxAnisotropy = if (enabledDeviceFeatures.v10.samplerAnisotropy == c.VK_TRUE) options.maxAnisotropy orelse 0 else 0,
 			.compareEnable = c.VK_FALSE, // TODO: This may be useful for shadow map sampling
 			.minLod = 0,
 			.maxLod = c.VK_LOD_CLAMP_NONE,
@@ -1313,7 +1379,7 @@ pub const Image = struct { // MARK: Image
 };
 
 pub const gpu_allocator = struct { // MARK: gpu_allocator
-	var handle: c.VmaAllocator = undefined;
+	pub var handle: c.VmaAllocator = undefined;
 
 	fn init() void {
 		var vkFunctions: c.VmaVulkanFunctions = undefined;
@@ -1362,6 +1428,8 @@ pub const gpu_garbage_collection = struct { // MARK: gpu_garbage_collection
 		}
 	};
 	var currentList: usize = 0;
+	/// Can be used to track the total frames passed for outside memory management.
+	pub var currentFrame: usize = 0;
 	var lists: [frames.len + 1]main.List(Entry) = @splat(.empty);
 
 	fn deinit() void {
@@ -1375,6 +1443,7 @@ pub const gpu_garbage_collection = struct { // MARK: gpu_garbage_collection
 
 	fn cleanupFrame() void {
 		currentList += 1;
+		currentFrame +%= 1;
 		if (currentList == lists.len) currentList = 0;
 		for (lists[currentList].items) |entry| {
 			entry.deinit();

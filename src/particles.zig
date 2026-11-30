@@ -154,12 +154,14 @@ pub const particle_manager = struct { // MARK: particle_manager
 	pub fn generateTextureArray() void {
 		if (textureArray) |tex| tex.deinit();
 		if (emissionTextureArray) |tex| tex.deinit();
-		textureArray = .init(textures.items, true, true);
-		emissionTextureArray = .init(emissionTextures.items, true, false);
+		textureArray = .init(textures.items, .{.alphaCorrectMipmapping = true});
+		emissionTextureArray = .init(emissionTextures.items, .{.alphaCorrectMipmapping = false});
 
 		particleTypesSSBO.deinit();
 		particleTypesSSBO = .initStatic(ParticleType, particle_manager.types.items);
-		particleTypesSSBO.bind(14);
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			particleTypesSSBO.bind(14);
+		}
 	}
 };
 
@@ -211,7 +213,9 @@ pub const particle_system = struct { // MARK: particle_system
 		);
 
 		particlesSSBO = SSBO.initDynamicSize(Particle, maxCapacity);
-		particlesSSBO.bind(13);
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			particlesSSBO.bind(13);
+		}
 	}
 
 	fn deinit() void {
@@ -351,7 +355,7 @@ pub const particle_system = struct { // MARK: particle_system
 		const billboardMatrix = Mat4f.rotationZ(-game.camera.rotation[2] + std.math.pi*0.5).mul(Mat4f.rotationY(game.camera.rotation[0] - std.math.pi*0.5));
 
 		if (main.settings.launch_config.vulkanTestingMode) {
-			particlesSSBO.bufferSubData(Particle, &particles, particleCount);
+			particlesSSBO.bufferSubData(Particle, particles[0..particleCount]);
 			currentFrame.renderCommands.bindPipeline(currentFrame, pipeline, null);
 
 			currentFrame.renderCommands.bindDescriptors(pipeline, &.{
@@ -377,7 +381,7 @@ pub const particle_system = struct { // MARK: particle_system
 				currentFrame.renderCommands.drawIndexed(particleCurrentCount*6, .{.firstVertex = @intCast(particleOffset)});
 			}
 		} else {
-			particlesSSBO.bufferSubData(Particle, &particles, particleCount);
+			particlesSSBO.bufferSubData(Particle, particles[0..particleCount]);
 
 			pipeline.bind(null);
 

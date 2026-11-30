@@ -328,9 +328,10 @@ fn registerCallbacks(typ: u16, zon: ZonElement) void {
 pub fn finishBlocks(zonElements: Assets.ZonHashMap) void {
 	var i: u16 = 0;
 	while (i < size) : (i += 1) {
-		registerBlockDrop(i, zonElements.get(_id[i]) orelse continue);
-		registerLodReplacement(i, zonElements.get(_id[i]) orelse continue);
-		registerOpaqueVariant(i, zonElements.get(_id[i]) orelse continue);
+		registerBlockDrop(i, zonElements.get(_id[i]) orelse .null);
+		registerLodReplacement(i, zonElements.get(_id[i]) orelse .null);
+		registerOpaqueVariant(i, zonElements.get(_id[i]) orelse .null);
+		registerCallbacks(i, zonElements.get(_id[i]) orelse .null);
 	}
 	blueprint.registerVoidBlock(parseBlock("cubyz:void"));
 	meshes.finishTextureLoading();
@@ -850,11 +851,6 @@ pub const meshes = struct { // MARK: meshes
 	}
 
 	pub fn preProcessAnimationData(currentFrame: *graphics.vulkan.Frame, time: u32) void {
-		animationComputePipeline.bind();
-		c.glUniform1ui(animationUniforms.time, time);
-		c.glUniform1ui(animationUniforms.size, @intCast(animationData.len));
-		c.glDispatchCompute(@intCast(@divCeil(animationData.len, 64)), 1, 1);
-		c.glMemoryBarrier(c.GL_SHADER_STORAGE_BARRIER_BIT);
 		if (main.settings.launch_config.vulkanTestingMode) {
 			currentFrame.renderCommands.bindComputePipeline(animationComputePipeline);
 			const uniforms: AnimationUniforms = .{
@@ -867,6 +863,22 @@ pub const meshes = struct { // MARK: meshes
 				.{.ssbo = .{.binding = 1, .ssbo = animatedTextureSsbo.?}},
 			});
 			currentFrame.renderCommands.dispatchCompute(@intCast(@divCeil(animationData.len, 64)), 1, 1);
+			currentFrame.renderCommands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+				.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+				.srcStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+				.srcAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+				.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+				.dstAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
+				.buffer = animatedTextureSsbo.?.buffer.?.handle,
+				.offset = 0,
+				.size = c.VK_WHOLE_SIZE,
+			}}});
+		} else {
+			animationComputePipeline.bind();
+			c.glUniform1ui(animationUniforms.time, time);
+			c.glUniform1ui(animationUniforms.size, @intCast(animationData.len));
+			c.glDispatchCompute(@intCast(@divCeil(animationData.len, 64)), 1, 1);
+			c.glMemoryBarrier(c.GL_SHADER_STORAGE_BARRIER_BIT);
 		}
 	}
 
@@ -894,10 +906,14 @@ pub const meshes = struct { // MARK: meshes
 		if (blockTextureArray) |tex| tex.deinit();
 		if (emissionTextureArray) |tex| tex.deinit();
 		if (reflectivityAndAbsorptionTextureArray) |tex| tex.deinit();
-		blockTextureArray = .init(blockTextures.items, true, true);
-		c.glTexParameterf(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_MAX_ANISOTROPY, @floatFromInt(main.settings.anisotropicFiltering));
-		emissionTextureArray = .init(emissionTextures.items, true, false);
-		c.glTexParameterf(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_MAX_ANISOTROPY, @floatFromInt(main.settings.anisotropicFiltering));
+		blockTextureArray = .init(blockTextures.items, .{
+			.alphaCorrectMipmapping = true,
+			.anisotropicFiltering = main.settings.anisotropicFiltering,
+		});
+		emissionTextureArray = .init(emissionTextures.items, .{
+			.alphaCorrectMipmapping = false,
+			.anisotropicFiltering = main.settings.anisotropicFiltering,
+		});
 		const reflectivityAndAbsorptionTextures = main.stackAllocator.alloc(Image, reflectivityTextures.items.len);
 		defer main.stackAllocator.free(reflectivityAndAbsorptionTextures);
 		defer for (reflectivityAndAbsorptionTextures) |texture| {
@@ -915,8 +931,10 @@ pub const meshes = struct { // MARK: meshes
 				}
 			}
 		}
-		reflectivityAndAbsorptionTextureArray = .init(reflectivityAndAbsorptionTextures, true, false);
-		c.glTexParameterf(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_MAX_ANISOTROPY, @floatFromInt(main.settings.anisotropicFiltering));
+		reflectivityAndAbsorptionTextureArray = .init(reflectivityAndAbsorptionTextures, .{
+			.alphaCorrectMipmapping = false,
+			.anisotropicFiltering = main.settings.anisotropicFiltering,
+		});
 
 		// Also generate additional buffers:
 		if (animationSsbo) |ssbo| {
@@ -929,11 +947,12 @@ pub const meshes = struct { // MARK: meshes
 			ssbo.deinit();
 		}
 		animationSsbo = SSBO.initStatic(AnimationData, animationData);
-		animationSsbo.?.bind(0);
-
 		animatedTextureSsbo = SSBO.initStaticSize(u32, animationData.len);
-		animatedTextureSsbo.?.bind(1);
 		fogSsbo = SSBO.initStatic(FogData, textureFogData.items);
-		fogSsbo.?.bind(7);
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			animationSsbo.?.bind(0);
+			animatedTextureSsbo.?.bind(1);
+			fogSsbo.?.bind(7);
+		}
 	}
 };
