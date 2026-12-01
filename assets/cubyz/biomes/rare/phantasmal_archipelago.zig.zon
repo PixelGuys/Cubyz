@@ -2,6 +2,9 @@
 	.fogDensity = 3,
 	.fogColor = 0x000C14,
 	.climate = .{.ocean},
+	.tags = .{
+		.surface_layer,
+	},
 	.chance = 0.01,
 	.minHeight = -128,
 	.maxHeight = -64,

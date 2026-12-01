@@ -3,6 +3,9 @@
 		.cold,
 		.dry,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 	.minHeightLimit = 7,
 	.minHeight = 22,
 	.maxHeight = 40,

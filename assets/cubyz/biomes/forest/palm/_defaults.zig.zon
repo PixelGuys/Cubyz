@@ -3,6 +3,7 @@
 	.fogColor = 0xb0e9d2,
 	.climate = .{.wet, .hot},
 	.tags = .{
+		.surface_layer,
 		.palm,
 		.mahogany,
 	},

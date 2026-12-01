@@ -4,6 +4,7 @@
 		.wet,
 	},
 	.tags = .{
+		.surface_layer,
 		.pine,
 	},
 	.minHeightLimit = 7,

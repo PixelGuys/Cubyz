@@ -3,6 +3,7 @@
 		.cold,
 	},
 	.tags = .{
+		.surface_layer,
 		.oak,
 		.pine,
 	},

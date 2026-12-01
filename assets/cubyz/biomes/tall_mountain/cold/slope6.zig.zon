@@ -1,6 +1,6 @@
 .{
 	.climate = .{.mountain, .cold, .wet},
-	.tags = .{.pine, .snowy},
+	.tags = .{.surface_layer, .pine, .snowy},
 	.minHeight = 788,
 	.maxHeight = 788,
 	.smoothBeaches = true,
