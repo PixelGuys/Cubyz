@@ -292,6 +292,34 @@ const deviceExtensions = blk: {
 	break :blk baseDeviceExtensions;
 };
 
+const DeviceProperties = struct {
+	v10: c.VkPhysicalDeviceProperties,
+	v11: c.VkPhysicalDeviceVulkan11Properties,
+	v12: c.VkPhysicalDeviceVulkan12Properties,
+	v13: c.VkPhysicalDeviceVulkan13Properties,
+
+	fn getFromDevice(dev: c.VkPhysicalDevice) DeviceProperties {
+		var self: DeviceProperties = undefined;
+		var properties: c.VkPhysicalDeviceProperties2 = .{
+			.sType = c.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+			.pNext = self.chain(),
+		};
+		c.vkGetPhysicalDeviceProperties2(dev, &properties);
+		self.v10 = properties.properties;
+		return self;
+	}
+
+	fn chain(self: *DeviceProperties) *anyopaque {
+		self.v11.sType = c.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES;
+		self.v11.pNext = &self.v12;
+		self.v12.sType = c.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES;
+		self.v12.pNext = &self.v13;
+		self.v13.sType = c.VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_PROPERTIES;
+		self.v13.pNext = null;
+		return &self.v11;
+	}
+};
+
 const DeviceFeatures = struct {
 	v10: c.VkPhysicalDeviceFeatures,
 	v11: c.VkPhysicalDeviceVulkan11Features,
@@ -353,6 +381,7 @@ const optionalDeviceFeatures: DeviceFeatures = .{
 };
 
 pub var enabledDeviceFeatures: DeviceFeatures = undefined;
+pub var deviceProperties: DeviceProperties = undefined;
 
 const QueueFamilyIndidices = struct {
 	graphicsFamily: ?u32 = null,
@@ -396,14 +425,13 @@ fn checkDeviceExtensionSupport(dev: c.VkPhysicalDevice) bool {
 }
 
 fn getDeviceScore(dev: c.VkPhysicalDevice) f32 {
-	var properties: c.VkPhysicalDeviceProperties = undefined;
-	c.vkGetPhysicalDeviceProperties(dev, &properties);
+	const properties: DeviceProperties = .getFromDevice(dev);
 	const features: DeviceFeatures = .getFromDevice(dev);
-	std.log.debug("Device: {s}", .{@as([*:0]const u8, @ptrCast(&properties.deviceName))});
+	std.log.debug("Device: {s}", .{@as([*:0]const u8, @ptrCast(&properties.v10.deviceName))});
 	std.log.debug("Properties: {}", .{properties});
 	std.log.debug("Features: {}", .{features});
 
-	const baseScore: f32 = switch (properties.deviceType) {
+	const baseScore: f32 = switch (properties.v10.deviceType) {
 		c.VK_PHYSICAL_DEVICE_TYPE_CPU => 1e-9,
 		c.VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU => 1e9,
 		c.VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU => 1,
@@ -489,6 +517,7 @@ fn createLogicalDevice() void {
 		});
 	}
 
+	deviceProperties = .getFromDevice(physicalDevice);
 	enabledDeviceFeatures = deviceFeatures;
 	const availableFeatures: DeviceFeatures = .getFromDevice(physicalDevice);
 	inline for (@typeInfo(@TypeOf(optionalDeviceFeatures)).@"struct".field_names) |ver| {
