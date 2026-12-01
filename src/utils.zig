@@ -888,7 +888,8 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 			if (task.vtable == vtable) {
 				task.vtable.clean(task.self);
 				self.loadList.removeIndex(i);
-				self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch {};
+				self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch unreachable;
+				_ = self.trueQueueSize.fetchSub(1, .monotonic);
 			} else {
 				i += 1;
 			}
@@ -903,7 +904,7 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 
 	pub fn unschedulePlayers(self: *ThreadPool) void {
 		while (self.playerJobQueue.popFront()) |_| {
-			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch {};
+			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch unreachable;
 			_ = self.trueQueueSize.fetchSub(1, .monotonic);
 		}
 	}
@@ -914,11 +915,8 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 		}
 		blk: {
 			const player = self.playerJobQueue.popFront() orelse break :blk;
-			const user = main.server.getUserByIndex(player) orelse break :blk;
-			const result, const hasMoreTasks = user.getTaskFromJobQueue() orelse {
-				_ = self.trueQueueSize.fetchSub(1, .monotonic);
-				break :blk;
-			};
+			const user = main.server.getUserByIndex(player) orelse return null;
+			const result, const hasMoreTasks = user.getTaskFromJobQueue() orelse return null;
 			switch (hasMoreTasks) {
 				.empty => {},
 				.hasMoreTasks => {
@@ -929,7 +927,7 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 			}
 			return result;
 		}
-		return null;
+		unreachable;
 	}
 
 	fn run(self: *ThreadPool, id: usize) void {
@@ -950,6 +948,7 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 			}
 
 			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .fromMilliseconds(10), .clock = .awake}}) catch continue :outer;
+			defer _ = self.trueQueueSize.fetchSub(1, .monotonic);
 
 			{
 				const task = self.getNextTask() orelse continue :outer;
@@ -959,7 +958,6 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 				const endTime = main.timestamp();
 				self.performance.add(task.vtable.taskType, @intCast(@divTrunc(startTime.durationTo(endTime).toNanoseconds(), 1000)));
 				self.currentTasks[id].store(null, .monotonic);
-				_ = self.trueQueueSize.fetchSub(1, .monotonic);
 			}
 
 			if (id == 0 and lastUpdate.durationTo(main.timestamp()).nanoseconds > refreshTime.nanoseconds) {
@@ -974,7 +972,7 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 		var temporaryTaskList: main.List(Task) = .empty;
 		defer temporaryTaskList.deinit(main.stackAllocator);
 		while (self.loadList.extractAny()) |task| {
-			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch {};
+			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch unreachable;
 			if (!task.vtable.isStillNeeded(task.self)) {
 				task.vtable.clean(task.self);
 				_ = self.trueQueueSize.fetchSub(1, .monotonic);
