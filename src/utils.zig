@@ -971,8 +971,12 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 		const startTime = main.timestamp();
 		var temporaryTaskList: main.List(Task) = .empty;
 		defer temporaryTaskList.deinit(main.stackAllocator);
-		while (self.loadList.extractAny()) |task| {
-			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch unreachable;
+		while (true) {
+			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch break;
+			const task = self.loadList.extractAny() orelse {
+				self.taskCountSemaphore.post(main.io);
+				break;
+			};
 			if (!task.vtable.isStillNeeded(task.self)) {
 				task.vtable.clean(task.self);
 				_ = self.trueQueueSize.fetchSub(1, .monotonic);
