@@ -46,6 +46,8 @@ pub fn render(currentFrame: *graphics.vulkan.Frame) void {
 		const player = main.game.player;
 		draw.print(currentFrame, "Pos: {d:.1}", .{player.getPosBlocking()}, 0, y, 8);
 		y += 8;
+		draw.print(currentFrame, "Dir: {d:.2}", .{main.game.camera.direction}, 0, y, 8);
+		y += 8;
 		draw.print(currentFrame, "Gamemode: {} IsFlying: {} IsGhost: {} HyperSpeed: {}", .{
 			player.gamemode.load(.monotonic),
 			player.isFlying.load(.monotonic),
