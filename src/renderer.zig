@@ -255,8 +255,8 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 		worldFrameBuffer.clear(Vec4f{skyColor[0], skyColor[1], skyColor[2], 1});
 		gpu_performance_measuring.stopQuery();
 	} else {
-		currentFrame.extent = .{.width = lastWidth, .height = lastHeight};
 		guiExtent = currentFrame.extent;
+		currentFrame.extent = .{.width = lastWidth, .height = lastHeight};
 	}
 	game.camera.updateViewMatrix();
 
