@@ -768,12 +768,18 @@ pub fn init() void { // MARK: init()
 		window = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
 	}
 
-	var frameBuffereWidth: c_int = undefined;
-	var frameBuffereHeight: c_int = undefined;
-	c.glfwGetFramebufferSize(window, &frameBuffereWidth, &frameBuffereHeight);
-	width = @intCast(frameBuffereWidth);
-	height = @intCast(frameBuffereHeight);
-	c.glfwGetWindowContentScale(window, &contentXScale, &contentYScale);
+	// Some systems (specifically macOS) have a difference between window size and framebuffer size.
+	{
+		var frameBuffereWidth: c_int = undefined;
+		var frameBuffereHeight: c_int = undefined;
+		c.glfwGetFramebufferSize(window, &frameBuffereWidth, &frameBuffereHeight);
+		width = @intCast(frameBuffereWidth);
+		height = @intCast(frameBuffereHeight);
+		var xScale: f32 = undefined;
+		var yScale: f32 = undefined;
+		c.glfwGetWindowContentScale(window, &xScale, &yScale);
+		glfw_callbacks.windowContentScaleCallback(null, xScale, yScale);
+	}
 
 	iconBlock: {
 		const image = main.graphics.Image.readFromFile(main.stackAllocator, "assets/cubyz/logo.png", .{.orientation = .asIs}) catch |err| {
