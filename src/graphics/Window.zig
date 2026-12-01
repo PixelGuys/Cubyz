@@ -551,9 +551,9 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 	}
 
 	pub fn windowContentScaleCallback(_: ?*c.GLFWwindow, xScale: f32, yScale: f32) callconv(.c) void {
-		std.log.info("WindowScale: {}, {}", .{xscale, yscale});
-		contentXScale = xscale;
-		contentYScale = yscale;
+		std.log.info("WindowScale: {}, {}", .{xScale, yScale});
+		contentXScale = xScale;
+		contentYScale = yScale;
 	}
 
 	// Mouse deltas are averaged over multiple frames using a circular buffer:
