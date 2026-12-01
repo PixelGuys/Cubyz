@@ -924,6 +924,7 @@ pub const menu_background = struct { // MARK: menu_background
 					.imageOffset = .{},
 					.imageExtent = .{.width = size, .height = size, .depth = 1},
 				}});
+				frame.guiCommands.beginRendering(.{.renderArea = .{}});
 
 				frame.endRender(.{});
 
