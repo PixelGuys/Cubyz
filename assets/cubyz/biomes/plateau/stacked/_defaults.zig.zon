@@ -1,5 +1,8 @@
 .{
 	.climate = .{},
+	.tags = .{
+		.surface_layer,
+	},
 	.keepOriginalTerrain = 0.99,
 	.minHeightLimit = 60,
 	.minHeight = 1800,

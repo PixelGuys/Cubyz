@@ -1,4 +1,7 @@
 .{
+	.tags = .{
+		.surface_layer,
+	},
 	.minHeightLimit = 50,
 	.minHeight = 60,
 	.maxHeight = 130,

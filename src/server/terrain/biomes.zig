@@ -309,12 +309,10 @@ pub const Biome = struct { // MARK: Biome
 			.tags = Tag.loadTagsFromZon(main.worldArena, zon.getChild("tags")),
 			.liquidBlock = blocks.parseBlock(zon.get([]const u8, "liquidBlock") orelse "cubyz:water"),
 		};
-		if (self.isCave) {
-			for (self.tags) |tag| {
-				if (std.mem.endsWith(u8, tag.getName(), "_layer")) break;
-			} else {
-				std.log.err("Cave biome {s} is missing a '_layer' tag to assign it to a cave layer.", .{id});
-			}
+		for (self.tags) |tag| {
+			if (std.mem.endsWith(u8, tag.getName(), "_layer")) break;
+		} else {
+			std.log.err("Biome {s} is missing a '_layer' tag to assign it to a layer.", .{id});
 		}
 		if (minRadius > maxRadius) {
 			std.log.err("Biome {s} has invalid radius range ({d}, {d})", .{self.id, minRadius, maxRadius});

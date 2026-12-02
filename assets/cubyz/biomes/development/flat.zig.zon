@@ -1,7 +1,7 @@
 .{
 	.climate = .{},
 	.tags = .{
-		.surface_layer,
+		.flat_layer,
 	},
 	.chance = 0,
 	.minHeight = 0,
