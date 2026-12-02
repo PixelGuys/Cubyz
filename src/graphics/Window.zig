@@ -20,8 +20,8 @@ pub var grabbed: bool = false;
 pub var scrollOffset: f32 = 0;
 pub var scrollOffsetInteger: i32 = 0;
 var scrollOffsetFraction: f32 = 0;
-var contentXScale: f32 = 1;
-var contentYScale: f32 = 1;
+var contentXScale: f32 = undefined;
+var contentYScale: f32 = undefined;
 
 pub const gamepad = struct { // MARK: gamepad
 	pub var gamepadState: std.AutoHashMap(c_int, *c.GLFWgamepadstate) = undefined;
@@ -768,40 +768,9 @@ pub fn init() void { // MARK: init()
 		window = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
 	}
 
-	// Some systems (specifically macOS) have a difference between window size and framebuffer size.
-	{
-		var frameBuffereWidth: c_int = undefined;
-		var frameBuffereHeight: c_int = undefined;
-		c.glfwGetFramebufferSize(window, &frameBuffereWidth, &frameBuffereHeight);
-		width = @intCast(frameBuffereWidth);
-		height = @intCast(frameBuffereHeight);
-		var xScale: f32 = undefined;
-		var yScale: f32 = undefined;
-		c.glfwGetWindowContentScale(window, &xScale, &yScale);
-		glfw_callbacks.windowContentScaleCallback(null, xScale, yScale);
-	}
-
-	iconBlock: {
-		const image = main.graphics.Image.readFromFile(main.stackAllocator, "assets/cubyz/logo.png", .{.orientation = .asIs}) catch |err| {
-			std.log.err("Error loading logo: {s}", .{@errorName(err)});
-			break :iconBlock;
-		};
-		defer image.deinit(main.stackAllocator);
-		const glfwImage: c.GLFWimage = .{
-			.pixels = @ptrCast(image.imageData.ptr),
-			.width = image.width,
-			.height = image.height,
-		};
-		c.glfwSetWindowIcon(window, 1, &glfwImage);
-	}
-
-	_ = c.glfwSetKeyCallback(window, glfw_callbacks.keyCallback);
-	_ = c.glfwSetCharCallback(window, glfw_callbacks.charCallback);
-	_ = c.glfwSetFramebufferSizeCallback(window, glfw_callbacks.framebufferSize);
-	_ = c.glfwSetWindowContentScaleCallback(window, glfw_callbacks.windowContentScaleCallback);
-	_ = c.glfwSetCursorPosCallback(window, glfw_callbacks.cursorPosition);
-	_ = c.glfwSetMouseButtonCallback(window, glfw_callbacks.mouseButton);
-	_ = c.glfwSetScrollCallback(window, glfw_callbacks.scroll);
+	initContentScale();
+	initIcon();
+	initGLFWCallbacks();
 
 	if (!settings.launch_config.vulkanTestingMode) {
 		c.glfwMakeContextCurrent(window);
@@ -866,4 +835,41 @@ pub fn toggleFullscreen(_: Key.Modifiers) void {
 		c.glfwSetWindowMonitor(window, null, oldX, oldY, oldWidth, oldHeight, c.GLFW_DONT_CARE);
 		c.glfwSetWindowAttrib(window, c.GLFW_DECORATED, c.GLFW_TRUE);
 	}
+}
+
+fn initContentScale() void {
+	// Some systems (specifically macOS) have a difference between window size and framebuffer size.
+	var frameBuffereWidth: c_int = undefined;
+	var frameBuffereHeight: c_int = undefined;
+	c.glfwGetFramebufferSize(window, &frameBuffereWidth, &frameBuffereHeight);
+	width = @intCast(frameBuffereWidth);
+	height = @intCast(frameBuffereHeight);
+	var xScale: f32 = undefined;
+	var yScale: f32 = undefined;
+	c.glfwGetWindowContentScale(window, &xScale, &yScale);
+	glfw_callbacks.windowContentScaleCallback(null, xScale, yScale);
+}
+
+fn initIcon() void {
+	const image = main.graphics.Image.readFromFile(main.stackAllocator, "assets/cubyz/logo.png", .{.orientation = .asIs}) catch |err| {
+		std.log.err("Error loading logo: {s}", .{@errorName(err)});
+		return;
+	};
+	defer image.deinit(main.stackAllocator);
+	const glfwImage: c.GLFWimage = .{
+		.pixels = @ptrCast(image.imageData.ptr),
+		.width = image.width,
+		.height = image.height,
+	};
+	c.glfwSetWindowIcon(window, 1, &glfwImage);
+}
+
+fn initGLFWCallbacks() void {
+	_ = c.glfwSetKeyCallback(window, glfw_callbacks.keyCallback);
+	_ = c.glfwSetCharCallback(window, glfw_callbacks.charCallback);
+	_ = c.glfwSetFramebufferSizeCallback(window, glfw_callbacks.framebufferSize);
+	_ = c.glfwSetWindowContentScaleCallback(window, glfw_callbacks.windowContentScaleCallback);
+	_ = c.glfwSetCursorPosCallback(window, glfw_callbacks.cursorPosition);
+	_ = c.glfwSetMouseButtonCallback(window, glfw_callbacks.mouseButton);
+	_ = c.glfwSetScrollCallback(window, glfw_callbacks.scroll);
 }
