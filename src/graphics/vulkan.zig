@@ -648,8 +648,6 @@ pub const Frame = struct { // MARK: Frame
 	swapChainImage: c.VkImage = undefined,
 	swapChainImageView: c.VkImageView = undefined,
 
-	renderFinished: Semaphore = undefined,
-
 	commandArena: CommandArena = undefined,
 	guiCommands: main.graphics.CommandBuffer = undefined,
 	renderCommands: main.graphics.CommandBuffer = undefined,
@@ -662,7 +660,6 @@ pub const Frame = struct { // MARK: Frame
 		return .{
 			.fence = .init(true),
 			.uploadFence = .init(true),
-			.renderFinished = .init(),
 			.swapChainImage = undefined,
 			.swapChainImageView = undefined,
 			.commandArena = .init(),
@@ -675,7 +672,6 @@ pub const Frame = struct { // MARK: Frame
 	pub fn deinit(self: Frame) void {
 		self.fence.privateDeinit();
 		self.uploadFence.privateDeinit();
-		self.renderFinished.privateDeinit();
 		self.commandArena.deinit();
 	}
 
@@ -714,6 +710,7 @@ pub const Frame = struct { // MARK: Frame
 
 	const EndRenderOptions = struct {
 		imageAvailable: ?Semaphore = null,
+		renderFinished: ?Semaphore = null,
 		transitionToPresent: bool = false,
 	};
 	pub fn endRender(self: Frame, options: EndRenderOptions) void {
@@ -749,7 +746,7 @@ pub const Frame = struct { // MARK: Frame
 			graphicsQueue,
 			if (options.imageAvailable) |semaphore| &.{semaphore.handle} else &.{},
 			if (options.imageAvailable != null) &.{c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT} else &.{},
-			&.{self.renderFinished.handle},
+			if (options.renderFinished) |renderFinished| &.{renderFinished.handle} else &.{},
 			self.fence.handle,
 		);
 	}
@@ -761,6 +758,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 	handle: c.VkSwapchainKHR,
 	images: []c.VkImage,
 	imageViews: []c.VkImageView,
+	renderFinished: []Semaphore,
 	extent: c.VkExtent2D,
 	currentImageIndex: u32,
 
@@ -915,10 +913,18 @@ pub const SwapChain = struct { // MARK: SwapChain
 		for (0..self.images.len) |i| {
 			self.imageViews[i] = createImageView(self.images[i]);
 		}
+		self.renderFinished = main.globalAllocator.alloc(Semaphore, newImageCount);
+		for (0..self.renderFinished.len) |i| {
+			self.renderFinished[i] = .init();
+		}
 		return self;
 	}
 
 	fn privateDeinit(self: *SwapChain) void {
+		for (0..self.renderFinished.len) |i| {
+			self.renderFinished[i].privateDeinit();
+		}
+		main.globalAllocator.free(self.renderFinished);
 		for (self.imageViews) |imageView| {
 			c.vkDestroyImageView(device, imageView, null);
 		}
@@ -959,13 +965,14 @@ pub const SwapChain = struct { // MARK: SwapChain
 	fn endRender() void {
 		frames[frameIndex].endRender(.{
 			.imageAvailable = imageAvailable[frameIndex],
+			.renderFinished = SwapChain.instance.renderFinished[SwapChain.instance.currentImageIndex],
 			.transitionToPresent = true,
 		});
 
 		const presentInfo: c.VkPresentInfoKHR = .{
 			.sType = c.VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
 			.waitSemaphoreCount = 1,
-			.pWaitSemaphores = &frames[frameIndex].renderFinished.handle,
+			.pWaitSemaphores = &SwapChain.instance.renderFinished[SwapChain.instance.currentImageIndex].handle,
 			.swapchainCount = 1,
 			.pSwapchains = &SwapChain.instance.handle,
 			.pImageIndices = &SwapChain.instance.currentImageIndex,
