@@ -504,7 +504,7 @@ pub const Key = struct { // MARK: Key
 
 pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 
-	pub fn init() void {
+	fn init() void {
 		_ = c.glfwSetKeyCallback(window, keyCallback);
 		_ = c.glfwSetCharCallback(window, charCallback);
 		_ = c.glfwSetFramebufferSizeCallback(window, framebufferSize);
