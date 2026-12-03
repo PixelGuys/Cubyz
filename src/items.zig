@@ -1399,7 +1399,7 @@ pub var itemList: [65536]BaseItem = undefined;
 // Due to migrations multiple indices can map to the same item. This must be resolved during inventory loading using this map.
 var itemDeduplicationMap: [65536]BaseItemIndex = undefined;
 
-var recipeList: main.ListManaged(Recipe) = undefined;
+var recipeList: main.ListManaged(Recipe) = .init(main.worldArena);
 var disabledRecipeList: main.ListManaged(Recipe) = undefined;
 
 pub fn hasRegistered(id: []const u8) bool {
@@ -1435,7 +1435,6 @@ pub fn globalInit() void {
 		}) catch unreachable;
 	}
 
-	recipeList = .init(main.stackAllocator);
 	disabledRecipeList = .init(main.stackAllocator);
 
 	Inventory.client.init();
@@ -1443,8 +1442,6 @@ pub fn globalInit() void {
 
 pub fn globalDeinit() void {
 	Inventory.client.deinit();
-	recipeList.deinit();
-	disabledRecipeList.deinit();
 }
 
 pub fn reset() void {
@@ -1588,4 +1585,5 @@ pub fn deleteDisabledRecipes() void {
 			}
 		}
 	}
+	disabledRecipeList.deinit();
 }
