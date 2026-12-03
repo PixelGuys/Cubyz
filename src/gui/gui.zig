@@ -735,9 +735,17 @@ pub const inventory = struct { // MARK: inventory
 					if (recipeItem == .null and item != .null) recipeItem = item.clone();
 					if (!std.meta.eql(item, recipeItem)) return;
 					if (mainGuiButton.modsOnPress.shift) {
-						main.game.player.inventory.craftFrom(&.{main.game.player.inventory}, itemSlot.inventory);
+						if (mainGuiButton.modsOnPress.control) {
+							main.game.player.inventory.craftFrom(&.{main.game.player.inventory}, itemSlot.inventory, item.stackSize());
+						} else {
+							main.game.player.inventory.craftFrom(&.{main.game.player.inventory}, itemSlot.inventory, 1);
+						}
 					} else {
-						main.game.player.inventory.craftFrom(&.{carried}, itemSlot.inventory);
+						if (mainGuiButton.modsOnPress.control) {
+							main.game.player.inventory.craftFrom(&.{carried}, itemSlot.inventory, item.stackSize());
+						} else {
+							main.game.player.inventory.craftFrom(&.{carried}, itemSlot.inventory, 1);
+						}
 					}
 				} else if (itemSlot.inventory.type == .workbenchResult) {
 					if (mainGuiButton.modsOnPress.shift) {
