@@ -229,16 +229,10 @@ pub fn parseRecipe(zon: ZonElement, list: *main.ListManaged(Recipe), disableList
 
 	const itemCombos = try generateItemCombos(arena, recipeItems);
 	for (itemCombos) |itemCombo| {
-		if (disabled) {
-			addRecipe(itemCombo, disableList, craftingTags);
-			if (reversible) {
-				addRecipe(&.{itemCombo[1], itemCombo[0]}, disableList, craftingTags);
-			}
-		} else {
-			addRecipe(itemCombo, list, craftingTags);
-			if (reversible) {
-				addRecipe(&.{itemCombo[1], itemCombo[0]}, list, craftingTags);
-			}
+		const targetList = if (disabled) disableList else list;
+		addRecipe(itemCombo, targetList, craftingTags);
+		if (reversible) {
+			addRecipe(&.{itemCombo[1], itemCombo[0]}, targetList, craftingTags);
 		}
 	}
 }
