@@ -428,6 +428,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 };
 
 pub const worldDataVersion: u32 = 5;
+pub const defaultTickSpeed: u32 = 12;
 
 pub const ServerWorld = struct { // MARK: ServerWorld
 	itemDropManager: ItemDropManager = undefined,
@@ -446,7 +447,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 	lastItemDropSaveTime: std.Io.Timestamp,
 	doGameTimeCycle: bool = true,
 
-	tickSpeed: std.atomic.Value(u32) = .init(12),
+	tickSpeed: std.atomic.Value(u32) = .init(defaultTickSpeed),
 
 	settings: Settings = undefined,
 
@@ -654,7 +655,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.spawn = worldData.get(Vec3i, "spawn") orelse .{0, 0, 0};
 		self.biomeChecksum = worldData.get(i64, "biomeChecksum") orelse 0;
 		self.name = main.globalAllocator.dupe(u8, worldData.get([]const u8, "name") orelse self.path);
-		self.tickSpeed = .init(worldData.get(u32, "tickSpeed") orelse 12);
+		self.tickSpeed = .init(worldData.get(u32, "tickSpeed") orelse defaultTickSpeed);
 	}
 
 	pub fn saveWorldConfig(self: *ServerWorld) !void {
