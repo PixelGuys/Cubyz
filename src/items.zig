@@ -1381,6 +1381,23 @@ pub const Recipe = struct { // MARK: Recipe
 
 		return getValidRecipe(.{.sourceItems = sourceItems.items, .sourceAmounts = sourceAmounts.items, .resultItem = resultItem, .resultAmount = resultAmount, .craftingTags = craftingTagTypes.items});
 	}
+
+	pub fn lessThan(_: void, lhs: Recipe, rhs: Recipe) bool {
+		const resultOrder = std.mem.order(u8, lhs.resultItem.id(), rhs.resultItem.id());
+		if (resultOrder != .eq) {
+			return resultOrder == .lt;
+		}
+		if (lhs.sourceItems.len != rhs.sourceItems.len) {
+			return lhs.sourceItems.len < rhs.sourceItems.len;
+		}
+		for (0..lhs.sourceItems.len) |i| {
+			const sourceOrder = std.mem.order(u8, lhs.sourceItems[i].id(), rhs.sourceItems[i].id());
+			if (sourceOrder != .eq) {
+				return sourceOrder == .lt;
+			}
+		}
+		return false;
+	}
 };
 
 var proceduralItemTypeList: List(ProceduralItemType) = .empty;
@@ -1564,4 +1581,5 @@ pub fn registerRecipes(zon: ZonElement) void {
 			continue;
 		};
 	}
+	std.mem.sort(Recipe, recipeList.items, {}, Recipe.lessThan);
 }
