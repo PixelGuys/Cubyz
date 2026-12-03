@@ -1,6 +1,8 @@
 .{
 	.id = "cubyz:meteorite",
-	.tags = .{},
+	.tags = .{
+		.surfaceLayer,
+	},
 	.chance = 0.00002,
 	.structures = .{
 		.{
