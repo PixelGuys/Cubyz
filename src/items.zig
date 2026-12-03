@@ -1381,6 +1381,10 @@ pub const Recipe = struct { // MARK: Recipe
 
 		return getValidRecipe(.{.sourceItems = sourceItems.items, .sourceAmounts = sourceAmounts.items, .resultItem = resultItem, .resultAmount = resultAmount, .craftingTags = craftingTagTypes.items});
 	}
+
+	pub fn eql(a: Recipe, b: Recipe) bool {
+		return a.resultItem == b.resultItem and a.resultAmount == b.resultAmount and std.mem.eql(BaseItemIndex, a.sourceItems, b.sourceItems) and std.mem.eql(u16, a.sourceAmounts, b.sourceAmounts) and std.mem.eql(Tag, a.craftingTags, b.craftingTags);
+	}
 };
 
 var proceduralItemTypeList: List(ProceduralItemType) = .empty;
@@ -1570,5 +1574,18 @@ pub fn registerRecipes(zon: ZonElement) void {
 			std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});
 			continue;
 		};
+	}
+}
+
+pub fn deleteDisabledRecipes() void {
+	for (disabledRecipeList.items) |disabled| {
+		var r: usize = 0;
+		while (r < recipeList.items.len) {
+			if (Recipe.eql(disabled, recipeList.items[r])) {
+				_ = recipeList.swapRemove(r);
+			} else {
+				r += 1;
+			}
+		}
 	}
 }
