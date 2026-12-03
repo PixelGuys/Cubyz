@@ -311,7 +311,7 @@ pub const Biome = struct { // MARK: Biome
 			.maxSubBiomeCount = zon.get(f32, "maxSubBiomeCount") orelse std.math.floatMax(f32),
 			.tags = Tag.loadTagsFromZon(main.worldArena, zon.getChild("tags")),
 			.liquidBlock = blocks.parseBlock(zon.get([]const u8, "liquidBlock") orelse "cubyz:water"),
-			.surfaceThickness = zon.getChild("surfaceThickness").getArray([2]i32, .{32, 128}),
+			.surfaceThickness = zon.getChild("surfaceThickness").getArray([2]i31, .{32, 128}),
 			.surfaceLimits = zon.getChild("surfaceLimits").getArray([2]i32, .{std.math.maxInt(i32), std.math.minInt(i32)}),
 		};
 		if (self.isCave) {
