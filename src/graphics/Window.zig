@@ -20,6 +20,8 @@ pub var grabbed: bool = false;
 pub var scrollOffset: f32 = 0;
 pub var scrollOffsetInteger: i32 = 0;
 var scrollOffsetFraction: f32 = 0;
+var contentXScale: f32 = undefined;
+var contentYScale: f32 = undefined;
 
 pub const gamepad = struct { // MARK: gamepad
 	pub var gamepadState: std.AutoHashMap(c_int, *c.GLFWgamepadstate) = undefined;
@@ -501,6 +503,17 @@ pub const Key = struct { // MARK: Key
 };
 
 pub const glfw_callbacks = struct { // MARK: glfw_callbacks
+
+	fn init() void {
+		_ = c.glfwSetKeyCallback(window, keyCallback);
+		_ = c.glfwSetCharCallback(window, charCallback);
+		_ = c.glfwSetFramebufferSizeCallback(window, framebufferSize);
+		_ = c.glfwSetWindowContentScaleCallback(window, windowContentScaleCallback);
+		_ = c.glfwSetCursorPosCallback(window, cursorPosition);
+		_ = c.glfwSetMouseButtonCallback(window, mouseButton);
+		_ = c.glfwSetScrollCallback(window, scroll);
+	}
+
 	fn errorCallback(errorCode: c_int, description: [*c]const u8) callconv(.c) void {
 		std.log.err("GLFW Error({}): {s}", .{errorCode, description});
 	}
@@ -547,6 +560,13 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 		main.gui.updateGuiScale();
 		main.gui.updateWindowPositions();
 	}
+
+	pub fn windowContentScaleCallback(_: ?*c.GLFWwindow, xScale: f32, yScale: f32) callconv(.c) void {
+		std.log.info("WindowScale: {}, {}", .{xScale, yScale});
+		contentXScale = xScale;
+		contentYScale = yScale;
+	}
+
 	// Mouse deltas are averaged over multiple frames using a circular buffer:
 	const deltasLen: u2 = 3;
 	var deltas: [deltasLen]Vec2f = @splat(.{0, 0});
@@ -555,8 +575,8 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 	var ignoreDataAfterRecentGrab: bool = true;
 	fn cursorPosition(_: ?*c.GLFWwindow, x: f64, y: f64) callconv(.c) void {
 		const newPos = Vec2f{
-			@floatCast(x),
-			@floatCast(y),
+			@floatCast(x*contentXScale),
+			@floatCast(y*contentYScale),
 		};
 		if (grabbed and !ignoreDataAfterRecentGrab) {
 			var newDelta = (newPos - currentPos)*@as(Vec2f, @splat(main.settings.mouseSensitivity));
@@ -760,26 +780,10 @@ pub fn init() void { // MARK: init()
 
 		window = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
 	}
-	iconBlock: {
-		const image = main.graphics.Image.readFromFile(main.stackAllocator, "assets/cubyz/logo.png", .{.orientation = .asIs}) catch |err| {
-			std.log.err("Error loading logo: {s}", .{@errorName(err)});
-			break :iconBlock;
-		};
-		defer image.deinit(main.stackAllocator);
-		const glfwImage: c.GLFWimage = .{
-			.pixels = @ptrCast(image.imageData.ptr),
-			.width = image.width,
-			.height = image.height,
-		};
-		c.glfwSetWindowIcon(window, 1, &glfwImage);
-	}
 
-	_ = c.glfwSetKeyCallback(window, glfw_callbacks.keyCallback);
-	_ = c.glfwSetCharCallback(window, glfw_callbacks.charCallback);
-	_ = c.glfwSetFramebufferSizeCallback(window, glfw_callbacks.framebufferSize);
-	_ = c.glfwSetCursorPosCallback(window, glfw_callbacks.cursorPosition);
-	_ = c.glfwSetMouseButtonCallback(window, glfw_callbacks.mouseButton);
-	_ = c.glfwSetScrollCallback(window, glfw_callbacks.scroll);
+	initContentScale();
+	initIcon();
+	glfw_callbacks.init();
 
 	if (!settings.launch_config.vulkanTestingMode) {
 		c.glfwMakeContextCurrent(window);
@@ -808,6 +812,34 @@ pub fn deinit() void {
 	c.glfwDestroyWindow(window);
 	c.glfwTerminate();
 }
+
+fn initContentScale() void {
+	// Some systems (specifically macOS) have a difference between window size and framebuffer size.
+	var frameBuffereWidth: c_int = undefined;
+	var frameBuffereHeight: c_int = undefined;
+	c.glfwGetFramebufferSize(window, &frameBuffereWidth, &frameBuffereHeight);
+	width = @intCast(frameBuffereWidth);
+	height = @intCast(frameBuffereHeight);
+	var xScale: f32 = undefined;
+	var yScale: f32 = undefined;
+	c.glfwGetWindowContentScale(window, &xScale, &yScale);
+	glfw_callbacks.windowContentScaleCallback(null, xScale, yScale);
+}
+
+fn initIcon() void {
+	const image = main.graphics.Image.readFromFile(main.stackAllocator, "assets/cubyz/logo.png", .{.orientation = .asIs}) catch |err| {
+		std.log.err("Error loading logo: {s}", .{@errorName(err)});
+		return;
+	};
+	defer image.deinit(main.stackAllocator);
+	const glfwImage: c.GLFWimage = .{
+		.pixels = @ptrCast(image.imageData.ptr),
+		.width = image.width,
+		.height = image.height,
+	};
+	c.glfwSetWindowIcon(window, 1, &glfwImage);
+}
+
 var cursorVisible: bool = true;
 fn setCursorVisible(visible: bool) void {
 	if (cursorVisible != visible) {
