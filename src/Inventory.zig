@@ -655,6 +655,21 @@ pub fn canHold(self: Inventory, sourceStack: ItemStack) CanHoldReturn {
 	return .{.remainingAmount = remainingAmount};
 }
 
+pub fn amountCanHold(self: Inventory, sourceStack: ItemStack) u16 {
+	var total: u16 = 0;
+	for (self._items) |*destStack| {
+		if (destStack.item.id() != null and sourceStack.item.id() != null and
+			std.mem.eql(u8, destStack.item.id().?, sourceStack.item.id().?))
+		{
+			total +|= sourceStack.item.stackSize() - destStack.amount;
+		}
+		if (destStack.empty()) {
+			total +|= sourceStack.item.stackSize();
+		}
+	}
+	return total;
+}
+
 pub fn toBytes(self: Inventory, writer: *BinaryWriter) void {
 	writer.writeVarInt(u32, @intCast(self._items.len));
 	for (self._items) |stack| {
@@ -820,6 +835,14 @@ pub const Inventories = struct { // MARK: Inventories
 			};
 		}
 		return .{.remainingAmount = remainingAmount};
+	}
+
+	pub fn amountCanHold(self: Inventories, itemStack: ItemStack) u16 {
+		var total: u16 = 0;
+		for (self.inventories) |dest| {
+			total +|= dest.amountCanHold(.{.item = itemStack.item});
+		}
+		return total;
 	}
 
 	const Provider = union(enum) {
