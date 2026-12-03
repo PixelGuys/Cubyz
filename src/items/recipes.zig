@@ -207,13 +207,17 @@ pub fn addRecipe(itemCombo: []const ItemWithAmount, list: *main.ListManaged(Reci
 	list.append(recipe);
 }
 
-pub fn parseRecipe(zon: ZonElement, list: *main.ListManaged(Recipe)) !void {
+pub fn parseRecipe(zon: ZonElement, list: *main.ListManaged(Recipe), disableList: *main.ListManaged(Recipe)) !void {
 	const arena = main.stackAllocator.createArena();
 	defer main.stackAllocator.destroyArena(arena);
 
 	const inputs = zon.getChild("inputs").toSlice();
 	const recipeItems = std.mem.concat(arena.allocator, ZonElement, &.{inputs, &.{zon.getChild("output")}}) catch unreachable;
 
+	const disabled = zon.get(bool, "disabled") orelse false;
+	if (zon.get(bool, "disable") orelse false) {
+		std.log.warn("Found tag disable in recipe, did you mean disabled?", .{});
+	}
 	const reversible = zon.get(bool, "reversible") orelse false;
 	if (reversible and recipeItems.len != 2) {
 		return error.InvalidReversibleRecipe;
@@ -225,9 +229,16 @@ pub fn parseRecipe(zon: ZonElement, list: *main.ListManaged(Recipe)) !void {
 
 	const itemCombos = try generateItemCombos(arena, recipeItems);
 	for (itemCombos) |itemCombo| {
-		addRecipe(itemCombo, list, craftingTags);
-		if (reversible) {
-			addRecipe(&.{itemCombo[1], itemCombo[0]}, list, craftingTags);
+		if (disabled) {
+			addRecipe(itemCombo, disableList, craftingTags);
+			if (reversible) {
+				addRecipe(&.{itemCombo[1], itemCombo[0]}, disableList, craftingTags);
+			}
+		} else {
+			addRecipe(itemCombo, list, craftingTags);
+			if (reversible) {
+				addRecipe(&.{itemCombo[1], itemCombo[0]}, list, craftingTags);
+			}
 		}
 	}
 }
