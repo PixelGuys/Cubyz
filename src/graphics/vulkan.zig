@@ -759,12 +759,12 @@ pub const SwapChain = struct { // MARK: SwapChain
 	images: []c.VkImage,
 	imageViews: []c.VkImageView,
 	renderFinished: []Semaphore,
+	imageAvailable: [frames.len]Semaphore,
 	extent: c.VkExtent2D,
 	currentImageIndex: u32,
 
 	pub var imageFormat: c.VkFormat = undefined;
 	var instance: *SwapChain = undefined;
-	var imageAvailable: [frames.len]Semaphore = undefined;
 	var vsync: bool = undefined;
 	var requiresSwapChainRecreation: bool = false;
 
@@ -848,18 +848,12 @@ pub const SwapChain = struct { // MARK: SwapChain
 		for (&frames) |*frame| {
 			frame.* = .init();
 		}
-		for (0..imageAvailable.len) |i| {
-			imageAvailable[i] = .init();
-		}
 
 		SwapChain.instance = .init(null);
 	}
 
 	fn globalDeinit() void {
 		SwapChain.instance.privateDeinit();
-		for (imageAvailable) |semaphore| {
-			semaphore.privateDeinit();
-		}
 		for (&frames) |frame| {
 			frame.deinit();
 		}
@@ -917,10 +911,16 @@ pub const SwapChain = struct { // MARK: SwapChain
 		for (0..self.renderFinished.len) |i| {
 			self.renderFinished[i] = .init();
 		}
+		for (0..self.imageAvailable.len) |i| {
+			self.imageAvailable[i] = .init();
+		}
 		return self;
 	}
 
 	fn privateDeinit(self: *SwapChain) void {
+		for (self.imageAvailable) |semaphore| {
+			semaphore.privateDeinit();
+		}
 		for (0..self.renderFinished.len) |i| {
 			self.renderFinished[i].privateDeinit();
 		}
@@ -947,7 +947,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 			recreate();
 		}
 		while (true) {
-			const result = c.vkAcquireNextImageKHR(device, SwapChain.instance.handle, c.UINT64_MAX, imageAvailable[frameIndex].handle, null, &SwapChain.instance.currentImageIndex);
+			const result = c.vkAcquireNextImageKHR(device, SwapChain.instance.handle, c.UINT64_MAX, SwapChain.instance.imageAvailable[frameIndex].handle, null, &SwapChain.instance.currentImageIndex);
 			if (result != c.VK_ERROR_OUT_OF_DATE_KHR and result != c.VK_SUBOPTIMAL_KHR) {
 				checkResult(result);
 				break;
@@ -964,7 +964,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 
 	fn endRender() void {
 		frames[frameIndex].endRender(.{
-			.imageAvailable = imageAvailable[frameIndex],
+			.imageAvailable = SwapChain.instance.imageAvailable[frameIndex],
 			.renderFinished = SwapChain.instance.renderFinished[SwapChain.instance.currentImageIndex],
 			.transitionToPresent = true,
 		});
