@@ -1585,5 +1585,29 @@ pub fn registerRecipes(zon: ZonElement) void {
 			continue;
 		};
 	}
-	std.mem.sort(Recipe, recipeList.items, {}, Recipe.lessThan);
+}
+
+pub fn orderRecipes() void {
+	var t: usize = 0;
+	while (t < tempRecipeList.items.len) : (t += 1) {
+		var match = false;
+		var r = tempRecipeList.items.len;
+		while (r > t + 1) {
+			r -= 1;
+			if (std.meta.eql(tempRecipeList.items[r].resultItem, tempRecipeList.items[t].resultItem)) {
+				recipeList.append(tempRecipeList.items[r]);
+				_ = tempRecipeList.orderedRemove(r);
+				match = true;
+			}
+		}
+		if (match) {
+			recipeList.append(tempRecipeList.items[t]);
+			_ = tempRecipeList.orderedRemove(t);
+			t -= 1;
+		}
+	}
+	std.mem.sort(Recipe, recipeList.items, {}, Recipe.lessThanResult);
+	std.mem.sort(Recipe, tempRecipeList.items, {}, Recipe.lessThanSource);
+	recipeList.appendSlice(tempRecipeList.items);
+	tempRecipeList.deinit();
 }
