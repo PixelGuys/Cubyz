@@ -1449,12 +1449,14 @@ pub fn globalInit() void {
 		}) catch unreachable;
 	}
 	Inventory.client.init();
-
-	tempRecipeList = .init(main.stackAllocator);
 }
 
 pub fn globalDeinit() void {
 	Inventory.client.deinit();
+}
+
+pub fn worldInit() void {
+	tempRecipeList = .init(main.stackAllocator);
 }
 
 pub fn reset() void {
