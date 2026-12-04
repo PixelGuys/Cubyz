@@ -715,6 +715,7 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 	// block drops:
 	blocks.finishBlocks(worldAssets.blocks);
 
+	items.worldInit();
 	iterator = worldAssets.recipes.iterator();
 	while (iterator.next()) |entry| {
 		registerRecipesFromZon(entry.value_ptr.*);

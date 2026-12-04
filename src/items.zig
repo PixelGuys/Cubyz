@@ -1435,13 +1435,15 @@ pub fn globalInit() void {
 		}) catch unreachable;
 	}
 
-	disabledRecipeList = .init(main.stackAllocator);
-
 	Inventory.client.init();
 }
 
 pub fn globalDeinit() void {
 	Inventory.client.deinit();
+}
+
+pub fn worldInit() void {
+	disabledRecipeList = .init(main.stackAllocator);
 }
 
 pub fn reset() void {
