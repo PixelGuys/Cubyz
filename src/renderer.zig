@@ -247,6 +247,7 @@ pub fn crosshairDirection(rotationMatrix: Mat4f, fovY: f32, width: u31, height: 
 }
 
 pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec3f, skyColor: Vec3f, playerPos: Vec3d) void { // MARK: renderWorld()
+	var guiExtent: c.VkExtent2D = undefined;
 	if (!main.settings.launch_config.vulkanTestingMode) {
 		worldFrameBuffer.bind();
 		c.glViewport(0, 0, lastWidth, lastHeight);
@@ -254,6 +255,7 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 		worldFrameBuffer.clear(Vec4f{skyColor[0], skyColor[1], skyColor[2], 1});
 		gpu_performance_measuring.stopQuery();
 	} else {
+		guiExtent = currentFrame.extent;
 		currentFrame.extent = .{.width = lastWidth, .height = lastHeight};
 	}
 	game.camera.updateViewMatrix();
@@ -405,7 +407,7 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	}
 	gpu_performance_measuring.startQuery(.final_copy);
 	if (settings.launch_config.vulkanTestingMode) {
-		currentFrame.extent = .{.width = main.Window.width, .height = main.Window.height};
+		currentFrame.extent = guiExtent;
 		currentFrame.guiCommands.bindPipeline(currentFrame, deferredRenderPassPipeline, null);
 		currentFrame.guiCommands.bindDescriptors(deferredRenderPassPipeline, &.{
 			.{.image = .{.binding = 3, .image = worldFrameBuffer.color}},
@@ -922,6 +924,7 @@ pub const menu_background = struct { // MARK: menu_background
 					.imageOffset = .{},
 					.imageExtent = .{.width = size, .height = size, .depth = 1},
 				}});
+				frame.guiCommands.beginRendering(.{.renderArea = .{}});
 
 				frame.endRender(.{});
 
