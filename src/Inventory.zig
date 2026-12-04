@@ -534,12 +534,12 @@ pub const ClientInventory = struct { // MARK: ClientInventory
 		main.sync.client.executeCommand(.{.fillAnyFromCreative = .init(destinations, item, amount)});
 	}
 
-	pub fn craftFrom(source: ClientInventory, destinations: []const ClientInventory, craftingInv: ClientInventory) void {
+	pub fn craftFrom(source: ClientInventory, destinations: []const ClientInventory, craftingInv: ClientInventory, amount: u16) void {
 		std.debug.assert(source.type == .serverShared);
 		for (destinations) |inv| std.debug.assert(inv.type == .serverShared);
 		std.debug.assert(craftingInv.type == .crafting);
 
-		main.sync.client.executeCommand(.{.craftFrom = .init(destinations, &.{source}, craftingInv.type.crafting)});
+		main.sync.client.executeCommand(.{.craftFrom = .init(destinations, &.{source}, craftingInv.type.crafting, amount)});
 	}
 
 	pub fn craftProceduralItem(source: ClientInventory, destinations: []const ClientInventory) void {
@@ -653,6 +653,21 @@ pub fn canHold(self: Inventory, sourceStack: ItemStack) CanHoldReturn {
 		}
 	}
 	return .{.remainingAmount = remainingAmount};
+}
+
+pub fn amountCanHold(self: Inventory, sourceStack: ItemStack) u16 {
+	var total: u16 = 0;
+	for (self._items) |*destStack| {
+		if (destStack.item.id() != null and sourceStack.item.id() != null and
+			std.mem.eql(u8, destStack.item.id().?, sourceStack.item.id().?))
+		{
+			total +|= sourceStack.item.stackSize() - destStack.amount;
+		}
+		if (destStack.empty()) {
+			total +|= sourceStack.item.stackSize();
+		}
+	}
+	return total;
 }
 
 pub fn toBytes(self: Inventory, writer: *BinaryWriter) void {
@@ -822,6 +837,14 @@ pub const Inventories = struct { // MARK: Inventories
 		return .{.remainingAmount = remainingAmount};
 	}
 
+	pub fn amountCanHold(self: Inventories, itemStack: ItemStack) u16 {
+		var total: u16 = 0;
+		for (self.inventories) |dest| {
+			total +|= dest.amountCanHold(.{.item = itemStack.item});
+		}
+		return total;
+	}
+
 	const Provider = union(enum) {
 		move: InventoryAndSlot,
 		create: Item,
@@ -897,21 +920,12 @@ pub const Inventories = struct { // MARK: Inventories
 	}
 
 	pub fn removeItems(self: Inventories, ctx: sync.Command.Context, itemAmount: u16, baseItem: main.items.BaseItemIndex) void {
-		var fullSlot: ?u32 = null;
-		var fullInv: ?Inventory = null;
 		var remainingAmount: usize = itemAmount;
 		for (self.inventories) |source| {
 			for (0..source._items.len) |reverseIndex| {
 				const i: usize = source._items.len - reverseIndex - 1;
 				const otherStack: *ItemStack = &source._items[i];
 				if (otherStack.item == .baseItem and baseItem == otherStack.item.baseItem) {
-					if (otherStack.amount == otherStack.item.stackSize()) {
-						if (fullSlot == null) {
-							fullSlot = @intCast(i);
-							fullInv = source;
-						}
-						continue;
-					}
 					const amount = @min(remainingAmount, otherStack.amount);
 					ctx.execute(.{.delete = .{
 						.source = .{.inv = source, .slot = @intCast(i)},
@@ -921,12 +935,6 @@ pub const Inventories = struct { // MARK: Inventories
 					if (remainingAmount == 0) return;
 				}
 			}
-		}
-		if (remainingAmount > 0 and fullSlot != null) {
-			ctx.execute(.{.delete = .{
-				.source = .{.inv = fullInv.?, .slot = fullSlot.?},
-				.amount = @min(remainingAmount, baseItem.stackSize()),
-			}});
 		}
 	}
 };
