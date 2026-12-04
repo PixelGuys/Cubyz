@@ -1,6 +1,7 @@
 .{
 	.climate = .{},
 	.tags = .{
+		.surface_layer,
 		.pine,
 		.oak,
 	},

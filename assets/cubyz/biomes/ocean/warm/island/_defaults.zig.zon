@@ -4,6 +4,9 @@
 		.ocean,
 		.hot,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 	.music = "cubyz:totaldemented/tides",
 	.stoneBlock = "cubyz:sandstone/rough",
 	.structures = .{

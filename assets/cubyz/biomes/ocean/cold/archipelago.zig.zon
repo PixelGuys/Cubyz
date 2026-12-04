@@ -4,6 +4,9 @@
 		.cold,
 		.ocean,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 	.minHeight = -15,
 	.maxHeight = -10,
 	.maxHeightLimit = 7,

@@ -3,6 +3,9 @@
 	.climate = .{
 		.ocean,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 	.radius = 500,
 	.minHeight = -15,
 	.maxHeight = -10,

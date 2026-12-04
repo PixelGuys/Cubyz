@@ -1,6 +1,9 @@
 .{
 	.chance = 0.01,
 	.climate = .{},
+	.tags = .{
+		.surface_layer,
+	},
 	.minHeightLimit = 7,
 	.minHeight = 22,
 	.maxHeight = 40,

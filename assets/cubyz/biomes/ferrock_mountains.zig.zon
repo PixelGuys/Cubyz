@@ -6,6 +6,7 @@
 		.barren,
 	},
 	.tags = .{
+		.surface_layer,
 		.cactus,
 	},
 
