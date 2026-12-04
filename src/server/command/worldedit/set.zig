@@ -34,7 +34,7 @@ pub fn execute(args: Args, source: Source) void {
 			var modifiedBlueprint = blueprint.clone(main.stackAllocator);
 			defer modifiedBlueprint.deinit(main.stackAllocator);
 
-			modifiedBlueprint.replace(null, user.worldEditData.mask, args.@"/set".pattern.pattern);
+			modifiedBlueprint.replace(null, user.worldEditData.mask, args.@"/set".pattern.pattern, .resetRotation);
 			modifiedBlueprint.paste(selection.minPos, .{.preserveVoid = true});
 		},
 		.failure => |err| {
