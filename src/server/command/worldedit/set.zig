@@ -35,7 +35,7 @@ pub fn execute(args: Args, source: Source) void {
 			defer modifiedBlueprint.deinit(main.stackAllocator);
 
 			modifiedBlueprint.replace(null, user.worldEditData.mask, args.@"/set".pattern.pattern);
-			modifiedBlueprint.paste(selection.minPos, .{.preserveVoid = true}, .all);
+			modifiedBlueprint.paste(selection.minPos, .{});
 		},
 		.failure => |err| {
 			user.sendMessage("#ff0000Error: Could not capture selection. (at {}, {s})", .{err.pos, err.message});

@@ -24,14 +24,12 @@ pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*@This() {
 		return null;
 	};
 
-	const tickedBlocksInChunkPerSecond = server.world_zig.defaultTickSpeed*server.updatesPerSec;
-	const blocksInChunk: f32 = 32*32*32;
-
-	const averageSecondsPerBlockTick = blocksInChunk/tickedBlocksInChunkPerSecond;
+	const tickedBlocksInChunkPerSecond: f32 = server.world_zig.defaultTickSpeed*server.updatesPerSec;
+	const averageSecondsPerBlockTick = main.chunk.chunkVolume/tickedBlocksInChunkPerSecond;
 
 	result.spawnChancePerBlockTick = averageSecondsPerBlockTick/averageSpawnSeconds;
 	if (result.spawnChancePerBlockTick > 1) {
-		std.log.err("spawnChancePerBlockTick is over 100% for spawn_structure event. Increase averageSpawnSeconds to be at least {}", .{averageSecondsPerBlockTick});
+		std.log.err("Spawn time is limited by default tickspeed for spawn_structure event. Increase averageSpawnSeconds to the minimum of {}", .{averageSecondsPerBlockTick});
 	}
 
 	return result;
@@ -42,10 +40,7 @@ pub fn run(self: *@This(), params: main.callbacks.ServerBlockCallback.Params) ma
 	// copied from SimpleStructureGen.generate.
 	const randomValue = main.random.nextFloat(&main.seed);
 	if (randomValue < self.spawnChancePerBlockTick) {
-		const placementPosition = Vec3i{params.blockPos.x, params.blockPos.y, params.blockPos.z};
-		const worldPos = Vec3i{params.chunk.super.pos.wx, params.chunk.super.pos.wy, params.chunk.super.pos.wz};
-
-		self.sbb.placeSbb(placementPosition, null, self.sbb.rotation.getInitialRotation(&main.seed), worldPos, &main.seed);
+		self.sbb.paste(params.blockPos.x, params.blockPos.y, params.blockPos.z, params.chunk, &main.seed);
 	}
 
 	return .handled;

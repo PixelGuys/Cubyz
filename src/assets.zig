@@ -712,14 +712,12 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 		proceduralItemPalette.add(id);
 	}
 
-	// block drops:
-	blocks.finishBlocks(worldAssets.blocks);
-
 	iterator = worldAssets.recipes.iterator();
 	while (iterator.next()) |entry| {
 		registerRecipesFromZon(entry.value_ptr.*);
 	}
 
+	blueprint.registerVoidBlock(blocks.parseBlock("cubyz:void"));
 	try sbb.registerBlueprints(&worldAssets.blueprints);
 	try sbb.registerSBB(&worldAssets.structureBuildingBlocks);
 	try main.server.terrain.structures.registerStructureTables(&worldAssets.structureTables);
@@ -793,7 +791,7 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 		}
 	}
 
-	blocks.finishBlockCallbacks(worldAssets.blocks);
+	blocks.finishBlocks(worldAssets.blocks);
 
 	worldAssets.log(.world);
 }

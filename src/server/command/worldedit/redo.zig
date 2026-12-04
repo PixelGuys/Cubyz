@@ -21,7 +21,7 @@ pub fn execute(_: Args, source: Source) void {
 		defer action.deinit();
 
 		const undo = Blueprint.capture(main.globalAllocator, action.selection());
-		action.blueprint.paste(action.position, .{.preserveVoid = true}, .all);
+		action.blueprint.paste(action.position, .{});
 
 		switch (undo) {
 			.success => |blueprint| {

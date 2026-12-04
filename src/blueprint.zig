@@ -129,15 +129,20 @@ pub const Blueprint = struct { // MARK: Blueprint
 		return .{.success = self};
 	}
 
-	pub const PasteMode = enum { all, degradable };
+	pub const PasteOptions = packed struct {
+		mode: Mode = .all,
+		preserveVoid: bool = true,
 
-	pub fn pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, mode: PasteMode) void {
-		switch (mode) {
-			inline else => |comptimeMode| _pasteInGeneration(self, pos, chunk, comptimeMode),
+		pub const Mode = enum(u1) { all, degradable };
+	};
+
+	pub fn pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, options: PasteOptions) void {
+		switch (options) {
+			inline else => |comptimeOptions| _pasteInGeneration(self, pos, chunk, comptimeOptions),
 		}
 	}
 
-	fn _pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, comptime mode: PasteMode) void {
+	fn _pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, comptime options: PasteOptions) void {
 		const indexEndX: i32 = @min(@as(i32, chunk.super.width) - pos[0], @as(i32, @intCast(self.blocks.width)));
 		const indexEndY: i32 = @min(@as(i32, chunk.super.width) - pos[1], @as(i32, @intCast(self.blocks.depth)));
 		const indexEndZ: i32 = @min(@as(i32, chunk.super.width) - pos[2], @as(i32, @intCast(self.blocks.height)));
@@ -155,7 +160,7 @@ pub const Blueprint = struct { // MARK: Blueprint
 					const chunkX = indexX + pos[0];
 					const chunkY = indexY + pos[1];
 					const chunkZ = indexZ + pos[2];
-					switch (mode) {
+					switch (options.mode) {
 						.all => chunk.updateBlockInGeneration(chunkX, chunkY, chunkZ, block),
 						.degradable => chunk.updateBlockIfDegradable(chunkX, chunkY, chunkZ, block),
 					}
@@ -164,17 +169,13 @@ pub const Blueprint = struct { // MARK: Blueprint
 		}
 	}
 
-	pub const PasteFlags = struct {
-		preserveVoid: bool = false,
-	};
-
-	pub fn paste(self: Blueprint, pos: Vec3i, flags: PasteFlags, mode: PasteMode) void {
-		switch (mode) {
-			inline else => |comptimeMode| _paste(self, pos, flags, comptimeMode),
+	pub fn paste(self: Blueprint, pos: Vec3i, options: PasteOptions) void {
+		switch (options) {
+			inline else => |comptimeOptions| _paste(self, pos, comptimeOptions),
 		}
 	}
 
-	fn _paste(self: Blueprint, pos: Vec3i, flags: PasteFlags, comptime mode: PasteMode) void {
+	fn _paste(self: Blueprint, pos: Vec3i, comptime options: PasteOptions) void {
 		const startX = pos[0];
 		const startY = pos[1];
 		const startZ = pos[2];
@@ -189,11 +190,11 @@ pub const Blueprint = struct { // MARK: Blueprint
 					const worldZ = startZ +% @as(i32, @intCast(z));
 
 					const block = self.blocks.get(x, y, z);
-					if (block.typ == voidType and !flags.preserveVoid) continue;
+					if (block.typ == voidType and !options.preserveVoid) continue;
 
 					while (true) {
 						const oldBlock = main.server.ServerWorld.getOrGenerateBlock(@intCast(worldX), @intCast(worldY), @intCast(worldZ));
-						if (mode == .degradable and !oldBlock.degradable()) break;
+						if (options.mode == .degradable and !oldBlock.degradable()) break;
 						if (main.server.world.?.cmpxchgBlock(worldX, worldY, worldZ, oldBlock, block, .{.updateNeighbors = false}) == null) {
 							break;
 						}

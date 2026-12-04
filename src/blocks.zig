@@ -333,14 +333,7 @@ pub fn finishBlocks(zonElements: Assets.ZonHashMap) void {
 		registerOpaqueVariant(i, zonElements.get(_id[i]) orelse .null);
 		registerCallbacks(i, zonElements.get(_id[i]) orelse .null);
 	}
-	blueprint.registerVoidBlock(parseBlock("cubyz:void"));
 	meshes.finishTextureLoading();
-}
-pub fn finishBlockCallbacks(zonElements: Assets.ZonHashMap) void {
-	var i: u16 = 0;
-	while (i < size) : (i += 1) {
-		registerCallbacks(i, zonElements.get(_id[i]) orelse continue);
-	}
 }
 
 pub fn reset() void {
