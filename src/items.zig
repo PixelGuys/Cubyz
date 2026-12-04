@@ -1413,6 +1413,7 @@ pub var itemList: [65536]BaseItem = undefined;
 // Due to migrations multiple indices can map to the same item. This must be resolved during inventory loading using this map.
 var itemDeduplicationMap: [65536]BaseItemIndex = undefined;
 
+var tempRecipeList: main.ListManaged(Recipe) = undefined;
 var recipeList: main.ListManaged(Recipe) = .init(main.worldArena);
 
 pub fn hasRegistered(id: []const u8) bool {
@@ -1448,6 +1449,8 @@ pub fn globalInit() void {
 		}) catch unreachable;
 	}
 	Inventory.client.init();
+
+	tempRecipeList = .init(main.stackAllocator);
 }
 
 pub fn globalDeinit() void {
@@ -1575,7 +1578,7 @@ pub fn registerProceduralItem(assetFolder: []const u8, id: []const u8, zon: ZonE
 
 pub fn registerRecipes(zon: ZonElement) void {
 	for (zon.toSlice()) |recipeZon| {
-		recipes.parseRecipe(recipeZon, &recipeList) catch |err| {
+		recipes.parseRecipe(recipeZon, &tempRecipeList) catch |err| {
 			const recipeString = recipeZon.toString(main.stackAllocator);
 			defer main.stackAllocator.free(recipeString);
 			std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});
