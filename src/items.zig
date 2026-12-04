@@ -1381,6 +1381,31 @@ pub const Recipe = struct { // MARK: Recipe
 
 		return getValidRecipe(.{.sourceItems = sourceItems.items, .sourceAmounts = sourceAmounts.items, .resultItem = resultItem, .resultAmount = resultAmount, .craftingTags = craftingTagTypes.items});
 	}
+
+	pub fn lessThanResult(_: void, lhs: Recipe, rhs: Recipe) bool {
+		const resultOrder = std.mem.order(u8, lhs.resultItem.id(), rhs.resultItem.id());
+		if (resultOrder != .eq) {
+			return resultOrder == .lt;
+		}
+		const minLen = @min(lhs.sourceItems.len, rhs.sourceItems.len);
+		for (0..minLen) |i| {
+			const sourceOrder = std.mem.order(u8, lhs.sourceItems[i].id(), rhs.sourceItems[i].id());
+			if (sourceOrder != .eq) {
+				return sourceOrder == .lt;
+			}
+		}
+		return false;
+	}
+	pub fn lessThanSource(_: void, lhs: Recipe, rhs: Recipe) bool {
+		const minLen = @min(lhs.sourceItems.len, rhs.sourceItems.len);
+		for (0..minLen) |i| {
+			const sourceOrder = std.mem.order(u8, lhs.sourceItems[i].id(), rhs.sourceItems[i].id());
+			if (sourceOrder != .eq) {
+				return sourceOrder == .lt;
+			}
+		}
+		return false;
+	}
 };
 
 var proceduralItemTypeList: List(ProceduralItemType) = .empty;
@@ -1395,6 +1420,7 @@ pub var itemList: [65536]BaseItem = undefined;
 // Due to migrations multiple indices can map to the same item. This must be resolved during inventory loading using this map.
 var itemDeduplicationMap: [65536]BaseItemIndex = undefined;
 
+var tempRecipeList: main.ListManaged(Recipe) = undefined;
 var recipeList: main.ListManaged(Recipe) = .init(main.worldArena);
 
 pub fn hasRegistered(id: []const u8) bool {
@@ -1434,6 +1460,10 @@ pub fn globalInit() void {
 
 pub fn globalDeinit() void {
 	Inventory.client.deinit();
+}
+
+pub fn worldInit() void {
+	tempRecipeList = .init(main.stackAllocator);
 }
 
 pub fn reset() void {
@@ -1557,11 +1587,36 @@ pub fn registerProceduralItem(assetFolder: []const u8, id: []const u8, zon: ZonE
 
 pub fn registerRecipes(zon: ZonElement) void {
 	for (zon.toSlice()) |recipeZon| {
-		recipes.parseRecipe(recipeZon, &recipeList) catch |err| {
+		recipes.parseRecipe(recipeZon, &tempRecipeList) catch |err| {
 			const recipeString = recipeZon.toString(main.stackAllocator);
 			defer main.stackAllocator.free(recipeString);
 			std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});
 			continue;
 		};
 	}
+}
+
+pub fn orderRecipes() void {
+	var t: usize = 0;
+	while (t < tempRecipeList.items.len) : (t += 1) {
+		var match = false;
+		var r = tempRecipeList.items.len;
+		while (r > t + 1) {
+			r -= 1;
+			if (std.meta.eql(tempRecipeList.items[r].resultItem, tempRecipeList.items[t].resultItem)) {
+				recipeList.append(tempRecipeList.items[r]);
+				_ = tempRecipeList.orderedRemove(r);
+				match = true;
+			}
+		}
+		if (match) {
+			recipeList.append(tempRecipeList.items[t]);
+			_ = tempRecipeList.orderedRemove(t);
+			t -= 1;
+		}
+	}
+	std.mem.sort(Recipe, recipeList.items, {}, Recipe.lessThanResult);
+	std.mem.sort(Recipe, tempRecipeList.items, {}, Recipe.lessThanSource);
+	recipeList.appendSlice(tempRecipeList.items);
+	tempRecipeList.deinit();
 }
