@@ -1387,6 +1387,13 @@ pub const Recipe = struct { // MARK: Recipe
 		if (resultOrder != .eq) {
 			return resultOrder == .lt;
 		}
+		const minLen = @min(lhs.sourceItems.len, rhs.sourceItems.len);
+		for (0..minLen) |i| {
+			const sourceOrder = std.mem.order(u8, lhs.sourceItems[i].id(), rhs.sourceItems[i].id());
+			if (sourceOrder != .eq) {
+				return sourceOrder == .lt;
+			}
+		}
 		return false;
 	}
 	pub fn lessThanSource(_: void, lhs: Recipe, rhs: Recipe) bool {
