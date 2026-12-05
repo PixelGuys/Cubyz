@@ -347,14 +347,14 @@ pub const CaveBiomeMapView = struct { // MARK: CaveBiomeMapView
 		}
 		const surfaceBiome = self.surfaceFragments[index].getBiome(wx, wy);
 		const height: i32 = self.surfaceFragments[index].getHeight(wx, wy);
-		const reservedBelowWz = @min(surfaceBiome.surfaceLimits[0], height - surfaceBiome.surfaceThickness[0]*self.pos.voxelSize);
-		const reservedAboveWz = @max(surfaceBiome.surfaceLimits[1], height + surfaceBiome.surfaceThickness[1] + self.pos.voxelSize);
+		const reservedBelowWz = @min(surfaceBiome.surfaceLimits[0], height -% surfaceBiome.surfaceThickness[0]*%self.pos.voxelSize);
+		const reservedAboveWz = @max(surfaceBiome.surfaceLimits[1], height +% surfaceBiome.surfaceThickness[1] +% self.pos.voxelSize);
 		if (wz < reservedBelowWz or wz >= reservedAboveWz) {
 			const len = reservedBelowWz -% wz;
-			if (len > 0) returnHeight.* = std.math.clamp(@min(returnHeight.*, len), std.math.minInt(i32), std.math.maxInt(i32));
+			if (len > 0) returnHeight.* = @min(returnHeight.*, len);
 			return null;
 		}
-		returnHeight.* = std.math.clamp(reservedAboveWz - wz, std.math.minInt(i32), std.math.maxInt(i32));
+		returnHeight.* = reservedAboveWz -% wz;
 		return surfaceBiome;
 	}
 
@@ -368,8 +368,8 @@ pub const CaveBiomeMapView = struct { // MARK: CaveBiomeMapView
 		}
 		const surfaceBiome = self.surfaceFragments[index].getBiome(wx, wy);
 		const height: i32 = self.surfaceFragments[index].getHeight(wx, wy);
-		const reservedBelowWz = @min(surfaceBiome.surfaceLimits[0], height - surfaceBiome.surfaceThickness[0]*self.pos.voxelSize);
-		const reservedAboveWz = @max(surfaceBiome.surfaceLimits[1], height + surfaceBiome.surfaceThickness[1] + self.pos.voxelSize);
+		const reservedBelowWz = @min(surfaceBiome.surfaceLimits[0], height -% surfaceBiome.surfaceThickness[0]*%self.pos.voxelSize);
+		const reservedAboveWz = @max(surfaceBiome.surfaceLimits[1], height +% surfaceBiome.surfaceThickness[1] +% self.pos.voxelSize);
 		if (wz < reservedBelowWz or wz > reservedAboveWz) return null;
 		return surfaceBiome;
 	}
