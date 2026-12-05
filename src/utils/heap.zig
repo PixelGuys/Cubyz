@@ -116,9 +116,7 @@ pub const StackAllocator = struct { // MARK: StackAllocator
 		const trailer = self.getTrailerBefore(end);
 		trailer.* = .{.wasFreed = false, .previousAllocationTrailer = @intCast(self.index)};
 		self.index = end;
-		const result = self.buffer.ptr + start;
-		main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = result});
-		return result;
+		return self.buffer.ptr + start;
 	}
 
 	fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
@@ -150,7 +148,6 @@ pub const StackAllocator = struct { // MARK: StackAllocator
 	fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
 		const self: *StackAllocator = @ptrCast(@alignCast(ctx));
 		if (self.isInsideBuffer(memory)) {
-			main.utils.leak.freeAllocation(.{.allocator = .cpuHeap, .pointer = memory.ptr});
 			const start = self.indexInBuffer(memory);
 			const end = getTrueAllocationEnd(start, memory.len);
 			const trailer = self.getTrailerBefore(end);
