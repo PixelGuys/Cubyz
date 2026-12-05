@@ -53,6 +53,7 @@ pub fn openWorld(name: []const u8) !void {
 		std.log.err("Encountered error while opening connection: {s}", .{@errorName(err)});
 		return err;
 	};
+	errdefer clientConnection.deinit();
 
 	const worldPath = main.stackAllocator.print("saves/{s}/world.zig.zon", .{name});
 	defer main.stackAllocator.free(worldPath);
