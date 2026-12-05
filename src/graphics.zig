@@ -1312,16 +1312,20 @@ const text_rendering = struct { // MARK: text_rendering
 		glyphData = .init(main.globalAllocator);
 		glyphData.append(undefined); // 0 is a reserved value.
 		glyphTexture = .{
-			.initFromImage(Image.emptyImage),
+			undefined,
 			.initFromImage(Image.emptyImage),
 		};
 
 		if (main.settings.launch_config.vulkanTestingMode) {
-			glyphTexture[0].vulkanImage = vulkan.Image.init(.{textureWidth, textureHeight, 1}, .{
-				.format = c.VK_FORMAT_R8_UNORM,
-				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-			});
+			glyphTexture[0] = .{
+				.vulkanImage = vulkan.Image.init(.{textureWidth, textureHeight, 1}, .{
+					.format = c.VK_FORMAT_R8_UNORM,
+					.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+				}),
+				.textureID = undefined,
+			};
 		} else {
+			glyphTexture[0] = .initFromImage(Image.emptyImage);
 			pipeline.bind(null);
 			c.glUniform2f(uniforms.fontSize, @floatFromInt(textureWidth), @floatFromInt(textureHeight));
 			glyphTexture[0].bind();
@@ -1768,11 +1772,14 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 
 		pub fn rawAlloc(self: *Self, size: u31) SubAllocation {
 			self.processFreeLists();
+			if (size == 0) return .{.start = undefined, .len = 0};
 			var smallestBlock: ?*SubAllocation = null;
 			for (self.freeBlocks.items, 0..) |*block, i| {
 				if (size == block.len) {
 					self.used += size;
-					return self.freeBlocks.swapRemove(i);
+					const result = self.freeBlocks.swapRemove(i);
+					main.utils.leak.registerAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(result.start)}, .{});
+					return result;
 				}
 				if (size < block.len and if (smallestBlock) |_smallestBlock| block.len < _smallestBlock.len else true) {
 					smallestBlock = block;
@@ -1783,6 +1790,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 				block.start += size;
 				block.len -= size;
 				self.used += size;
+				main.utils.leak.registerAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(result.start)}, .{});
 				return result;
 			} else {
 				std.log.info("Resizing internal mesh buffer from {} MiB to {} MiB", .{@as(usize, self.capacity)*@sizeOf(Entry) >> 20, (@as(usize, self.capacity)*@sizeOf(Entry) >> 20)*2});
@@ -1854,6 +1862,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 
 		pub fn free(self: *Self, allocation: SubAllocation) void {
 			if (allocation.len == 0) return;
+			main.utils.leak.freeAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(allocation.start)});
 			self.processFreeLists();
 			self.fencedFreeLists[self.activeFreeList].append(allocation);
 		}
