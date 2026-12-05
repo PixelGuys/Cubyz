@@ -15,17 +15,6 @@ pub const ZonElement = union(enum) { // MARK: ZonElement
 	array: *ListManaged(ZonElement),
 	object: *std.StringHashMap(ZonElement),
 
-	pub fn getArray(self: *const ZonElement, T: type, replacements: T) T {
-		if (self.* != .array or @typeInfo(T) != .array) {
-			return replacements;
-		}
-		var returnArray: T = @splat(undefined);
-		for (0..@typeInfo(T).array.len) |i| {
-			returnArray[i] = self.getAtIndex(@typeInfo(T).array.child, i, replacements[i]);
-		}
-		return returnArray;
-	}
-
 	pub fn initObject(allocator: NeverFailingAllocator) ZonElement {
 		const map = allocator.create(std.StringHashMap(ZonElement));
 		map.* = .init(allocator.allocator);
@@ -36,6 +25,14 @@ pub const ZonElement = union(enum) { // MARK: ZonElement
 		const list = allocator.create(ListManaged(ZonElement));
 		list.* = .init(allocator);
 		return .{.array = list};
+	}
+
+	pub fn getArray(self: *const ZonElement, T: type, replacements: T) T {
+		var returnArray: T = @splat(undefined);
+		for (0..@typeInfo(T).array.len) |i| {
+			returnArray[i] = self.getAtIndex(@typeInfo(T).array.child, i, replacements[i]);
+		}
+		return returnArray;
 	}
 
 	pub fn getAtIndex(self: *const ZonElement, comptime T: type, index: usize, replacement: T) T {
