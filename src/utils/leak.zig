@@ -8,19 +8,24 @@ const traceCount = 10;
 const Identifier = struct {
 	pointer: ?*const anyopaque,
 	allocator: union(enum) {
+		cpuHeap,
+		gpuHeap: ?*const anyopaque,
 		pipeline,
 		vulkanBuffer,
 		vulkanFence,
 		vulkanImage,
 		vulkanSemaphore,
-		gpuHeap: ?*const anyopaque,
 	},
 };
 
 var allocationHashMap: std.AutoHashMapUnmanaged(Identifier, [traceCount]usize) = .empty;
+var mutex: main.utils.Mutex = .{};
 
 pub fn registerAllocation(identifier: Identifier) void {
 	if (!builtin.mode.runtimeSafety()) return;
+
+	mutex.lock();
+	defer mutex.unlock();
 	const result = allocationHashMap.getOrPut(std.heap.page_allocator, identifier) catch @panic("OOM");
 	if (result.found_existing) {
 		// TODO
@@ -31,6 +36,9 @@ pub fn registerAllocation(identifier: Identifier) void {
 
 pub fn freeAllocation(identifier: Identifier) void {
 	if (!builtin.mode.runtimeSafety()) return;
+
+	mutex.lock();
+	defer mutex.unlock();
 	std.debug.assert(allocationHashMap.remove(identifier));
 }
 
@@ -50,6 +58,9 @@ fn getTrace(trace: *[traceCount]usize) std.debug.FormatStackTrace {
 
 pub fn checkForLeaks() bool {
 	if (!builtin.mode.runtimeSafety()) return false;
+
+	mutex.lock();
+	defer mutex.unlock();
 	var foundLeak = false;
 	var iterator = allocationHashMap.iterator();
 	while (iterator.next()) |elem| {
