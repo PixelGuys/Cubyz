@@ -24,14 +24,21 @@ var mutex: main.utils.Mutex = .{};
 pub fn registerAllocation(identifier: Identifier) void {
 	if (!builtin.mode.runtimeSafety()) return;
 
+	var trace: [traceCount]usize = undefined;
+	const st = std.debug.captureCurrentStackTrace(.{.first_address = @returnAddress()}, &trace);
+	@memset(trace[@min(st.return_addresses.len, traceCount)..], 0);
+
 	mutex.lock();
 	defer mutex.unlock();
 	const result = allocationHashMap.getOrPut(std.heap.page_allocator, identifier) catch @panic("OOM");
 	if (result.found_existing) {
-		// TODO
+		std.log.err("Allocated item from {} allocator twice: Previous allocation was in {f}", .{
+			identifier.allocator,
+			getTrace(result.value_ptr),
+			getTrace(&trace),
+		});
 	}
-	const st = std.debug.captureCurrentStackTrace(.{.first_address = @returnAddress()}, result.value_ptr);
-	@memset(result.value_ptr[@min(st.return_addresses.len, traceCount)..], 0);
+	result.value_ptr.* = trace;
 }
 
 pub fn freeAllocation(identifier: Identifier) void {
@@ -39,7 +46,12 @@ pub fn freeAllocation(identifier: Identifier) void {
 
 	mutex.lock();
 	defer mutex.unlock();
-	std.debug.assert(allocationHashMap.remove(identifier));
+	if (!allocationHashMap.remove(identifier)) {
+		var trace: [traceCount]usize = undefined;
+		const st = std.debug.captureCurrentStackTrace(.{.first_address = @returnAddress()}, &trace);
+		@memset(trace[@min(st.return_addresses.len, traceCount)..], 0);
+		std.log.err("Double free of allocation from {} allocator: {f}", .{identifier.allocator, getTrace(&trace)});
+	}
 }
 
 fn getTrace(trace: *[traceCount]usize) std.debug.FormatStackTrace {
