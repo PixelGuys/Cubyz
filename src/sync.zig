@@ -482,7 +482,7 @@ pub const Command = struct { // MARK: Command
 				},
 				.unloadComponent => |unload| {
 					try main.entity.unloadComponent(.client, unload.componentId, unload.entity);
-				}
+				},
 			}
 		}
 
@@ -578,7 +578,7 @@ pub const Command = struct { // MARK: Command
 						.entity = @fromBackingInt(try reader.readVarInt(u32)),
 						.componentId = try reader.readVarInt(u32),
 					}};
-				}
+				},
 			}
 		}
 
@@ -622,7 +622,7 @@ pub const Command = struct { // MARK: Command
 				.unloadComponent => |unload| {
 					writer.writeVarInt(u32, @backingInt(unload.entity));
 					writer.writeVarInt(u32, unload.componentId);
-				}
+				},
 			}
 			return writer.data.toOwnedSlice();
 		}

@@ -180,10 +180,10 @@ pub const server = struct {
 			}
 		} else {
 			for (users) |user| {
-					main.sync.server.sendSyncOperation(.{.unloadComponent = .{
-						.entity = entity,
-						.componentId = EntityComponent.entityComponentID,
-					}}, user);
+				main.sync.server.sendSyncOperation(.{.unloadComponent = .{
+					.entity = entity,
+					.componentId = EntityComponent.entityComponentID,
+				}}, user);
 			}
 		}
 	}
