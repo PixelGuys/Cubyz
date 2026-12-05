@@ -10,7 +10,9 @@ const Identifier = struct {
 	allocator: union(enum) {
 		pipeline,
 		vulkanBuffer,
+		vulkanFence,
 		vulkanImage,
+		vulkanSemaphore,
 	},
 };
 

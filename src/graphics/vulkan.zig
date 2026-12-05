@@ -558,9 +558,11 @@ pub const Semaphore = struct { // MARK: Semaphore
 			.sType = c.VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
 		};
 		checkResult(c.vkCreateSemaphore(device, &semaphoreInfo, null, &result));
+		main.utils.leak.registerAllocation(.{.allocator = .vulkanSemaphore, .pointer = result});
 		return .{.handle = result};
 	}
 	fn privateDeinit(self: Semaphore) void {
+		main.utils.leak.freeAllocation(.{.allocator = .vulkanSemaphore, .pointer = self.handle});
 		c.vkDestroySemaphore(device, self.handle, null);
 	}
 	pub fn deferredDeinit(self: Semaphore) void {
@@ -578,9 +580,11 @@ pub const Fence = struct { // MARK: Fence
 			.flags = if (createSignaled) c.VK_FENCE_CREATE_SIGNALED_BIT else 0,
 		};
 		checkResult(c.vkCreateFence(device, &fenceInfo, null, &result));
+		main.utils.leak.registerAllocation(.{.allocator = .vulkanFence, .pointer = result});
 		return .{.handle = result};
 	}
 	fn privateDeinit(self: Fence) void {
+		main.utils.leak.freeAllocation(.{.allocator = .vulkanFence, .pointer = self.handle});
 		c.vkDestroyFence(device, self.handle, null);
 	}
 	pub fn deferredDeinit(self: Fence) void {
@@ -1069,10 +1073,12 @@ pub const Buffer = struct { // MARK: Buffer
 			.minAlignment = options.alignment,
 		};
 		checkResult(c.vmaCreateBuffer(gpu_allocator.handle, &bufferInfo, &allocCreateInfo, &self.handle, &self.allocation, null));
+		main.utils.leak.registerAllocation(.{.allocator = .vulkanBuffer, .pointer = self.handle});
 		return self;
 	}
 
 	fn privateDeinit(self: Buffer) void {
+		main.utils.leak.freeAllocation(.{.allocator = .vulkanBuffer, .pointer = self.handle});
 		c.vmaDestroyBuffer(gpu_allocator.handle, self.handle, self.allocation);
 	}
 
