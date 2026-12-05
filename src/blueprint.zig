@@ -342,8 +342,12 @@ pub const Blueprint = struct { // MARK: Blueprint
 			},
 		}
 	}
-	pub const ReplaceMode = enum { keepRotation, resetRotation };
-	pub fn replace(self: *Blueprint, whitelist: ?Mask, blacklist: ?Mask, newBlocks: Pattern, mode: ReplaceMode) void {
+
+	pub const ReplaceFlags = struct {
+		keepRotation: bool,
+	};
+
+	pub fn replace(self: *Blueprint, whitelist: ?Mask, blacklist: ?Mask, newBlocks: Pattern, flags: ReplaceFlags) void {
 		for (0..self.blocks.width) |x| {
 			for (0..self.blocks.depth) |y| {
 				for (0..self.blocks.height) |z| {
@@ -351,7 +355,7 @@ pub const Blueprint = struct { // MARK: Blueprint
 					if (whitelist) |m| if (!m.match(current)) continue;
 					if (blacklist) |m| if (m.match(current)) continue;
 					var newBlock: Block = newBlocks.blocks.sample(&main.seed).block;
-					if (mode == .keepRotation and std.meta.eql(newBlock.mode(), current.mode())) {
+					if (flags.keepRotation and std.meta.eql(newBlock.mode(), current.mode())) {
 						newBlock.data = current.data;
 					}
 					self.blocks.set(x, y, z, newBlock);

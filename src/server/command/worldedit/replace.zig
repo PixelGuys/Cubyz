@@ -17,7 +17,7 @@ pub const usage =
 ;
 
 pub const Args = union(enum) {
-	@"/replace <old mask> <new pattern> <keep rotation>": struct {
+	@"/replace <old mask> <new pattern> <reset>": struct {
 		oldMask: command.MaskExpression,
 		newPattern: command.PatternExpression,
 		rotationMode: ?enum { reset },
@@ -40,12 +40,12 @@ pub fn execute(args: Args, source: Source) void {
 
 			var modifiedBlueprint = blueprint.clone(main.stackAllocator);
 			defer modifiedBlueprint.deinit(main.stackAllocator);
-			const mode: Blueprint.ReplaceMode = if (args.@"/replace <old mask> <new pattern> <keep rotation>".rotationMode == .reset) .resetRotation else .keepRotation;
+			const flags: Blueprint.ReplaceFlags = .{.keepRotation = (args.@"/replace <old mask> <new pattern> <reset>".rotationMode != .reset)};
 			modifiedBlueprint.replace(
-				args.@"/replace <old mask> <new pattern> <keep rotation>".oldMask.mask,
+				args.@"/replace <old mask> <new pattern> <reset>".oldMask.mask,
 				null,
-				args.@"/replace <old mask> <new pattern> <keep rotation>".newPattern.pattern,
-				mode,
+				args.@"/replace <old mask> <new pattern> <reset>".newPattern.pattern,
+				flags,
 			);
 			modifiedBlueprint.paste(selection.minPos, .{.preserveVoid = true});
 		},
