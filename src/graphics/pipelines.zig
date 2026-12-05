@@ -544,7 +544,7 @@ const ColorBlendState = struct { // MARK: ColorBlendState
 		return .{
 			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
 			.logicOpEnable = @intFromBool(self.logicOp != null),
-			.logicOp = if (self.logicOp) |l| @backingInt(l) else undefined,
+			.logicOp = if (self.logicOp) |l| @backingInt(l) else c.VK_LOGIC_OP_CLEAR,
 			.attachmentCount = @intCast(attachments.len),
 			.pAttachments = attachments.ptr,
 			.blendConstants = self.blendConstants,
