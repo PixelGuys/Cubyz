@@ -1559,9 +1559,9 @@ pub fn registerProceduralItem(assetFolder: []const u8, id: []const u8, zon: ZonE
 	std.log.debug("Registered procedural item: '{s}'", .{id});
 }
 
-pub fn registerRecipes(zon: ZonElement, disabledRecipeList: main.ListManaged(Recipe)) void {
+pub fn registerRecipes(zon: ZonElement, disabledRecipeList: *main.ListManaged(Recipe)) void {
 	for (zon.toSlice()) |recipeZon| {
-		recipes.parseRecipe(recipeZon, &recipeList, &disabledRecipeList) catch |err| {
+		recipes.parseRecipe(recipeZon, &recipeList, disabledRecipeList) catch |err| {
 			const recipeString = recipeZon.toString(main.stackAllocator);
 			defer main.stackAllocator.free(recipeString);
 			std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});

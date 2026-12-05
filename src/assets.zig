@@ -445,7 +445,7 @@ fn registerBiome(numericId: u32, stringId: []const u8, zon: ZonElement) void {
 	biomes.register(stringId, numericId, zon);
 }
 
-fn registerRecipesFromZon(zon: ZonElement, disabledRecipeList: main.ListManaged(items.Recipe)) void {
+fn registerRecipesFromZon(zon: ZonElement, disabledRecipeList: *main.ListManaged(items.Recipe)) void {
 	items.registerRecipes(zon, disabledRecipeList);
 }
 
@@ -719,9 +719,9 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 	defer disabledRecipeList.deinit();
 	iterator = worldAssets.recipes.iterator();
 	while (iterator.next()) |entry| {
-		registerRecipesFromZon(entry.value_ptr.*, disabledRecipeList);
+		registerRecipesFromZon(entry.value_ptr.*, &disabledRecipeList);
 	}
-	items.deleteDisabledRecipes();
+	items.deleteDisabledRecipes(disabledRecipeList);
 
 	try sbb.registerBlueprints(&worldAssets.blueprints);
 	try sbb.registerSBB(&worldAssets.structureBuildingBlocks);
