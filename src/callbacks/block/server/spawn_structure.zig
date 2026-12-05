@@ -40,7 +40,12 @@ pub fn run(self: *@This(), params: main.callbacks.ServerBlockCallback.Params) ma
 	// copied from SimpleStructureGen.generate.
 	const randomValue = main.random.nextFloat(&main.seed);
 	if (randomValue < self.spawnChancePerBlockTick) {
-		self.sbb.paste(params.blockPos.x, params.blockPos.y, params.blockPos.z, params.chunk, &main.seed);
+		var worldPos = Vec3i{0, 0, 0};
+		worldPos[0] = params.chunk.super.pos.wx + params.blockPos.x;
+		worldPos[1] = params.chunk.super.pos.wy + params.blockPos.y;
+		worldPos[2] = params.chunk.super.pos.wz + params.blockPos.z;
+
+		self.sbb.paste(worldPos, &main.seed);
 	}
 
 	return .handled;
