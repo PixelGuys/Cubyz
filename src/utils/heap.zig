@@ -116,7 +116,9 @@ pub const StackAllocator = struct { // MARK: StackAllocator
 		const trailer = self.getTrailerBefore(end);
 		trailer.* = .{.wasFreed = false, .previousAllocationTrailer = @intCast(self.index)};
 		self.index = end;
-		return self.buffer.ptr + start;
+		const result = self.buffer.ptr + start;
+		main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = result});
+		return result;
 	}
 
 	fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
@@ -148,6 +150,7 @@ pub const StackAllocator = struct { // MARK: StackAllocator
 	fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
 		const self: *StackAllocator = @ptrCast(@alignCast(ctx));
 		if (self.isInsideBuffer(memory)) {
+			main.utils.leak.freeAllocation(.{.allocator = .cpuHeap, .pointer = memory.ptr});
 			const start = self.indexInBuffer(memory);
 			const end = getTrueAllocationEnd(start, memory.len);
 			const trailer = self.getTrailerBefore(end);
@@ -621,12 +624,14 @@ pub fn MemoryPool(Item: type) type { // MARK: MemoryPool
 			pool.freeAllocations -= 1;
 			const ptr = @as(ItemPtr, @ptrCast(node));
 			ptr.* = undefined;
+			main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = ptr});
 			return ptr;
 		}
 
 		/// Destroys a previously created item.
 		/// Only pass items to `ptr` that were previously created with `create()` of the same memory pool!
 		pub fn destroy(pool: *Pool, ptr: ItemPtr) void {
+			main.utils.leak.freeAllocation(.{.allocator = .cpuHeap, .pointer = ptr});
 			pool.mutex.lock();
 			defer pool.mutex.unlock();
 			ptr.* = undefined;
@@ -858,7 +863,9 @@ pub fn PowerOfTwoPoolAllocator(minSize: comptime_int, maxSize: comptime_int, max
 			const bucket = @ctz(len) - baseShift;
 			self.mutex.lock();
 			defer self.mutex.unlock();
-			return self.buckets[bucket].create(self.arena.allocator(), len);
+			const result = self.buckets[bucket].create(self.arena.allocator(), len);
+			main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = result});
+			return result;
 		}
 
 		fn resize(_: *anyopaque, _: []u8, _: std.mem.Alignment, _: usize, _: usize) bool {
@@ -872,6 +879,7 @@ pub fn PowerOfTwoPoolAllocator(minSize: comptime_int, maxSize: comptime_int, max
 		fn free(ctx: *anyopaque, memory: []u8, _alignment: std.mem.Alignment, _: usize) void {
 			std.debug.assert(@as(usize, 1) << @backingInt(_alignment) <= maxAlignment);
 			std.debug.assert(std.math.isPowerOfTwo(memory.len));
+			main.utils.leak.freeAllocation(.{.allocator = .cpuHeap, .pointer = memory.ptr});
 			const self: *Self = @ptrCast(@alignCast(ctx));
 			const bucket = @ctz(memory.len) - baseShift;
 			self.mutex.lock();
