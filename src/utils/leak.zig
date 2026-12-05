@@ -21,7 +21,7 @@ const Identifier = struct {
 var allocationHashMap: std.AutoHashMapUnmanaged(Identifier, [traceCount]usize) = .empty;
 var mutex: main.utils.Mutex = .{};
 
-pub fn registerAllocation(identifier: Identifier, options: struct {returnAddress: ?usize = null}) void {
+pub fn registerAllocation(identifier: Identifier, options: struct { returnAddress: ?usize = null }) void {
 	if (!builtin.mode.runtimeSafety()) return;
 
 	var trace: [traceCount]usize = undefined;
