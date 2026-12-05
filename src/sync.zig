@@ -381,6 +381,8 @@ pub const Command = struct { // MARK: Command
 		kill = 4,
 		energy = 5,
 		rotation = 6,
+		loadComponent = 7,
+		unloadComponent = 8,
 	};
 
 	/// The SyncOperation is responsible for informing (other) clients of the results of e.g. a base operation, or, more
@@ -415,6 +417,16 @@ pub const Command = struct { // MARK: Command
 		rotation: struct {
 			target: ?*main.server.User,
 			rotation: Vec3f,
+		},
+		loadComponent: struct {
+			entity: main.entity.Entity,
+			componentId: u32,
+			componentVersion: u32,
+			payload: []const u8,
+		},
+		unloadComponent: struct {
+			entity: main.entity.Entity,
+			componentId: u32,
 		},
 
 		pub fn executeFromData(reader: *BinaryReader) !void {
@@ -465,6 +477,12 @@ pub const Command = struct { // MARK: Command
 				.rotation => |rotation| {
 					main.game.camera.rotation = rotation.rotation;
 				},
+				.loadComponent => |load| {
+					try main.entity.loadComponent(.client, load.componentId, load.entity, load.payload, load.componentVersion);
+				},
+				.unloadComponent => |unload| {
+					try main.entity.unloadComponent(.client, unload.componentId, unload.entity);
+				}
 			}
 		}
 
@@ -483,6 +501,7 @@ pub const Command = struct { // MARK: Command
 					out[0] = data.target.?;
 					return out;
 				},
+				inline .loadComponent, .unloadComponent => unreachable,
 			}
 		}
 
@@ -490,6 +509,7 @@ pub const Command = struct { // MARK: Command
 			return switch (self) {
 				.create, .delete, .useDurability, .health, .energy, .rotation => true,
 				.kill => false,
+				.loadComponent, .unloadComponent => unreachable,
 			};
 		}
 
@@ -545,6 +565,20 @@ pub const Command = struct { // MARK: Command
 						.rotation = try reader.readVec(Vec3f),
 					}};
 				},
+				.loadComponent => {
+					return .{.loadComponent = .{
+						.entity = @fromBackingInt(try reader.readVarInt(u32)),
+						.componentId = try reader.readVarInt(u32),
+						.componentVersion = try reader.readVarInt(u32),
+						.payload = reader.remaining,
+					}};
+				},
+				.unloadComponent => {
+					return .{.unloadComponent = .{
+						.entity = @fromBackingInt(try reader.readVarInt(u32)),
+						.componentId = try reader.readVarInt(u32),
+					}};
+				}
 			}
 		}
 
@@ -579,6 +613,16 @@ pub const Command = struct { // MARK: Command
 				.rotation => |rotation| {
 					writer.writeVec(Vec3f, rotation.rotation);
 				},
+				.loadComponent => |load| {
+					writer.writeVarInt(u32, @backingInt(load.entity));
+					writer.writeVarInt(u32, load.componentId);
+					writer.writeVarInt(u32, load.componentVersion);
+					writer.writeSlice(load.payload);
+				},
+				.unloadComponent => |unload| {
+					writer.writeVarInt(u32, @backingInt(unload.entity));
+					writer.writeVarInt(u32, unload.componentId);
+				}
 			}
 			return writer.data.toOwnedSlice();
 		}
