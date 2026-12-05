@@ -13,6 +13,7 @@ const Identifier = struct {
 		vulkanFence,
 		vulkanImage,
 		vulkanSemaphore,
+		gpuHeap: ?*const anyopaque,
 	},
 };
 

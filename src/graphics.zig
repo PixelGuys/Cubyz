@@ -1772,11 +1772,14 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 
 		pub fn rawAlloc(self: *Self, size: u31) SubAllocation {
 			self.processFreeLists();
+			if (size == 0) return .{.start = undefined, .len = 0};
 			var smallestBlock: ?*SubAllocation = null;
 			for (self.freeBlocks.items, 0..) |*block, i| {
 				if (size == block.len) {
 					self.used += size;
-					return self.freeBlocks.swapRemove(i);
+					const result = self.freeBlocks.swapRemove(i);
+					main.utils.leak.registerAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(result.start)});
+					return result;
 				}
 				if (size < block.len and if (smallestBlock) |_smallestBlock| block.len < _smallestBlock.len else true) {
 					smallestBlock = block;
@@ -1787,6 +1790,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 				block.start += size;
 				block.len -= size;
 				self.used += size;
+				main.utils.leak.registerAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(result.start)});
 				return result;
 			} else {
 				std.log.info("Resizing internal mesh buffer from {} MiB to {} MiB", .{@as(usize, self.capacity)*@sizeOf(Entry) >> 20, (@as(usize, self.capacity)*@sizeOf(Entry) >> 20)*2});
@@ -1858,6 +1862,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 
 		pub fn free(self: *Self, allocation: SubAllocation) void {
 			if (allocation.len == 0) return;
+			main.utils.leak.freeAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(allocation.start)});
 			self.processFreeLists();
 			self.fencedFreeLists[self.activeFreeList].append(allocation);
 		}
