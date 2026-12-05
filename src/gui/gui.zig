@@ -734,19 +734,17 @@ pub const inventory = struct { // MARK: inventory
 					const item = itemSlot.inventory.getItem(itemSlot.itemSlot);
 					if (recipeItem == .null and item != .null) recipeItem = item.clone();
 					if (!std.meta.eql(item, recipeItem)) return;
-					if (mainGuiButton.modsOnPress.shift) {
-						if (mainGuiButton.modsOnPress.control) {
-							main.game.player.inventory.craftFrom(&.{main.game.player.inventory}, itemSlot.inventory, item.stackSize());
-						} else {
-							main.game.player.inventory.craftFrom(&.{main.game.player.inventory}, itemSlot.inventory, 1);
-						}
+					const destInv = if (mainGuiButton.modsOnPress.shift) {
+						&.{main.game.player.inventory};
 					} else {
-						if (mainGuiButton.modsOnPress.control) {
-							main.game.player.inventory.craftFrom(&.{carried}, itemSlot.inventory, item.stackSize());
-						} else {
-							main.game.player.inventory.craftFrom(&.{carried}, itemSlot.inventory, 1);
-						}
-					}
+						&.{carried};
+					};
+					const amount: u16 = if (mainGuiButton.modsOnPress.control) {
+						item.stackSize();
+					} else {
+						1;
+					};
+					main.game.player.inventory.craftFrom(destInv, itemSlot.inventory, amount);
 				} else if (itemSlot.inventory.type == .workbenchResult) {
 					if (mainGuiButton.modsOnPress.shift) {
 						itemSlot.inventory.craftProceduralItem(&.{main.game.player.inventory});
