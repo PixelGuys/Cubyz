@@ -445,8 +445,8 @@ fn registerBiome(numericId: u32, stringId: []const u8, zon: ZonElement) void {
 	biomes.register(stringId, numericId, zon);
 }
 
-fn registerRecipesFromZon(zon: ZonElement) void {
-	items.registerRecipes(zon);
+fn registerRecipesFromZon(zon: ZonElement, disabledRecipeList: main.ListManaged(items.Recipe)) void {
+	items.registerRecipes(zon, disabledRecipeList);
 }
 
 pub const Palette = struct { // MARK: Palette
@@ -715,10 +715,11 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 	// block drops:
 	blocks.finishBlocks(worldAssets.blocks);
 
-	items.worldInit();
+	var disabledRecipeList: main.ListManaged(items.Recipe) = .init(main.stackAllocator);
+	defer disabledRecipeList.deinit();
 	iterator = worldAssets.recipes.iterator();
 	while (iterator.next()) |entry| {
-		registerRecipesFromZon(entry.value_ptr.*);
+		registerRecipesFromZon(entry.value_ptr.*, disabledRecipeList);
 	}
 	items.deleteDisabledRecipes();
 

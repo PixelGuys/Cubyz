@@ -1400,7 +1400,6 @@ pub var itemList: [65536]BaseItem = undefined;
 var itemDeduplicationMap: [65536]BaseItemIndex = undefined;
 
 var recipeList: main.ListManaged(Recipe) = .init(main.worldArena);
-var disabledRecipeList: main.ListManaged(Recipe) = undefined;
 
 pub fn hasRegistered(id: []const u8) bool {
 	return reverseIndices.contains(id);
@@ -1440,10 +1439,6 @@ pub fn globalInit() void {
 
 pub fn globalDeinit() void {
 	Inventory.client.deinit();
-}
-
-pub fn worldInit() void {
-	disabledRecipeList = .init(main.stackAllocator);
 }
 
 pub fn reset() void {
@@ -1565,7 +1560,7 @@ pub fn registerProceduralItem(assetFolder: []const u8, id: []const u8, zon: ZonE
 	std.log.debug("Registered procedural item: '{s}'", .{id});
 }
 
-pub fn registerRecipes(zon: ZonElement) void {
+pub fn registerRecipes(zon: ZonElement, disabledRecipeList: main.ListManaged(Recipe)) void {
 	for (zon.toSlice()) |recipeZon| {
 		recipes.parseRecipe(recipeZon, &recipeList, &disabledRecipeList) catch |err| {
 			const recipeString = recipeZon.toString(main.stackAllocator);
@@ -1576,7 +1571,7 @@ pub fn registerRecipes(zon: ZonElement) void {
 	}
 }
 
-pub fn deleteDisabledRecipes() void {
+pub fn deleteDisabledRecipes(disabledRecipeList: main.ListManaged(Recipe)) void {
 	for (disabledRecipeList.items) |disabled| {
 		var r: usize = 0;
 		while (r < recipeList.items.len) {
@@ -1587,5 +1582,4 @@ pub fn deleteDisabledRecipes() void {
 			}
 		}
 	}
-	disabledRecipeList.deinit();
 }
