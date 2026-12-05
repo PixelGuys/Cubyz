@@ -13,7 +13,7 @@ const Mask = main.blueprint.Mask;
 pub const description = "Replace blocks in the world edit selection.";
 pub const usage =
 	\\/replace <old mask> <new pattern> <reset>
-	\\<reset> is used to reset the rotation data  
+	\\<reset> is used to reset the rotation data
 ;
 
 pub const Args = union(enum) {
