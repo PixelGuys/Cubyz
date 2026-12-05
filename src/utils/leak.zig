@@ -86,19 +86,19 @@ pub fn checkForLeaks() bool {
 }
 
 test "no leak" {
-	registerAllocation(.{.allocator = .vulkanBuffer, .pointer = @ptrFromInt(1)});
+	registerAllocation(.{.allocator = .vulkanBuffer, .pointer = @ptrFromInt(1)}, .{});
 	freeAllocation(.{.allocator = .vulkanBuffer, .pointer = @ptrFromInt(1)});
 	try std.testing.expect(!checkForLeaks());
 }
 
 test "leak" {
-	registerAllocation(.{.allocator = .vulkanBuffer, .pointer = @ptrFromInt(1)});
+	registerAllocation(.{.allocator = .vulkanBuffer, .pointer = @ptrFromInt(1)}, .{});
 	try std.testing.expect(checkForLeaks());
 }
 
 test "different allocator same address" {
-	registerAllocation(.{.allocator = .vulkanBuffer, .pointer = @ptrFromInt(1)});
-	registerAllocation(.{.allocator = .vulkanImage, .pointer = @ptrFromInt(1)});
+	registerAllocation(.{.allocator = .vulkanBuffer, .pointer = @ptrFromInt(1)}, .{});
+	registerAllocation(.{.allocator = .vulkanImage, .pointer = @ptrFromInt(1)}, .{});
 	freeAllocation(.{.allocator = .vulkanBuffer, .pointer = @ptrFromInt(1)});
 	freeAllocation(.{.allocator = .vulkanImage, .pointer = @ptrFromInt(1)});
 	try std.testing.expect(!checkForLeaks());
