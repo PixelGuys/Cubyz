@@ -621,7 +621,7 @@ pub fn MemoryPool(Item: type) type { // MARK: MemoryPool
 			pool.freeAllocations -= 1;
 			const ptr = @as(ItemPtr, @ptrCast(node));
 			ptr.* = undefined;
-			main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = ptr});
+			main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = ptr}, .{.returnAddress = @returnAddress()});
 			return ptr;
 		}
 
@@ -851,7 +851,7 @@ pub fn PowerOfTwoPoolAllocator(minSize: comptime_int, maxSize: comptime_int, max
 			};
 		}
 
-		fn alloc(ctx: *anyopaque, len: usize, _alignment: std.mem.Alignment, _: usize) ?[*]u8 {
+		fn alloc(ctx: *anyopaque, len: usize, _alignment: std.mem.Alignment, returnAddress: usize) ?[*]u8 {
 			std.debug.assert(@as(usize, 1) << @backingInt(_alignment) <= maxAlignment);
 			std.debug.assert(std.math.isPowerOfTwo(len));
 			std.debug.assert(len >= minSize);
@@ -861,7 +861,7 @@ pub fn PowerOfTwoPoolAllocator(minSize: comptime_int, maxSize: comptime_int, max
 			self.mutex.lock();
 			defer self.mutex.unlock();
 			const result = self.buckets[bucket].create(self.arena.allocator(), len);
-			main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = result});
+			main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = result}, .{.returnAddress = returnAddress});
 			return result;
 		}
 

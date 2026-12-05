@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 
 const main = @import("main");
 
-const traceCount = 10;
+const traceCount = if (std.debug.sys_can_stack_trace) 10 else 0;
 
 const Identifier = struct {
 	pointer: ?*const anyopaque,
@@ -21,11 +21,11 @@ const Identifier = struct {
 var allocationHashMap: std.AutoHashMapUnmanaged(Identifier, [traceCount]usize) = .empty;
 var mutex: main.utils.Mutex = .{};
 
-pub fn registerAllocation(identifier: Identifier) void {
+pub fn registerAllocation(identifier: Identifier, options: struct {returnAddress: ?usize = null}) void {
 	if (!builtin.mode.runtimeSafety()) return;
 
 	var trace: [traceCount]usize = undefined;
-	const st = std.debug.captureCurrentStackTrace(.{.first_address = @returnAddress()}, &trace);
+	const st = std.debug.captureCurrentStackTrace(.{.first_address = options.returnAddress orelse @returnAddress()}, &trace);
 	@memset(trace[@min(st.return_addresses.len, traceCount)..], 0);
 
 	mutex.lock();

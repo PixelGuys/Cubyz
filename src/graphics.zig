@@ -1778,7 +1778,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 				if (size == block.len) {
 					self.used += size;
 					const result = self.freeBlocks.swapRemove(i);
-					main.utils.leak.registerAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(result.start)});
+					main.utils.leak.registerAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(result.start)}, .{});
 					return result;
 				}
 				if (size < block.len and if (smallestBlock) |_smallestBlock| block.len < _smallestBlock.len else true) {
@@ -1790,7 +1790,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 				block.start += size;
 				block.len -= size;
 				self.used += size;
-				main.utils.leak.registerAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(result.start)});
+				main.utils.leak.registerAllocation(.{.allocator = .{.gpuHeap = self}, .pointer = @ptrFromInt(result.start)}, .{});
 				return result;
 			} else {
 				std.log.info("Resizing internal mesh buffer from {} MiB to {} MiB", .{@as(usize, self.capacity)*@sizeOf(Entry) >> 20, (@as(usize, self.capacity)*@sizeOf(Entry) >> 20)*2});

@@ -791,7 +791,7 @@ pub const Pipeline = struct { // MARK: Pipeline
 		} else {
 			self.shader = .init(vertexPath, fragmentPath, defines, uniformStruct);
 		}
-		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.graphicsPipeline else @ptrFromInt(self.shader.id)});
+		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.graphicsPipeline else @ptrFromInt(self.shader.id)}, .{});
 		return self;
 	}
 
@@ -915,7 +915,7 @@ pub const ComputePipeline = struct { // MARK: ComputePipeline
 		} else {
 			self.shader = .initCompute(computePath, defines, uniformStruct);
 		}
-		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.computePipeline else @ptrFromInt(self.shader.id)});
+		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.computePipeline else @ptrFromInt(self.shader.id)}, .{});
 		return self;
 	}
 
