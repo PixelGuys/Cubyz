@@ -32,7 +32,7 @@ pub fn registerAllocation(identifier: Identifier) void {
 	defer mutex.unlock();
 	const result = allocationHashMap.getOrPut(std.heap.page_allocator, identifier) catch @panic("OOM");
 	if (result.found_existing) {
-		std.log.err("Allocated item from {} allocator twice: Previous allocation was in {f}", .{
+		std.log.err("Allocated item from {} allocator twice: Previous allocation was in {f} New allocation in {f}", .{
 			identifier.allocator,
 			getTrace(result.value_ptr),
 			getTrace(&trace),
