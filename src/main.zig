@@ -434,7 +434,10 @@ pub fn clientMain() void { // MARK: clientMain()
 	} else {
 		// Speed up the dev process by entering the world directly.
 		gui.windowlist.save_selection.mode = .singleplayer;
-		gui.windowlist.save_selection.openWorld(settings.launch_config.autoEnterWorld) catch @panic("Failed to open world.");
+		gui.windowlist.save_selection.openWorld(settings.launch_config.autoEnterWorld) catch {
+			std.log.err("Failed to open world, continuing through main menu instead.", .{});
+			gui.openWindow("main");
+		};
 	}
 
 	Window.glfw_callbacks.framebufferSize(undefined, Window.width, Window.height);
