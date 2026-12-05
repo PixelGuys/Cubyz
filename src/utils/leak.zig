@@ -48,6 +48,7 @@ fn getTrace(trace: *[traceCount]usize) std.debug.FormatStackTrace {
 }
 
 pub fn checkForLeaks() bool {
+	if (!builtin.mode.runtimeSafety()) return false;
 	var foundLeak = false;
 	var iterator = allocationHashMap.iterator();
 	while (iterator.next()) |elem| {
