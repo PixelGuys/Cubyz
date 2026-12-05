@@ -658,9 +658,7 @@ pub fn canHold(self: Inventory, sourceStack: ItemStack) CanHoldReturn {
 pub fn amountCanHold(self: Inventory, sourceStack: ItemStack) u16 {
 	var total: u16 = 0;
 	for (self._items) |*destStack| {
-		if (destStack.item.id() != null and sourceStack.item.id() != null and
-			std.mem.eql(u8, destStack.item.id().?, sourceStack.item.id().?))
-		{
+		if (destStack.item.id() != null and sourceStack.item.id() != null and std.mem.eql(u8, destStack.item.id().?, sourceStack.item.id().?)) {
 			total +|= sourceStack.item.stackSize() - destStack.amount;
 		}
 		if (destStack.empty()) {
