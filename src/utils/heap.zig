@@ -621,12 +621,14 @@ pub fn MemoryPool(Item: type) type { // MARK: MemoryPool
 			pool.freeAllocations -= 1;
 			const ptr = @as(ItemPtr, @ptrCast(node));
 			ptr.* = undefined;
+			main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = ptr}, .{.returnAddress = @returnAddress()});
 			return ptr;
 		}
 
 		/// Destroys a previously created item.
 		/// Only pass items to `ptr` that were previously created with `create()` of the same memory pool!
 		pub fn destroy(pool: *Pool, ptr: ItemPtr) void {
+			main.utils.leak.freeAllocation(.{.allocator = .cpuHeap, .pointer = ptr});
 			pool.mutex.lock();
 			defer pool.mutex.unlock();
 			ptr.* = undefined;
@@ -849,7 +851,7 @@ pub fn PowerOfTwoPoolAllocator(minSize: comptime_int, maxSize: comptime_int, max
 			};
 		}
 
-		fn alloc(ctx: *anyopaque, len: usize, _alignment: std.mem.Alignment, _: usize) ?[*]u8 {
+		fn alloc(ctx: *anyopaque, len: usize, _alignment: std.mem.Alignment, returnAddress: usize) ?[*]u8 {
 			std.debug.assert(@as(usize, 1) << @backingInt(_alignment) <= maxAlignment);
 			std.debug.assert(std.math.isPowerOfTwo(len));
 			std.debug.assert(len >= minSize);
@@ -858,7 +860,9 @@ pub fn PowerOfTwoPoolAllocator(minSize: comptime_int, maxSize: comptime_int, max
 			const bucket = @ctz(len) - baseShift;
 			self.mutex.lock();
 			defer self.mutex.unlock();
-			return self.buckets[bucket].create(self.arena.allocator(), len);
+			const result = self.buckets[bucket].create(self.arena.allocator(), len);
+			main.utils.leak.registerAllocation(.{.allocator = .cpuHeap, .pointer = result}, .{.returnAddress = returnAddress});
+			return result;
 		}
 
 		fn resize(_: *anyopaque, _: []u8, _: std.mem.Alignment, _: usize, _: usize) bool {
@@ -872,6 +876,7 @@ pub fn PowerOfTwoPoolAllocator(minSize: comptime_int, maxSize: comptime_int, max
 		fn free(ctx: *anyopaque, memory: []u8, _alignment: std.mem.Alignment, _: usize) void {
 			std.debug.assert(@as(usize, 1) << @backingInt(_alignment) <= maxAlignment);
 			std.debug.assert(std.math.isPowerOfTwo(memory.len));
+			main.utils.leak.freeAllocation(.{.allocator = .cpuHeap, .pointer = memory.ptr});
 			const self: *Self = @ptrCast(@alignCast(ctx));
 			const bucket = @ctz(memory.len) - baseShift;
 			self.mutex.lock();
