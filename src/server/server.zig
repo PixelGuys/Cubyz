@@ -729,7 +729,7 @@ pub fn startAndCreateThread(name: []const u8, port: u16, mode: ServerWorld.Mode)
 		return;
 	};
 	thread.?.setName(main.io, "Server") catch |err| {
-		std.log.err("Failed to rename Server thread: {s}", .{@errorName(err)});
+		std.log.warn("Failed to rename Server thread: {s}", .{@errorName(err)});
 	};
 }
 
