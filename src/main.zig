@@ -488,6 +488,17 @@ pub fn clientMain() void { // MARK: clientMain()
 
 		Window.handleEvents(deltaTime);
 
+		if (shouldExitToMenu.load(.monotonic)) {
+			shouldExitToMenu.store(false, .monotonic);
+			Window.setMouseGrabbed(false);
+			if (game.world) |world| {
+				world.deinit();
+				game.world = null;
+			}
+			gui.openWindow("main");
+			audio.setMusic("cubyz:totaldemented/cubyz_remastered");
+		}
+
 		file_monitor.handleEvents();
 
 		if (game.world != null) { // Update the game
@@ -510,17 +521,6 @@ pub fn clientMain() void { // MARK: clientMain()
 			if (settings.launch_config.vulkanTestingMode) {
 				graphics.vulkan.endRender();
 			}
-		}
-
-		if (shouldExitToMenu.load(.monotonic)) {
-			shouldExitToMenu.store(false, .monotonic);
-			Window.setMouseGrabbed(false);
-			if (game.world) |world| {
-				world.deinit();
-				game.world = null;
-			}
-			gui.openWindow("main");
-			audio.setMusic("cubyz:totaldemented/cubyz_remastered");
 		}
 	}
 
