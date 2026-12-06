@@ -9,7 +9,8 @@ const CaveMapView = terrain.CaveMap.CaveMapView;
 const GenerationMode = terrain.structures.SimpleStructureModel.GenerationMode;
 
 pub const id = "cubyz:crystal";
-pub const generationMode = .underground;
+pub const generationMode = .floor;
+pub const generatorSeed = 0x9b450ffb0d415317;
 
 const Crystal = @This();
 const surfaceDist = 2;
@@ -38,31 +39,10 @@ pub fn loadModel(parameters: ZonElement) ?*Crystal {
 	return self;
 }
 
-pub fn generate(self: *Crystal, _: GenerationMode, _: i32, _: i32, _: i32, chunk: *main.chunk.ServerChunk, caveMap: CaveMapView, biomeMap: CaveBiomeMapView, seed: *u64, _: bool) void {
-	if (chunk.super.pos.voxelSize > 2) return;
-	const size = chunk.super.width;
-	// Generate caves from all nearby chunks:
-	var x = chunk.super.pos.wx -% main.chunk.chunkSize;
-	while (x != chunk.super.pos.wx +% size +% main.chunk.chunkSize) : (x +%= main.chunk.chunkSize) {
-		var y = chunk.super.pos.wy -% main.chunk.chunkSize;
-		while (y != chunk.super.pos.wy +% size +% main.chunk.chunkSize) : (y +%= main.chunk.chunkSize) {
-			var z = chunk.super.pos.wz -% main.chunk.chunkSize;
-			while (z != chunk.super.pos.wz +% size +% main.chunk.chunkSize) : (z +%= main.chunk.chunkSize) {
-				var seed_ = random.initSeed3D(seed.*, .{x, y, z});
-				considerCoordinates(self, x, y, z, chunk, caveMap, biomeMap, &seed_);
-			}
-		}
-	}
-}
-
-fn distSqr(x: f32, y: f32, z: f32) f32 {
-	return x*x + y*y + z*z;
-}
-
-fn considerCrystal(self: *Crystal, x: i32, y: i32, z: i32, chunk: *main.chunk.ServerChunk, seed: *u64) void {
-	const relX: f32 = @floatFromInt(x -% chunk.super.pos.wx);
-	const relY: f32 = @floatFromInt(y -% chunk.super.pos.wy);
-	const relZ: f32 = @floatFromInt(z -% chunk.super.pos.wz);
+pub fn generate(self: *Crystal, _: GenerationMode, x: i32, y: i32, z: i32, chunk: *main.chunk.ServerChunk, _: CaveMapView, _: CaveBiomeMapView, seed: *u64, _: bool) void {
+	const relX: f32 = @floatFromInt(chunk.startIndex(x));
+	const relY: f32 = @floatFromInt(chunk.startIndex(y));
+	const relZ: f32 = @floatFromInt(chunk.startIndex(z));
 	// Make some crystal spikes in random directions:
 	var spikes: f32 = self.minSpikes;
 	spikes += random.nextFloat(seed)*(self.maxSpikes - self.minSpikes);
@@ -117,30 +97,6 @@ fn considerCrystal(self: *Crystal, x: i32, y: i32, z: i32, chunk: *main.chunk.Se
 	}
 }
 
-fn considerCoordinates(self: *Crystal, x: i32, y: i32, z: i32, chunk: *main.chunk.ServerChunk, caveMap: CaveMapView, _: CaveBiomeMapView, seed: *u64) void {
-	const oldSeed = seed.*;
-	random.scrambleSeed(seed);
-	var differendColors: u32 = 1;
-	if (random.nextInt(u1, seed) != 0) {
-		// ¹⁄₄ Chance that a cave has multiple crystals.
-		while (random.nextInt(u1, seed) != 0 and differendColors < 32) {
-			differendColors += 1; // Exponentially diminishing chance to have more differend crystals per cavern.
-		}
-	}
-	// Spawn the crystals using the old position specific seed:
-	seed.* = oldSeed;
-	// Choose some in world coordinates to start generating:
-	const worldX = x + random.nextIntBounded(u31, seed, main.chunk.chunkSize);
-	const worldY = y + random.nextIntBounded(u31, seed, main.chunk.chunkSize);
-	const worldZ = z + random.nextIntBounded(u31, seed, main.chunk.chunkSize);
-	const relX = worldX -% chunk.super.pos.wx;
-	const relY = worldY -% chunk.super.pos.wy;
-	const relZ = worldZ -% chunk.super.pos.wz;
-	if (caveMap.isSolid(relX, relY, relZ)) { // Only start crystal in solid blocks
-		// Only start crystal when they are close to the surface (±SURFACE_DIST blocks)
-		if ((worldX - x >= surfaceDist and !caveMap.isSolid(relX - surfaceDist, relY, relZ)) or (worldX - x < main.chunk.chunkSize - surfaceDist and !caveMap.isSolid(relX + surfaceDist, relY, relZ)) or (worldY - y >= surfaceDist and !caveMap.isSolid(relX, relY - surfaceDist, relZ)) or (worldY - y < main.chunk.chunkSize - surfaceDist and !caveMap.isSolid(relX, relY + surfaceDist, relZ)) or (worldZ - z >= surfaceDist and !caveMap.isSolid(relX, relY, relZ - surfaceDist)) or (worldZ - z < main.chunk.chunkSize - surfaceDist and !caveMap.isSolid(relX, relY, relZ + surfaceDist))) {
-			// Generate the crystal:
-			considerCrystal(self, worldX, worldY, worldZ, chunk, seed);
-		}
-	}
+fn distSqr(x: f32, y: f32, z: f32) f32 {
+	return x*x + y*y + z*z;
 }
