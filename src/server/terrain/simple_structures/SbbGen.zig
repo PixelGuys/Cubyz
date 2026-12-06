@@ -19,7 +19,7 @@ pub const generationMode = .floor;
 const SbbGen = @This();
 
 structureRef: *const sbb.StructureBuildingBlock,
-placeMode: Blueprint.PasteMode,
+placeMode: Blueprint.PasteOptions.Mode,
 rotation: sbb.Rotation,
 
 pub fn getHash(self: SbbGen) u64 {
@@ -46,17 +46,21 @@ pub fn loadModel(parameters: ZonElement) ?*SbbGen {
 	const self = main.worldArena.create(SbbGen);
 	self.* = .{
 		.structureRef = structureRef,
-		.placeMode = std.meta.stringToEnum(Blueprint.PasteMode, parameters.get([]const u8, "placeMode") orelse "degradable") orelse Blueprint.PasteMode.degradable,
+		.placeMode = std.meta.stringToEnum(Blueprint.PasteOptions.Mode, parameters.get([]const u8, "placeMode") orelse "degradable") orelse Blueprint.PasteOptions.Mode.degradable,
 		.rotation = rotation,
 	};
 	return self;
 }
 
 pub fn generate(self: *SbbGen, _: GenerationMode, x: i32, y: i32, z: i32, chunk: *ServerChunk, _: CaveMapView, _: CaveBiomeMapView, seed: *u64, _: bool) void {
-	placeSbb(self, self.structureRef, Vec3i{x, y, z}, null, self.rotation.getInitialRotation(seed), chunk, seed);
+	placeSbb(self, self.structureRef, Vec3i{x, y, z}, null, self.rotation.getInitialRotation(seed), seed, .{.duringWorldGeneration = true}, chunk);
 }
 
-fn placeSbb(self: *SbbGen, structure: *const sbb.StructureBuildingBlock, placementPosition: Vec3i, placementDirection: ?Neighbor, rotation: sbb.Rotation, chunk: *ServerChunk, seed: *u64) void {
+pub fn paste(self: *SbbGen, worldPos: Vec3i, seed: *u64) void {
+	placeSbb(self, self.structureRef, worldPos, null, self.rotation.getInitialRotation(seed), seed, .{.duringWorldGeneration = false}, {});
+}
+
+fn placeSbb(self: *SbbGen, structure: *const sbb.StructureBuildingBlock, placementPosition: Vec3i, placementDirection: ?Neighbor, rotation: sbb.Rotation, seed: *u64, comptime options: struct { duringWorldGeneration: bool }, chunk: if (options.duringWorldGeneration) *ServerChunk else void) void {
 	const blueprints = &(structure.getBlueprints(seed).* orelse return);
 
 	const origin = blueprints[0].originBlock;
@@ -68,12 +72,15 @@ fn placeSbb(self: *SbbGen, structure: *const sbb.StructureBuildingBlock, placeme
 	const rotatedOrigin = rotated.originBlock.pos();
 	const pastePosition = placementPosition - rotatedOrigin - (placementDirection orelse origin.direction()).relPos();
 
-	rotated.blueprint.pasteInGeneration(pastePosition, chunk, self.placeMode);
-
+	if (options.duringWorldGeneration) {
+		rotated.blueprint.pasteInGeneration(pastePosition, chunk, .{.mode = self.placeMode, .preserveVoid = false});
+	} else {
+		rotated.blueprint.paste(pastePosition, .{.mode = self.placeMode, .preserveVoid = false});
+	}
 	for (rotated.childBlocks) |childBlock| {
 		const child = structure.getChildStructure(childBlock) orelse continue;
 		const childRotation = blueprintRotation.getChildRotation(seed, child.rotation, childBlock.direction());
-		placeSbb(self, child, pastePosition + childBlock.pos(), childBlock.direction(), childRotation, chunk, seed);
+		placeSbb(self, child, pastePosition + childBlock.pos(), childBlock.direction(), childRotation, seed, options, chunk);
 	}
 }
 
