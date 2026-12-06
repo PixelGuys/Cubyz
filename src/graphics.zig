@@ -415,6 +415,7 @@ pub const draw = struct { // MARK: draw
 		uvDim: [2]f32 align(8),
 	};
 	var imagePipeline: Pipeline = undefined;
+	var itemImagePipeline: Pipeline = undefined;
 
 	fn initImage() void {
 		imagePipeline = Pipeline.init(
@@ -432,10 +433,33 @@ pub const draw = struct { // MARK: draw
 				.pushConstantSize = @sizeOf(ImageUniforms),
 			},
 		);
+		itemImagePipeline = Pipeline.init(
+			"assets/cubyz/shaders/graphics/Image.vert",
+			"assets/cubyz/shaders/graphics/ItemImage.frag",
+			"",
+			&imageUniforms,
+			SimpleVertex2D,
+			.{
+				.bindings = &.{.sampler(0, .{.fragment = true}), .sampler(1, .{.fragment = true})},
+				.rasterState = .{.cullMode = .none},
+				.depthStencilState = .{.depthTest = false, .depthWrite = false},
+				.blendState = .{.attachments = &.{.{
+					.srcColorBlendFactor = .one,
+					.dstColorBlendFactor = .src1Color,
+					.colorBlendOp = .add,
+					.srcAlphaBlendFactor = .one,
+					.dstAlphaBlendFactor = .src1Alpha,
+					.alphaBlendOp = .add,
+				}}, .formats = &.{.swapChain}},
+				.inputAssemblyState = .{.topology = .triangleStrip},
+				.pushConstantSize = @sizeOf(ImageUniforms),
+			},
+		);
 	}
 
 	fn deinitImage() void {
 		imagePipeline.deinit();
+		itemImagePipeline.deinit();
 	}
 
 	pub fn image(currentFrame: *vulkan.Frame, texture: Texture, _pos: Vec2f, _dim: Vec2f) void {
@@ -448,6 +472,27 @@ pub const draw = struct { // MARK: draw
 		} else {
 			texture.bindTo(0);
 			imagePipeline.bind(getScissor());
+			customShadedImageOpenGl(imageUniforms, _pos, _dim);
+		}
+	}
+
+	pub fn itemImage(currentFrame: *vulkan.Frame, texture: ItemTexture, _pos: Vec2f, _dim: Vec2f) void {
+		if (texture.white == null) {
+			image(currentFrame, texture.black, _pos, _dim);
+			return;
+		}
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.guiCommands.bindPipeline(currentFrame, itemImagePipeline, getScissor());
+			currentFrame.guiCommands.bindDescriptors(itemImagePipeline, &.{
+				.{.image = .{.binding = 0, .image = texture.black.vulkanImage}},
+				.{.image = .{.binding = 1, .image = texture.white.?.vulkanImage}},
+			});
+			customShadedImage(currentFrame, @as(ImageUniforms, undefined), itemImagePipeline, _pos, _dim);
+		} else {
+			texture.black.bindTo(0);
+			texture.white.?.bindTo(1);
+			itemImagePipeline.bind(getScissor());
 			customShadedImageOpenGl(imageUniforms, _pos, _dim);
 		}
 	}
@@ -2899,7 +2944,19 @@ const block_texture = struct { // MARK: block_texture
 	}
 };
 
-pub fn generateBlockTexture(block: main.blocks.Block) Texture {
+pub const ItemTexture = struct {
+	black: Texture,
+	white: ?Texture,
+
+	pub fn deinit(self: ItemTexture) void {
+		self.black.deinit();
+		if (self.white) |white| {
+			white.deinit();
+		}
+	}
+};
+
+pub fn generateBlockTexture(block: main.blocks.Block) ItemTexture {
 	const textureSize = block_texture.textureSize;
 	if (!main.settings.launch_config.vulkanTestingMode) {
 		c.glViewport(0, 0, textureSize, textureSize);
@@ -2951,14 +3008,14 @@ pub fn generateBlockTexture(block: main.blocks.Block) Texture {
 	}}, &chunkAllocation);
 	defer main.renderer.chunk_meshing.chunkBuffer.free(chunkAllocation);
 
-	var frameBuffer: FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R16G16B16A16_SFLOAT, false, .nearest, .repeat);
-	defer frameBuffer.deinit();
-	const clearColor: [4]f32 = if (block.transparent()) .{0.683421, 0.6854237, 0.685426, 1} else @splat(0);
+	var frameBufferBlack: FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R16G16B16A16_SFLOAT, false, .nearest, .repeat);
+	defer frameBufferBlack.deinit();
+	const clearColor: [4]f32 = if (block.transparent()) .{0, 0, 0, 1} else @splat(0);
 	if (main.settings.launch_config.vulkanTestingMode) {
-		frameBuffer.bindAndClear(vulkan.upload.commandBuffer(), .{.clearColor = .{.clearColor = .{.float32 = clearColor}}, .clearDepth = .dontCare});
+		frameBufferBlack.bindAndClear(vulkan.upload.commandBuffer(), .{.clearColor = .{.clearColor = .{.float32 = clearColor}}, .clearDepth = .dontCare});
 	} else {
-		frameBuffer.bind();
-		frameBuffer.clear(clearColor);
+		frameBufferBlack.bind();
+		frameBufferBlack.clear(clearColor);
 	}
 
 	{
@@ -2991,7 +3048,7 @@ pub fn generateBlockTexture(block: main.blocks.Block) Texture {
 
 	if (main.settings.launch_config.vulkanTestingMode) {
 		vulkan.upload.commandBuffer().endRendering();
-		frameBuffer.prepareTexturesForBinding(vulkan.upload.commandBuffer(), .{});
+		frameBufferBlack.prepareTexturesForBinding(vulkan.upload.commandBuffer(), .{});
 		finalFrameBuffer.bindAndClear(vulkan.upload.commandBuffer(), .{.clearColor = .dontCare, .clearDepth = .dontCare});
 
 		vulkan.upload.commandBuffer().bindPipeline(&fakeFrame, block_texture.pipeline, null);
@@ -3000,7 +3057,7 @@ pub fn generateBlockTexture(block: main.blocks.Block) Texture {
 		};
 		vulkan.upload.commandBuffer().pushConstants(block_texture.pipeline, &uniforms);
 		vulkan.upload.commandBuffer().bindDescriptors(block_texture.pipeline, &.{
-			.{.image = .{.binding = 3, .image = frameBuffer.color}},
+			.{.image = .{.binding = 3, .image = frameBufferBlack.color}},
 		});
 		vulkan.upload.commandBuffer().bindVertexArray(draw.rectVao);
 		vulkan.upload.commandBuffer().draw(4, 0);
@@ -3013,7 +3070,7 @@ pub fn generateBlockTexture(block: main.blocks.Block) Texture {
 		finalFrameBuffer.bind();
 		block_texture.pipeline.bind(null);
 		c.glUniform1i(block_texture.uniforms.transparent, if (block.transparent()) c.GL_TRUE else c.GL_FALSE);
-		frameBuffer.bindTexture(c.GL_TEXTURE3);
+		frameBufferBlack.bindTexture(c.GL_TEXTURE3);
 
 		draw.rectVao.bind();
 		c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
@@ -3023,5 +3080,81 @@ pub fn generateBlockTexture(block: main.blocks.Block) Texture {
 		c.glViewport(0, 0, main.Window.width, main.Window.height);
 	}
 
-	return texture;
+	if (block.transparent()) {
+		var frameBufferWhite: FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R16G16B16A16_SFLOAT, false, .nearest, .repeat);
+		defer frameBufferWhite.deinit();
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			frameBufferWhite.bindAndClear(vulkan.upload.commandBuffer(), .{.clearColor = .{.clearColor = .{.float32 = @splat(1.0)}}, .clearDepth = .dontCare});
+		} else {
+			frameBufferWhite.bind();
+			frameBufferWhite.clear(@splat(1.0));
+		}
+
+		{
+			if (block.transparent()) {
+				main.renderer.chunk_meshing.bindTransparentShaderAndUniforms(vulkan.upload.commandBuffer(), &fakeFrame, block_texture.ubo, block_texture.depthTexture.vulkanImage, .{1, 1, 1}, 0.25, 0);
+			} else {
+				main.renderer.chunk_meshing.bindShaderAndUniforms(vulkan.upload.commandBuffer(), &fakeFrame, block_texture.ubo, .{1, 1, 1}, 0.25, 0);
+			}
+
+			if (main.settings.launch_config.vulkanTestingMode) {
+				vulkan.upload.commandBuffer().drawIndexed(@intCast(6*faceData.items.len), .{.firstVertex = allocation.start*4, .firstInstance = chunkAllocation.start});
+			} else {
+				block_texture.ubo.bind();
+				defer block_texture.ubo.unbind();
+
+				c.glActiveTexture(c.GL_TEXTURE0);
+				main.blocks.meshes.blockTextureArray.?.bind();
+				c.glActiveTexture(c.GL_TEXTURE1);
+				main.blocks.meshes.emissionTextureArray.?.bind();
+				c.glActiveTexture(c.GL_TEXTURE2);
+				main.blocks.meshes.reflectivityAndAbsorptionTextureArray.?.bind();
+				block_texture.depthTexture.bindTo(5);
+				c.glDrawElementsInstancedBaseVertexBaseInstance(c.GL_TRIANGLES, @intCast(6*faceData.items.len), c.GL_UNSIGNED_INT, null, 1, allocation.start*4, chunkAllocation.start);
+			}
+		}
+
+		var finalFrameBufferWhite: FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R8G8B8A8_UNORM, false, .nearest, .repeat);
+		defer if (!main.settings.launch_config.vulkanTestingMode) c.glDeleteFramebuffers(1, &finalFrameBufferWhite.frameBuffer);
+		var textureWhite = Texture{.textureID = finalFrameBufferWhite.texture, .vulkanImage = undefined};
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			vulkan.upload.commandBuffer().endRendering();
+			frameBufferWhite.prepareTexturesForBinding(vulkan.upload.commandBuffer(), .{});
+			finalFrameBufferWhite.bindAndClear(vulkan.upload.commandBuffer(), .{.clearColor = .dontCare, .clearDepth = .dontCare});
+
+			vulkan.upload.commandBuffer().bindPipeline(&fakeFrame, block_texture.pipeline, null);
+			const uniforms: block_texture.Uniforms = .{
+				.transparent = if (block.transparent()) c.VK_TRUE else c.VK_FALSE,
+			};
+			vulkan.upload.commandBuffer().pushConstants(block_texture.pipeline, &uniforms);
+			vulkan.upload.commandBuffer().bindDescriptors(block_texture.pipeline, &.{
+				.{.image = .{.binding = 3, .image = frameBufferWhite.color}},
+			});
+			vulkan.upload.commandBuffer().bindVertexArray(draw.rectVao);
+			vulkan.upload.commandBuffer().draw(4, 0);
+
+			vulkan.upload.commandBuffer().endRendering();
+			finalFrameBufferWhite.prepareTexturesForBinding(vulkan.upload.commandBuffer(), .{});
+			textureWhite.vulkanImage = finalFrameBufferWhite.color;
+		} else {
+			c.glDisable(c.GL_CULL_FACE);
+			finalFrameBufferWhite.bind();
+			block_texture.pipeline.bind(null);
+			c.glUniform1i(block_texture.uniforms.transparent, if (block.transparent()) c.GL_TRUE else c.GL_FALSE);
+			frameBufferWhite.bindTexture(c.GL_TEXTURE3);
+
+			draw.rectVao.bind();
+			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+
+			c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
+
+			c.glViewport(0, 0, main.Window.width, main.Window.height);
+		}
+
+		return .{.black = texture, .white = textureWhite};
+	}
+
+	return .{.black = texture, .white = null};
 }
