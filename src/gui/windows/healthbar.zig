@@ -43,7 +43,7 @@ pub fn deinit() void {
 }
 
 pub fn render(currentFrame: *graphics.vulkan.Frame) void {
-	if (main.game.player.isCreative()) return;
+	if (main.game.player.getGamemode() == .creative) return;
 
 	const displayHealth = @max(0, main.game.player.super.health);
 	const halfHeartUnits: usize = @ceil(displayHealth*2);

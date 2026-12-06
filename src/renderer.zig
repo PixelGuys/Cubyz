@@ -1438,7 +1438,7 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 			const relPos: Vec3f = @floatCast(lastPos - @as(Vec3d, @floatFromInt(selectedPos)));
 
 			main.sync.client.mutex.lock();
-			if (!game.player.isCreative()) {
+			if (game.player.getGamemode() != .creative) {
 				var damage: f32 = main.game.player.defaultBlockDamage;
 				const isProceduralItem = stack.item == .proceduralItem;
 				if (isProceduralItem) {
