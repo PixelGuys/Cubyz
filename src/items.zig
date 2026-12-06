@@ -1381,6 +1381,10 @@ pub const Recipe = struct { // MARK: Recipe
 
 		return getValidRecipe(.{.sourceItems = sourceItems.items, .sourceAmounts = sourceAmounts.items, .resultItem = resultItem, .resultAmount = resultAmount, .craftingTags = craftingTagTypes.items});
 	}
+
+	pub fn eql(a: Recipe, b: Recipe) bool {
+		return a.resultItem == b.resultItem and a.resultAmount == b.resultAmount and std.mem.eql(BaseItemIndex, a.sourceItems, b.sourceItems) and std.mem.eql(u16, a.sourceAmounts, b.sourceAmounts) and std.mem.eql(Tag, a.craftingTags, b.craftingTags);
+	}
 };
 
 var proceduralItemTypeList: List(ProceduralItemType) = .empty;
@@ -1555,13 +1559,26 @@ pub fn registerProceduralItem(assetFolder: []const u8, id: []const u8, zon: ZonE
 	std.log.debug("Registered procedural item: '{s}'", .{id});
 }
 
-pub fn registerRecipes(zon: ZonElement) void {
+pub fn registerRecipes(zon: ZonElement, disabledRecipeList: *main.ListManaged(Recipe)) void {
 	for (zon.toSlice()) |recipeZon| {
-		recipes.parseRecipe(recipeZon, &recipeList) catch |err| {
+		recipes.parseRecipe(recipeZon, &recipeList, disabledRecipeList) catch |err| {
 			const recipeString = recipeZon.toString(main.stackAllocator);
 			defer main.stackAllocator.free(recipeString);
 			std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});
 			continue;
 		};
+	}
+}
+
+pub fn deleteDisabledRecipes(disabledRecipeList: main.ListManaged(Recipe)) void {
+	for (disabledRecipeList.items) |disabled| {
+		var r: usize = 0;
+		while (r < recipeList.items.len) {
+			if (Recipe.eql(disabled, recipeList.items[r])) {
+				_ = recipeList.swapRemove(r);
+			} else {
+				r += 1;
+			}
+		}
 	}
 }
