@@ -251,7 +251,7 @@ pub const BaseItemIndex = enum(u16) { // MARK: BaseItemIndex
 	pub fn image(self: BaseItemIndex) graphics.Image {
 		return itemList[@backingInt(self)].image;
 	}
-	pub fn texture(self: BaseItemIndex) ?graphics.Texture {
+	pub fn texture(self: BaseItemIndex) ?graphics.ItemTexture {
 		return itemList[@backingInt(self)].texture;
 	}
 	pub fn id(self: BaseItemIndex) []const u8 {
