@@ -234,7 +234,7 @@ pub const player = struct { // MARK: player
 			// Check if there is already a slot with that item type
 			for (0..12) |slotIdx| {
 				if (std.meta.eql(inventory.getItem(slotIdx), item)) {
-					if (getGamemode() != .creative) {
+					if (getGamemode() == .creative) {
 						inventory.fillFromCreative(@intCast(slotIdx), item);
 					}
 					selectedSlot = @intCast(slotIdx);
@@ -242,7 +242,7 @@ pub const player = struct { // MARK: player
 				}
 			}
 
-			if (getGamemode() != .creative) {
+			if (getGamemode() == .creative) {
 				const targetSlot = blk: {
 					if (inventory.getItem(selectedSlot) == .null) break :blk selectedSlot;
 					// Look for an empty slot
