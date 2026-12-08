@@ -24,7 +24,7 @@ maxSpikes: f32,
 baseThickness: f32,
 thicknessType: ThicknessType,
 multiblockType: MultiblockType,
-multiblockAmount: usize,
+multiblockAmount: u32,
 
 pub fn loadModel(parameters: ZonElement) ?*Crystal {
 	const self = main.worldArena.create(Crystal);
@@ -44,8 +44,8 @@ pub fn loadModel(parameters: ZonElement) ?*Crystal {
 			}
 			break :blk output;
 		},
-		.multiblockType = parameters.get(f32, "multiblock_type") orelse MultiblockType.exponentialDecay,
-		.multiblockAmount = parameters.get(usize, "multiblock_amount") orelse self.blocks.len + 1,
+		.multiblockType = parameters.get(MultiblockType, "multiblock_type") orelse MultiblockType.exponentialDecay,
+		.multiblockAmount = parameters.get(u32, "multiblock_amount") orelse @as(u32, @intCast(self.blocks.len + 1)),
 		.minLength = parameters.get(f32, "min_length") orelse 8,
 		.maxLength = parameters.get(f32, "max_length") orelse 32,
 		.minSpikes = parameters.get(f32, "min_spikes") orelse 4,
@@ -65,7 +65,7 @@ pub fn loadModel(parameters: ZonElement) ?*Crystal {
 	if (self.multiblockAmount <= 0) std.log.err("multiblock_amount must be > 0", .{});
 	if (self.multiblockAmount > self.blocks.len + 1) {
 		std.log.warn("multiblock_amount was lowered to block count. On crystal structure.", .{});
-		self.multiblockAmount = self.blocks.len + 1;
+		self.multiblockAmount = @as(u32, @intCast(self.blocks.len + 1));
 	}
 
 	std.log.info("Loaded Crystal", .{});
