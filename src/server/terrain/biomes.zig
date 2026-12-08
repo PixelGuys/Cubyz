@@ -269,6 +269,15 @@ pub const Biome = struct { // MARK: Biome
 		const minRadius = zon.get(f32, "radius") orelse zon.get(f32, "minRadius") orelse 256;
 		const maxRadius = zon.get(f32, "maxRadius") orelse minRadius;
 		const isCave = zon.get(bool, "isCave") orelse false;
+		const stoneBlock = blocks.parseBlock(zon.get([]const u8, "stoneBlock") orelse "cubyz:slate/smooth");
+		const tempTags = Tag.loadTagsFromZon(main.stackAllocator, zon.getChild("tags"));
+		defer main.stackAllocator.free(tempTags);
+		const tags = main.worldArena.alloc(Tag, tempTags.len + 1);
+		@memcpy(tags[0..tempTags.len], tempTags);
+		const start = std.mem.findScalar(u8, stoneBlock.id(), ':').? + 1;
+		const end = std.mem.findScalar(u8, stoneBlock.id(), '/') orelse stoneBlock.id().len;
+		tags[tempTags.len] = Tag.find(stoneBlock.id()[start..end]);
+
 		self.* = Biome{
 			.id = main.worldArena.dupe(u8, id),
 			.paletteId = paletteId,
@@ -276,7 +285,7 @@ pub const Biome = struct { // MARK: Biome
 			.isCave = isCave,
 			.radius = (maxRadius + minRadius)/2,
 			.radiusVariation = (maxRadius - minRadius)/2,
-			.stoneBlock = blocks.parseBlock(zon.get([]const u8, "stoneBlock") orelse "cubyz:slate/smooth"),
+			.stoneBlock = stoneBlock,
 			.fogColor = u32ToVec3(zon.get(u32, "fogColor") orelse 0xffbfe2ff),
 			.skyColor = blk: {
 				break :blk u32ToVec3(zon.get(u32, "skyColor") orelse break :blk .{0.46, 0.7, 1.0});
@@ -306,7 +315,7 @@ pub const Biome = struct { // MARK: Biome
 			.isValidPlayerSpawn = zon.get(bool, "validPlayerSpawn") orelse false,
 			.chance = zon.get(f32, "chance") orelse if (zon == .null) 0 else 1,
 			.maxSubBiomeCount = zon.get(f32, "maxSubBiomeCount") orelse std.math.floatMax(f32),
-			.tags = Tag.loadTagsFromZon(main.worldArena, zon.getChild("tags")),
+			.tags = tags,
 			.liquidBlock = blocks.parseBlock(zon.get([]const u8, "liquidBlock") orelse "cubyz:water"),
 		};
 		for (self.tags) |tag| {
