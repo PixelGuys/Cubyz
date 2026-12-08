@@ -73,7 +73,7 @@ pub fn loadModel(parameters: ZonElement) ?*Crystal {
 	return self;
 }
 
-pub fn generate(self: *Crystal, _: GenerationMode, x: i32, y: i32, z: i32, chunk: *main.chunk.ServerChunk, caveMap: CaveMapView, biomeMap: CaveBiomeMapView, seed: *u64, _: bool) void {
+pub fn generate(self: *Crystal, _: GenerationMode, x: i32, y: i32, z: i32, chunk: *main.chunk.ServerChunk, caveMap: CaveMapView, _: CaveBiomeMapView, seed: *u64, biomeSeed: *u64, _: bool) void {
 	const relX: f32 = @floatFromInt(chunk.startIndex(x));
 	const relY: f32 = @floatFromInt(chunk.startIndex(y));
 	const relZ: f32 = @floatFromInt(chunk.startIndex(z));
@@ -86,7 +86,7 @@ pub fn generate(self: *Crystal, _: GenerationMode, x: i32, y: i32, z: i32, chunk
 	if (!nearAir) return;
 
 	const oldSeed = seed.*;
-	_ = biomeMap.getBiomeAndSeed(main.chunk.chunkSize/2, main.chunk.chunkSize/2, main.chunk.chunkSize/2, true, seed);
+	seed.* = biomeSeed.*;
 	random.scrambleSeed(seed);
 	var differendColors: u32 = 1;
 	if (self.multiblockType == .exponentialDecay) {
@@ -100,6 +100,7 @@ pub fn generate(self: *Crystal, _: GenerationMode, x: i32, y: i32, z: i32, chunk
 		differendColors = self.multiblockAmount - 1;
 	}
 	var blocks: main.List(Block) = .empty;
+	defer blocks.deinit(main.stackAllocator);
 	for (0..differendColors) |_| {
 		blocks.append(main.stackAllocator, self.blocks[random.nextIntBounded(u16, seed, @as(u16, @intCast(self.blocks.len)))]);
 	}

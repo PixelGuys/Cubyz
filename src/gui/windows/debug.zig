@@ -118,5 +118,14 @@ pub fn render(currentFrame: *graphics.vulkan.Frame) void {
 		y += 8;
 		draw.print(currentFrame, "items: {} entities: {}", .{main.game.world.?.itemDrops.super.size, main.client.entity_manager.entities.len}, 0, y, 8);
 		y += 8;
+		const pos = player.getPosBlocking();
+		const X = @as(i32, @intFromFloat(pos[0]));
+		const Y = @as(i32, @intFromFloat(pos[1]));
+		const Z = @as(i32, @intFromFloat(pos[2]));
+		const x2 = X - (X & (31));
+		const y2 = Y - (Y & (31));
+		const z2 = Z - (Z & (31));
+		draw.print(currentFrame, "Chunk origin {},{},{}", .{x2, y2, z2}, 0, y, 8);
+		y += 8;
 	}
 }
