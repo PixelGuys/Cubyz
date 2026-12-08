@@ -898,13 +898,13 @@ pub const Inventories = struct { // MARK: Inventories
 
 	pub fn removeItems(self: Inventories, ctx: sync.Command.Context, itemAmount: u16, baseItem: main.items.BaseItemIndex) void {
 		var remainingAmount: usize = itemAmount;
-		for (0..2) |pass| {
+		for ([_]bool{true, false}) |pass| {
 			for (self.inventories) |source| {
 				for (0..source._items.len) |reverseIndex| {
 					const i: usize = source._items.len - reverseIndex - 1;
 					const otherStack: *ItemStack = &source._items[i];
-					const skipFull = pass == 1 or otherStack.amount != otherStack.item.stackSize();
-					if (otherStack.item == .baseItem and baseItem == otherStack.item.baseItem and skipFull) {
+					const skipFull = pass and otherStack.amount == otherStack.item.stackSize();
+					if (otherStack.item == .baseItem and baseItem == otherStack.item.baseItem and !skipFull) {
 						const amount = @min(remainingAmount, otherStack.amount);
 						ctx.execute(.{.delete = .{
 							.source = .{.inv = source, .slot = @intCast(i)},
