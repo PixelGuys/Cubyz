@@ -1513,7 +1513,7 @@ pub const Command = struct { // MARK: Command
 			}
 			const canHold = self.destinations.canHold(.{.item = .{.baseItem = self.recipe.resultItem}, .amount = craftCount*self.recipe.resultAmount});
 			if (canHold == .remainingAmount) {
-				craftCount -= canHold.remainingAmount;
+				craftCount -|= @divCeil(canHold.remainingAmount, self.recipe.resultAmount);
 			}
 
 			if (craftCount == 0) return;
