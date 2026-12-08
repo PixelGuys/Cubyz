@@ -1488,11 +1488,9 @@ pub const Command = struct { // MARK: Command
 
 		fn run(self: CraftFrom, ctx: Context) error{serverFailure}!void {
 			if (self.destinations.canHold(.{.item = .{.baseItem = self.recipe.resultItem}, .amount = self.recipe.resultAmount}) != .yes) return;
-			const canHoldAmount = self.destinations.amountCanHold(.{.item = .{.baseItem = self.recipe.resultItem}});
-			const maxRecipeCount = canHoldAmount/self.recipe.resultAmount;
-			var actualCraftCount: u16 = @min(maxRecipeCount, @divCeil(self.amount, self.recipe.resultAmount));
-			if (actualCraftCount*self.recipe.resultAmount > self.recipe.resultItem.stackSize()) {
-				actualCraftCount = self.recipe.resultItem.stackSize()/self.recipe.resultAmount;
+			var craftCount: u16 = @divCeil(self.amount, self.recipe.resultAmount);
+			if (craftCount*self.recipe.resultAmount > self.recipe.resultItem.stackSize()) {
+				craftCount = self.recipe.resultItem.stackSize()/self.recipe.resultAmount;
 			}
 			// How many can we craft?
 			outer: for (self.recipe.sourceItems) |requiredItem| {
@@ -1511,14 +1509,18 @@ pub const Command = struct { // MARK: Command
 						}
 					}
 				}
-				actualCraftCount = @min(actualCraftCount, amount/amountRequired);
+				craftCount = @min(craftCount, amount/amountRequired);
 			}
-			if (actualCraftCount == 0) return;
-			for (self.recipe.sourceItems, self.recipe.sourceAmounts) |requiredItem, requiredAmount| {
-				self.sources.removeItems(ctx, requiredAmount*actualCraftCount, requiredItem);
+			const canHold = self.destinations.canHold(.{.item = .{.baseItem = self.recipe.resultItem}});
+			if (canHold == .remainingAmount) {
+				craftCount -= canHold.remainingAmount;
 			}
 
-			const remainingAmount = self.destinations.putItemsInto(ctx, self.recipe.resultAmount*actualCraftCount, .{.create = .{.baseItem = self.recipe.resultItem}});
+			if (craftCount == 0) return;
+			for (self.recipe.sourceItems, self.recipe.sourceAmounts) |requiredItem, requiredAmount| {
+				self.sources.removeItems(ctx, requiredAmount*craftCount, requiredItem);
+			}
+			const remainingAmount = self.destinations.putItemsInto(ctx, self.recipe.resultAmount*craftCount, .{.create = .{.baseItem = self.recipe.resultItem}});
 			std.debug.assert(remainingAmount == 0);
 		}
 
