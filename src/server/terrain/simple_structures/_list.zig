@@ -6,3 +6,4 @@ pub const SbbGen = @import("SbbGen.zig");
 pub const SimpleTreeModel = @import("SimpleTreeModel.zig");
 pub const SimpleVegetation = @import("SimpleVegetation.zig");
 pub const Stalagmite = @import("Stalagmite.zig");
+pub const template_generator = @import("template_generator.zig");
