@@ -408,15 +408,9 @@ pub const World = struct { // MARK: World
 	}
 
 	pub fn update(self: *World, deltaTime: f64) void {
-		const newTime: i64 = main.timestamp().toMilliseconds();
-		while (self.milliTime +% 100 -% newTime < 0) {
-			self.milliTime +%= 100;
-			var curTime = self.gameTime.load(.monotonic);
-			while (self.gameTime.cmpxchgWeak(curTime, curTime +% 1, .monotonic, .monotonic)) |actualTime| {
-				curTime = actualTime;
-			}
-		}
-		network.protocols.player_position.send(self.conn, player.getPosBlocking(), player.getVelBlocking(), @intCast(newTime & 65535));
+		const time = self.gameTime.load(.monotonic) + 1;
+		self.gameTime.store(time, .monotonic);
+		network.protocols.player_position.send(self.conn, player.getPosBlocking(), player.getVelBlocking(), @intCast(time & 65535));
 		self.dayTime.update(deltaTime);
 	}
 
