@@ -31,7 +31,7 @@ struct QuadInfo {
 	vec2 cornerUV[4];
 	uint textureSlot;
 	int opaqueInLod;
-	int _pad2[2]; // This padding exists to sidestep for MoltenVK bug.
+	int _pad2[2]; // This padding exists to sidestep MoltenVK bug. Issue #382
 };
 
 layout(std430, binding = 4) buffer _quads
