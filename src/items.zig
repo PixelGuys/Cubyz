@@ -1597,8 +1597,8 @@ pub fn registerRecipes(zon: ZonElement) void {
 }
 
 pub fn orderRecipes() void {
-	var t: usize = 0;
-	while (t < tempRecipeList.items.len) : (t += 1) {
+	var t: usize = tempRecipeList.items.len - 1;
+	while (t > 0) : (t -= 1) {
 		var match = false;
 		var r = tempRecipeList.items.len;
 		while (r > t + 1) {
@@ -1612,7 +1612,7 @@ pub fn orderRecipes() void {
 		if (match) {
 			recipeList.append(tempRecipeList.items[t]);
 			_ = tempRecipeList.orderedRemove(t);
-			t -= 1;
+			t += 1;
 		}
 	}
 	std.mem.sort(Recipe, recipeList.items, {}, Recipe.lessThanResult);
