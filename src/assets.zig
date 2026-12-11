@@ -715,13 +715,7 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 	// block drops:
 	blocks.finishBlocks(worldAssets.blocks);
 
-	var disabledRecipeList: main.ListManaged(items.Recipe) = .init(main.stackAllocator);
-	defer disabledRecipeList.deinit();
-	iterator = worldAssets.recipes.iterator();
-	while (iterator.next()) |entry| {
-		registerRecipesFromZon(entry.value_ptr.*, &disabledRecipeList);
-	}
-	items.deleteDisabledRecipes(disabledRecipeList);
+	items.registerRecipes(&worldAssets.recipes);
 
 	try sbb.registerBlueprints(&worldAssets.blueprints);
 	try sbb.registerSBB(&worldAssets.structureBuildingBlocks);

@@ -7,6 +7,7 @@ const graphics = @import("graphics.zig");
 const Color = graphics.Color;
 const Tag = main.Tag;
 const ZonElement = main.ZonElement;
+const Assets = main.assets.Assets;
 const List = main.List;
 const BinaryReader = main.utils.BinaryReader;
 const BinaryWriter = main.utils.BinaryWriter;
@@ -23,7 +24,7 @@ const Vec3f = vec.Vec3f;
 const modifierList = @import("proceduralItem/modifiers/_list.zig");
 const modifierRestrictionList = @import("proceduralItem/modifiers/restrictions/_list.zig");
 
-pub const recipes = @import("items/recipes.zig");
+pub const Recipes = @import("items/recipes.zig");
 
 pub const Inventory = @import("Inventory.zig");
 
@@ -1559,26 +1560,31 @@ pub fn registerProceduralItem(assetFolder: []const u8, id: []const u8, zon: ZonE
 	std.log.debug("Registered procedural item: '{s}'", .{id});
 }
 
-pub fn registerRecipes(zon: ZonElement, disabledRecipeList: *main.ListManaged(Recipe)) void {
-	for (zon.toSlice()) |recipeZon| {
-		recipes.parseRecipe(recipeZon, &recipeList, disabledRecipeList) catch |err| {
-			const recipeString = recipeZon.toString(main.stackAllocator);
-			defer main.stackAllocator.free(recipeString);
-			std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});
-			continue;
-		};
+pub fn registerRecipes(recipes: *Assets.ZonHashMap) void {
+	var disabledRecipeList: main.ListManaged(Recipe) = .init(main.stackAllocator);
+	var tempRecipeList: main.ListManaged(Recipe) = .init(main.stackAllocator);
+	defer disabledRecipeList.deinit();
+	defer tempRecipeList.deinit();
+	var recipeIterator = recipes.iterator();
+	while (recipeIterator.next()) |zon| {
+		for (zon.value_ptr.*.toSlice()) |recipeZon| {
+			Recipes.parseRecipe(recipeZon, &tempRecipeList, &disabledRecipeList) catch |err| {
+				const recipeString = recipeZon.toString(main.stackAllocator);
+				defer main.stackAllocator.free(recipeString);
+				std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});
+				continue;
+			};
+		}
 	}
+	deleteDisabledRecipes(disabledRecipeList, tempRecipeList);
 }
 
-pub fn deleteDisabledRecipes(disabledRecipeList: main.ListManaged(Recipe)) void {
-	for (disabledRecipeList.items) |disabled| {
-		var r: usize = 0;
-		while (r < recipeList.items.len) {
-			if (Recipe.eql(disabled, recipeList.items[r])) {
-				_ = recipeList.swapRemove(r);
-			} else {
-				r += 1;
-			}
+pub fn deleteDisabledRecipes(disabledRecipeList: main.ListManaged(Recipe), tempRecipeList: main.ListManaged(Recipe)) void {
+	for (tempRecipeList.items) |recipe| {
+		for (disabledRecipeList.items) |disabled| {
+			if (Recipe.eql(recipe, disabled)) break;
+		} else {
+			recipeList.append(recipe);
 		}
 	}
 }
