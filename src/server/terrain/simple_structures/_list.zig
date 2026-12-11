@@ -1,4 +1,5 @@
 pub const Boulder = @import("Boulder.zig");
+pub const Crystal = @import("Crystal.zig");
 pub const FallenTree = @import("FallenTree.zig");
 pub const FlowerPatch = @import("FlowerPatch.zig");
 pub const GroundPatch = @import("GroundPatch.zig");

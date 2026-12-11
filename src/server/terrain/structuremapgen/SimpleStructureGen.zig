@@ -109,7 +109,8 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 				const wpz = map.pos.wz +% z;
 				var seed = random.initSeed3D(worldSeed, .{wpx, wpy, wpz});
 				const relZ = z + 16;
-				const biome = biomeMap.getBiome(px, py, relZ);
+				var biomeSeed: u64 = undefined;
+				const biome = biomeMap.getBiomeAndSeed(px, py, relZ, true, &biomeSeed);
 				var randomValue = random.nextFloat(&seed);
 				for (biome.vegetationModels) |*model| { // TODO: Could probably use an alias table here.
 					if (randomValue < model.chance) {
@@ -120,6 +121,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 							.wy = wpy,
 							.wz = map.pos.wz +% heightFinalized.relZ,
 							.seed = seed,
+							.biomeSeed = biomeSeed,
 							.model = model,
 							.isCeiling = heightFinalized.isCeiling,
 						};
@@ -154,7 +156,8 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 
 				var seed = random.initSeed3D(worldSeed, .{wpx, wpy, relZ});
 				var randomValue = random.nextFloat(&seed);
-				const biome = biomeMap.getBiome(px, py, relZ);
+				var biomeSeed: u64 = undefined;
+				const biome = biomeMap.getBiomeAndSeed(px, py, relZ, true, &biomeSeed);
 				for (biome.vegetationModels) |*model| { // TODO: Could probably use an alias table here.
 					var adaptedChance = model.chance/16;
 					// Increase chance if there are less spawn points considered. Messes up positions, but at that distance density matters more.
@@ -167,6 +170,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 							.wy = wpy,
 							.wz = map.pos.wz +% heightFinalized.relZ,
 							.seed = seed,
+							.biomeSeed = biomeSeed,
 							.model = model,
 							.isCeiling = heightFinalized.isCeiling,
 						};
@@ -191,6 +195,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 pub const SimpleStructure = struct {
 	model: *const terrain.structures.SimpleStructureModel,
 	seed: u64,
+	biomeSeed: u64,
 	wx: i32,
 	wy: i32,
 	wz: i32,
@@ -198,9 +203,10 @@ pub const SimpleStructure = struct {
 
 	pub fn generate(self: *const SimpleStructure, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView) void {
 		var seed = self.seed;
+		var biomeSeed = self.biomeSeed;
 		const relX = self.wx - chunk.super.pos.wx;
 		const relY = self.wy - chunk.super.pos.wy;
 		const relZ = self.wz - chunk.super.pos.wz;
-		self.model.generate(relX, relY, relZ, chunk, caveMap, biomeMap, &seed, self.isCeiling);
+		self.model.generate(relX, relY, relZ, chunk, caveMap, biomeMap, &seed, &biomeSeed, self.isCeiling);
 	}
 };
