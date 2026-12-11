@@ -11,12 +11,16 @@ const Pattern = main.blueprint.Pattern;
 const Mask = main.blueprint.Mask;
 
 pub const description = "Replace blocks in the world edit selection.";
-pub const usage = "/replace <old mask> <new pattern>";
+pub const usage =
+	\\/replace <old mask> <new pattern> <reset>
+	\\<reset> is used to reset the rotation data
+;
 
 pub const Args = union(enum) {
-	@"/replace <old mask> <new pattern>": struct {
+	@"/replace <old mask> <new pattern> <reset>": struct {
 		oldMask: command.MaskExpression,
 		newPattern: command.PatternExpression,
+		rotationMode: ?enum { reset },
 	},
 };
 
@@ -36,8 +40,13 @@ pub fn execute(args: Args, source: Source) void {
 
 			var modifiedBlueprint = blueprint.clone(main.stackAllocator);
 			defer modifiedBlueprint.deinit(main.stackAllocator);
-
-			modifiedBlueprint.replace(args.@"/replace <old mask> <new pattern>".oldMask.mask, null, args.@"/replace <old mask> <new pattern>".newPattern.pattern);
+			const flags: Blueprint.ReplaceFlags = .{.keepRotation = (args.@"/replace <old mask> <new pattern> <reset>".rotationMode != .reset)};
+			modifiedBlueprint.replace(
+				args.@"/replace <old mask> <new pattern> <reset>".oldMask.mask,
+				null,
+				args.@"/replace <old mask> <new pattern> <reset>".newPattern.pattern,
+				flags,
+			);
 			modifiedBlueprint.paste(selection.minPos, .{.preserveVoid = true});
 		},
 		.failure => |err| {
