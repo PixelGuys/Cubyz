@@ -21,7 +21,8 @@ pub const SimpleStructureModel = struct { // MARK: SimpleStructureModel
 		water_surface,
 	};
 	const VTable = struct {
-		loadModel: *const fn (parameters: ZonElement) ?*anyopaque,
+		loadModel: ?*const fn (parameters: ZonElement) ?*anyopaque,
+		loadModels: ?*const fn (parameters: ZonElement, result: *main.ListManaged(SimpleStructureModel)) ?void,
 		generate: *const fn (self: *anyopaque, generationMode: GenerationMode, x: i32, y: i32, z: i32, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView, seed: *u64, isCeiling: bool) void,
 		hashFunction: *const fn (self: *anyopaque) u64,
 		generationMode: GenerationMode,
@@ -33,23 +34,31 @@ pub const SimpleStructureModel = struct { // MARK: SimpleStructureModel
 	priority: f32,
 	generationMode: GenerationMode,
 
-	pub fn initModel(parameters: ZonElement) ?SimpleStructureModel {
+	pub fn initModels(parameters: ZonElement, result: *main.ListManaged(SimpleStructureModel)) ?void {
 		const id = parameters.get([]const u8, "id") orelse "";
 		const vtable = modelRegistry.get(id) orelse {
 			std.log.err("Couldn't find structure model with id {s}", .{id});
 			return null;
 		};
-		const vtableModel = vtable.loadModel(parameters) orelse {
-			std.log.err("Error occurred while loading structure with id '{s}'. Dropping model from biome.", .{id});
-			return null;
-		};
-		return SimpleStructureModel{
-			.vtable = vtable,
-			.data = vtableModel,
-			.chance = parameters.get(f32, "chance") orelse 0.1,
-			.priority = parameters.get(f32, "priority") orelse 1,
-			.generationMode = std.meta.stringToEnum(GenerationMode, parameters.get([]const u8, "generationMode") orelse "") orelse vtable.generationMode,
-		};
+		if (vtable.loadModel) |loadModel| {
+			const vtableModel = loadModel(parameters) orelse {
+				std.log.err("Error occurred while loading structure with id '{s}'. Dropping model from biome.", .{id});
+				return null;
+			};
+			result.append(SimpleStructureModel{
+				.vtable = vtable,
+				.data = vtableModel,
+				.chance = parameters.get(f32, "chance") orelse 0.1,
+				.priority = parameters.get(f32, "priority") orelse 1,
+				.generationMode = std.meta.stringToEnum(GenerationMode, parameters.get([]const u8, "generationMode") orelse "") orelse vtable.generationMode,
+			});
+		}
+		if (vtable.loadModels) |loadModels| {
+			loadModels(parameters, result) orelse {
+				std.log.err("Error occurred while loading structures with id '{s}'. Dropping models from biome.", .{id});
+				return null;
+			};
+		}
 	}
 
 	pub fn generate(self: SimpleStructureModel, x: i32, y: i32, z: i32, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView, seed: *u64, isCeiling: bool) void {
@@ -62,7 +71,8 @@ pub const SimpleStructureModel = struct { // MARK: SimpleStructureModel
 		for (0..decls.len) |i| {
 			const Generator = @field(simple_structures, decls[i]);
 			generators[i] = .{Generator.id, .{
-				.loadModel = main.meta.castFunctionReturnToOptionalAnyopaque(Generator.loadModel),
+				.loadModel = if (@hasDecl(Generator, "loadModel")) main.meta.castFunctionReturnToOptionalAnyopaque(Generator.loadModel) else null,
+				.loadModels = if (@hasDecl(Generator, "loadModels")) Generator.loadModels else null,
 				.generate = main.meta.castFunctionSelfToAnyopaque(Generator.generate),
 				.hashFunction = main.meta.castFunctionSelfToAnyopaque(struct {
 					fn hash(ptr: *Generator) u64 {
@@ -86,17 +96,17 @@ pub const StructureTable = struct {
 			.tags = Tag.loadTagsFromZon(main.worldArena, zon.getChild("tags")),
 		};
 		const tableChance: ?f32 = zon.get(f32, "chance");
-		var structureList: main.List(SimpleStructureModel) = .empty;
-		defer structureList.deinit(main.stackAllocator);
+		var structureList: main.ListManaged(SimpleStructureModel) = .init(main.stackAllocator);
+		defer structureList.deinit();
 
 		const structures = zon.getChild("structures");
 
 		var totalChance: f32 = 0.0;
 		for (structures.toSlice()) |elem| {
-			if (SimpleStructureModel.initModel(elem)) |model| {
-				structureList.append(main.stackAllocator, model);
-				totalChance += model.chance;
-			}
+			SimpleStructureModel.initModels(elem, &structureList) orelse {};
+		}
+		for (structureList.items) |structure| {
+			totalChance += structure.chance;
 		}
 		if (totalChance == 0) {
 			std.log.err("Invalid structure chance in table {s}. Adding table without its structures.", .{structureTable.id});
