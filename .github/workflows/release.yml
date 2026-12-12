@@ -50,6 +50,8 @@ jobs:
               --title="${GITHUB_REPOSITORY#*/} ${tag#v}" \
               Linux-x86_64.tar.gz \
               Linux-aarch64.tar.gz \
+              macOS-x86_64.tar.gz \
+              macOS-aarch64.tar.gz \
               Windows-x86_64.zip \
               Windows-aarch64.zip
           gh release
