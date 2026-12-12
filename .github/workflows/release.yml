@@ -21,7 +21,7 @@ jobs:
         with:
           version: ${{ env.VERSION }}
 
-      - run: zig build -Dtarget=aarch64-macos-none -Doptimize=ReleaseFast -Drelease=true -Dcpu=baseline -Dversion="$tag"
+      - run: zig build -Doptimize=ReleaseFast -Drelease=true -Dcpu=baseline -Dversion="$tag"
       - run: mkdir -p Cubyz/assets/cubyz && cp -r assets/cubyz Cubyz/assets && cp launchConfig.zon zig-out/bin/Cubyz Cubyz
       - run: tar -czf macOS-aarch64.tar.gz Cubyz && rm -r Cubyz
 
