@@ -3,6 +3,7 @@
 		.mountain,
 	},
 	.tags = .{
+		.surface_layer,
 		.snowy,
 		.oak,
 	},

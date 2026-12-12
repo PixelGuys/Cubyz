@@ -46,8 +46,6 @@ pub const camera = struct { // MARK: camera
 	}
 };
 
-pub const Gamemode = enum(u8) { survival = 0, creative = 1 };
-
 pub const DamageType = enum(u8) {
 	heal = 0, // For when you are adding health
 	kill = 1,
@@ -82,7 +80,6 @@ pub const player = struct { // MARK: player
 	pub var eye: EyeData = .{};
 	pub var crouching: bool = false;
 	pub var id: main.entity.Entity = .noValue;
-	pub var gamemode: Atomic(Gamemode) = .init(.creative);
 	pub var isFlying: Atomic(bool) = .init(false);
 	pub var isGhost: Atomic(bool) = .init(false);
 	pub var hyperSpeed: Atomic(bool) = .init(false);
@@ -91,6 +88,7 @@ pub const player = struct { // MARK: player
 	pub var inventory: ClientInventory = undefined;
 	pub var selectedSlot: u32 = 0;
 	pub const defaultBlockDamage: f32 = 1;
+	pub var inputSpeed: f64 = 0;
 
 	pub var selectionPosition1: ?Vec3i = null;
 	pub var selectionPosition2: ?Vec3i = null;
@@ -161,9 +159,7 @@ pub const player = struct { // MARK: player
 		return jumpCoyote;
 	}
 
-	pub fn setGamemode(newGamemode: Gamemode) void {
-		gamemode.store(newGamemode, .monotonic);
-
+	pub fn updateGamemode(newGamemode: main.entity.components.@"cubyz:gamemode".Gamemode) void {
 		if (newGamemode != .creative) {
 			isFlying.store(false, .monotonic);
 			isGhost.store(false, .monotonic);
@@ -171,8 +167,9 @@ pub const player = struct { // MARK: player
 		}
 	}
 
-	pub fn isCreative() bool {
-		return gamemode.load(.monotonic) == .creative;
+	pub fn getGamemode() main.entity.components.@"cubyz:gamemode".Gamemode {
+		const gamemode = main.entity.components.@"cubyz:gamemode".client.get(id) orelse return .survival;
+		return gamemode;
 	}
 
 	pub fn isActuallyFlying() bool {
@@ -237,7 +234,7 @@ pub const player = struct { // MARK: player
 			// Check if there is already a slot with that item type
 			for (0..12) |slotIdx| {
 				if (std.meta.eql(inventory.getItem(slotIdx), item)) {
-					if (isCreative()) {
+					if (getGamemode() == .creative) {
 						inventory.fillFromCreative(@intCast(slotIdx), item);
 					}
 					selectedSlot = @intCast(slotIdx);
@@ -245,7 +242,7 @@ pub const player = struct { // MARK: player
 				}
 			}
 
-			if (isCreative()) {
+			if (getGamemode() == .creative) {
 				const targetSlot = blk: {
 					if (inventory.getItem(selectedSlot) == .null) break :blk selectedSlot;
 					// Look for an empty slot
@@ -321,7 +318,13 @@ pub const World = struct { // MARK: World
 	}
 
 	pub fn deinit(self: *World) void {
-		main.server.stop(.stopAndWait);
+		if (main.server.world != null) {
+			main.server.stop(.stopAndWait);
+		}
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			graphics.vulkan.waitForDeviceToFinish();
+		}
 
 		self.conn.deinit();
 
@@ -386,7 +389,6 @@ pub const World = struct { // MARK: World
 		try assets.loadWorldAssets(path, self.blockPalette, self.itemPalette, self.proceduralItemPalette, self.biomePalette, self.entityModelPalette, self.entityComponentPalette);
 		player.id = @fromBackingInt(zon.get(u32, "player_id") orelse @backingInt(main.entity.Entity.noValue));
 		player.inventory = ClientInventory.init(main.globalAllocator, player.inventorySize, .serverShared, .{.playerInventory = player.id}, .{});
-		player.setGamemode(std.enums.fromInt(Gamemode, zon.get(u8, "gamemode") orelse return error.Invalid) orelse return error.Invalid);
 		self.playerBiome = .init(main.server.terrain.biomes.getPlaceholderBiome());
 		main.audio.setMusic(self.playerBiome.raw.preferredMusic);
 
@@ -587,7 +589,7 @@ pub fn pressAcquireSelectedBlock(_: main.Window.Key.Modifiers) void {
 }
 
 pub fn flyToggle(_: main.Window.Key.Modifiers) void {
-	if (!player.isCreative()) return;
+	if (player.getGamemode() != .creative) return;
 
 	const newIsFlying = !player.isActuallyFlying();
 
@@ -596,7 +598,7 @@ pub fn flyToggle(_: main.Window.Key.Modifiers) void {
 }
 
 pub fn ghostToggle(_: main.Window.Key.Modifiers) void {
-	if (!player.isCreative()) return;
+	if (player.getGamemode() != .creative) return;
 
 	const newIsGhost = !player.isGhost.load(.monotonic);
 
@@ -605,7 +607,7 @@ pub fn ghostToggle(_: main.Window.Key.Modifiers) void {
 }
 
 pub fn hyperSpeedToggle(_: main.Window.Key.Modifiers) void {
-	if (!player.isCreative()) return;
+	if (player.getGamemode() != .creative) return;
 
 	player.hyperSpeed.store(!player.hyperSpeed.load(.monotonic), .monotonic);
 }
@@ -649,6 +651,8 @@ pub fn update(deltaTime: f64) void { // MARK: update()
 	const forward = vec.normalize(std.math.lerp(horizontalForward, camera.direction, @as(Vec3d, @splat(density/@max(1.0, maxDensity)))));
 	const right = Vec3d{-horizontalForward[1], horizontalForward[0], 0};
 	var movementDir: Vec3d = .{0, 0, 0};
+
+	player.inputSpeed = 0;
 
 	if (main.Window.grabbed) {
 		const walkingSpeed: f64 = if (player.crouching) 2.5 else 4.5;
@@ -757,6 +761,8 @@ pub fn update(deltaTime: f64) void { // MARK: update()
 			@floatCast(main.keyboard.key("cameraDown").value - main.keyboard.key("cameraUp").value),
 		}*@as(Vec2f, @splat(std.math.pi*settings.controllerSensitivity));
 		main.game.camera.moveRotation(newPos[0]/64.0, newPos[1]/64.0);
+
+		player.inputSpeed = movementSpeed*speedMultiplier;
 	}
 
 	player.crouching = main.Window.grabbed and keyboard.key("crouch").pressed and !player.isFlying.load(.monotonic);
@@ -840,7 +846,7 @@ pub fn update(deltaTime: f64) void { // MARK: update()
 		}
 	}
 	if (nextBlockBreakTime) |*breakTime| {
-		if (breakTime.durationTo(time).nanoseconds >= 0 or !player.isCreative()) {
+		if (breakTime.durationTo(time).nanoseconds >= 0 or player.getGamemode() != .creative) {
 			breakTime.* = breakTime.addDuration(main.settings.updateRepeatSpeed);
 			player.breakBlock(deltaTime);
 		}

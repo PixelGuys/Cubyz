@@ -15,8 +15,6 @@ const Label = GuiComponent.Label;
 
 const Button = @This();
 
-const border: f32 = 3;
-
 const Textures = struct {
 	texture: Texture,
 	outlineTexture: Texture,
@@ -94,19 +92,21 @@ pub fn globalDeinit() void {
 	normalTextures.deinit();
 	hoveredTextures.deinit();
 	pressedTextures.deinit();
+	disabledTextures.deinit();
 }
 
 const Options = struct {
 	onAction: main.callbacks.SimpleCallback = .{},
 	disabled: bool = false,
+	border: f32 = 4,
 };
 
 pub fn initText(pos: Vec2f, width: f32, text: []const u8, options: Options) *Button {
-	const label = Label.init(undefined, width - 3*border, text, .center);
+	const label = Label.init(undefined, width - 2*options.border, text, .center);
 	const self = main.globalAllocator.create(Button);
 	self.* = Button{
 		.pos = pos,
-		.size = Vec2f{width, label.size[1] + 3*border},
+		.size = Vec2f{width, label.size[1] + 2*options.border},
 		.onAction = options.onAction,
 		.child = label.toComponent(),
 		.disabled = options.disabled,
@@ -119,7 +119,7 @@ pub fn initIcon(pos: Vec2f, iconSize: Vec2f, iconTexture: Texture, options: Opti
 	const self = main.globalAllocator.create(Button);
 	self.* = Button{
 		.pos = pos,
-		.size = icon.size + @as(Vec2f, @splat(3*border)),
+		.size = icon.size + @as(Vec2f, @splat(2*options.border)),
 		.onAction = options.onAction,
 		.child = icon.toComponent(),
 		.disabled = options.disabled,
@@ -165,10 +165,10 @@ pub fn render(self: *Button, currentFrame: *graphics.vulkan.Frame, mousePosition
 		break :blk normalTextures;
 	};
 	{
-		if (main.settings.launch_config.vulkanTestingMode and textures.texture.vulkanImage != null) {
+		if (main.settings.launch_config.vulkanTestingMode) {
 			currentFrame.guiCommands.bindPipeline(currentFrame, pipeline, graphics.draw.getScissor());
-			currentFrame.guiCommands.bindDescriptors(pipeline, .graphics, &.{
-				.{.image = .{.binding = 0, .image = textures.texture.vulkanImage.?}},
+			currentFrame.guiCommands.bindDescriptors(pipeline, &.{
+				.{.image = .{.binding = 0, .image = textures.texture.vulkanImage}},
 			});
 			draw.customShadedRect(currentFrame, @as(ButtonUniforms, undefined), pipeline, self.pos + Vec2f{2, 2}, self.size - Vec2f{4, 4});
 		} else {

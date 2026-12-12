@@ -5,6 +5,7 @@
 	.maxHeight = 45,
 	.climate = .{},
 	.tags = .{
+		.surface_layer,
 		.oak,
 		.pine,
 	},

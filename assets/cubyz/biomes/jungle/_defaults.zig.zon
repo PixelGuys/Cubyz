@@ -11,6 +11,7 @@
 		.overgrown,
 	},
 	.tags = .{
+		.surface_layer,
 		.mahogany,
 	},
 }

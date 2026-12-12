@@ -1,5 +1,8 @@
 .{
 	.climate = .{},
+	.tags = .{
+		.surface_layer,
+	},
 	.radius = 20,
 	.chance = 0,
 	.minHeight = 40,

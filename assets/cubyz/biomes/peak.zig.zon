@@ -5,7 +5,7 @@
 		.barren,
 		.wet,
 	},
-	.tags = .{.snowy},
+	.tags = .{.surface_layer, .snowy},
 	.minHeightLimit = 7,
 	.minHeight = 120,
 	.maxHeight = 256,

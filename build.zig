@@ -128,6 +128,7 @@ fn createLaunchConfig(b: *std.Build) !void {
 	std.Io.Dir.cwd().access(io.io(), "launchConfig.zon", .{}) catch {
 		const launchConfig =
 			\\.{
+			\\    .legacyOpenGLMode = false, // If Vulkan doesn't work, you can use this as a fallback. This fallback will be removed in 0.6.0, so please report any issues you find so we can fix them.
 			\\    .cubyzDir = "",
 			\\    .autoEnterWorld = "",
 			\\    .headlessServer = false,
@@ -266,4 +267,12 @@ pub fn build(b: *std.Build) !void {
 
 	const test_step = b.step("test", "Run unit tests");
 	test_step.dependOn(&run_exe_tests.step);
+
+	const exe_check = b.addExecutable(.{
+		.name = "cubyz",
+		.root_module = mainModule,
+	});
+
+	const check = b.step("check", "Check if Cubyz compiles");
+	check.dependOn(&exe_check.step);
 }

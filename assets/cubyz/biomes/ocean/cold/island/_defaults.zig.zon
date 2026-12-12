@@ -4,5 +4,8 @@
 		.ocean,
 		.cold,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 	.music = "cubyz:totaldemented/tides",
 }

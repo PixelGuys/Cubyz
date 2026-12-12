@@ -3,5 +3,8 @@
 	.climate = .{
 		.ocean,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 	.music = "cubyz:totaldemented/tides",
 }

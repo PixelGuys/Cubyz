@@ -91,8 +91,8 @@ const Material = struct { // MARK: Material
 		for (modifiersZon.toSlice(), self.modifiers) |item, *modifier| {
 			const id = item.get([]const u8, "id") orelse "not specified";
 			const vTable = modifiers.get(id) orelse blk: {
-				std.log.err("Couldn't find modifier with id '{s}'. Replacing it with 'durable'", .{id});
-				break :blk modifiers.get("durable").?;
+				std.log.err("Couldn't find modifier with id '{s}'. Replacing it with 'base_stat'", .{id});
+				break :blk modifiers.get("base_stat").?;
 			};
 			modifier.* = .{
 				.vTable = vTable,
@@ -129,7 +129,7 @@ const Material = struct { // MARK: Material
 				outString.appendSlice("\n");
 			} else {
 				outString.appendSlice("§#808080if ");
-				modifier.restriction.printTooltip(outString);
+				modifier.restriction.printTooltip(outString, .{});
 				outString.appendSlice("\n  ");
 				modifier.printTooltip(outString);
 				outString.appendSlice("\n");
@@ -142,10 +142,14 @@ pub const ModifierRestriction = struct {
 	vTable: *const VTable,
 	data: *anyopaque,
 
+	pub const PrintOptions = struct {
+		negated: bool = false,
+	};
+
 	pub const VTable = struct {
 		satisfied: *const fn (data: *anyopaque, proceduralItem: *const ProceduralItem, x: i32, y: i32) bool,
 		loadFromZon: *const fn (allocator: NeverFailingAllocator, zon: ZonElement) *anyopaque,
-		printTooltip: *const fn (data: *anyopaque, outString: *main.ListManaged(u8)) void,
+		printTooltip: *const fn (data: *anyopaque, outString: *main.ListManaged(u8), options: PrintOptions) void,
 	};
 
 	pub fn satisfied(self: ModifierRestriction, proceduralItem: *const ProceduralItem, x: i32, y: i32) bool {
@@ -164,8 +168,8 @@ pub const ModifierRestriction = struct {
 		};
 	}
 
-	pub fn printTooltip(self: ModifierRestriction, outString: *main.ListManaged(u8)) void {
-		self.vTable.printTooltip(self.data, outString);
+	pub fn printTooltip(self: ModifierRestriction, outString: *main.ListManaged(u8), options: PrintOptions) void {
+		self.vTable.printTooltip(self.data, outString, options);
 	}
 };
 
@@ -364,12 +368,10 @@ pub const BaseItem = struct { // MARK: BaseItem
 				if (self.getDisplayBlock()) |block| {
 					self.texture = graphics.generateBlockTexture(block);
 				} else {
-					self.texture = graphics.Texture.init();
-					self.texture.?.generate(self.image);
+					self.texture = .initFromImage(self.image);
 				}
 			} else {
-				self.texture = graphics.Texture.init();
-				self.texture.?.generate(self.image);
+				self.texture = .initFromImage(self.image);
 			}
 		}
 		return self.texture.?;
@@ -800,13 +802,13 @@ pub const ProceduralItemType = struct { // MARK: ProceduralItemType
 	pixelSourcesOverlay: [16][16]u8,
 };
 
-const ProceduralItemProperty = enum {
+pub const ProceduralItemProperty = enum(u32) {
 	damage,
 	maxDurability,
 	/// how long it takes before the next swing happens
 	swingSpeed,
 
-	fn fromString(string: []const u8) ?ProceduralItemProperty {
+	pub fn fromString(string: []const u8) ?ProceduralItemProperty {
 		return std.meta.stringToEnum(ProceduralItemProperty, string) orelse {
 			std.log.err("Couldn't find procedural Item property {s}.", .{string});
 			return null;
@@ -1022,8 +1024,7 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 
 	fn getTexture(self: *ProceduralItem) graphics.Texture {
 		if (self.texture == null) {
-			self.texture = graphics.Texture.init();
-			self.texture.?.generate(self.image);
+			self.texture = graphics.Texture.initFromImage(self.image);
 		}
 		return self.texture.?;
 	}
@@ -1436,6 +1437,9 @@ pub fn globalDeinit() void {
 }
 
 pub fn reset() void {
+	for (itemList[0..itemListSize]) |item| {
+		if (item.texture) |tex| tex.deinit();
+	}
 	proceduralItemTypeList = .empty;
 	proceduralItemTypeIdToIndex = .{};
 	reverseIndices = .{};
