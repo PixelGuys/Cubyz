@@ -24,7 +24,7 @@ const Vec3f = vec.Vec3f;
 const modifierList = @import("proceduralItem/modifiers/_list.zig");
 const modifierRestrictionList = @import("proceduralItem/modifiers/restrictions/_list.zig");
 
-pub const Recipes = @import("items/recipes.zig");
+pub const recipes = @import("items/recipes.zig");
 
 pub const Inventory = @import("Inventory.zig");
 
@@ -1560,15 +1560,15 @@ pub fn registerProceduralItem(assetFolder: []const u8, id: []const u8, zon: ZonE
 	std.log.debug("Registered procedural item: '{s}'", .{id});
 }
 
-pub fn registerRecipes(recipes: *Assets.ZonHashMap) void {
+pub fn registerRecipes(recipeZons: *Assets.ZonHashMap) void {
 	var disabledRecipeList: main.ListManaged(Recipe) = .init(main.stackAllocator);
 	var tempRecipeList: main.ListManaged(Recipe) = .init(main.stackAllocator);
 	defer disabledRecipeList.deinit();
 	defer tempRecipeList.deinit();
-	var recipeIterator = recipes.iterator();
+	var recipeIterator = recipeZons.iterator();
 	while (recipeIterator.next()) |zon| {
 		for (zon.value_ptr.*.toSlice()) |recipeZon| {
-			Recipes.parseRecipe(recipeZon, &tempRecipeList, &disabledRecipeList) catch |err| {
+			recipes.parseRecipe(recipeZon, &tempRecipeList, &disabledRecipeList) catch |err| {
 				const recipeString = recipeZon.toString(main.stackAllocator);
 				defer main.stackAllocator.free(recipeString);
 				std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});
