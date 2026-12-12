@@ -13,7 +13,7 @@ pub const usage =
 ;
 
 pub const Args = union(enum) {
-	@"/gamemode <playerIndex> <mode>": struct { playerIndex: ?command.PlayerIndex, mode: ?main.game.Gamemode },
+	@"/gamemode <playerIndex> <mode>": struct { playerIndex: ?command.PlayerIndex, mode: ?main.entity.components.@"cubyz:gamemode".Gamemode },
 };
 
 pub fn execute(args: Args, source: Source) void {
@@ -22,9 +22,9 @@ pub fn execute(args: Args, source: Source) void {
 			const target = command.Target.fromPlayerIndex(params.playerIndex, source) catch return;
 
 			if (params.mode) |mode| {
-				main.sync.setGamemode(target.user, mode);
+				main.entity.components.@"cubyz:gamemode".server.put(target.user.id, mode);
 			} else {
-				source.sendMessage("#ffff00{s}", .{@tagName(target.user.gamemode.load(.monotonic))});
+				source.sendMessage("#ffff00{s}", .{@tagName(main.entity.components.@"cubyz:gamemode".server.get(target.user.id) orelse .survival)});
 			}
 		},
 	}

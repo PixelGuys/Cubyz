@@ -43,7 +43,7 @@ pub fn deinit() void {
 }
 
 pub fn render(currentFrame: *graphics.vulkan.Frame) void {
-	if (main.game.player.isCreative()) return;
+	if (main.game.player.getGamemode() == .creative) return;
 
 	var y: f32 = 0;
 	var x: f32 = 0;

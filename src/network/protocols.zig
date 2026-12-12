@@ -231,7 +231,6 @@ pub const handshake = struct { // MARK: handshake
 		defer zonObject.deinit(main.stackAllocator);
 		zonObject.put("player", conn.user.?.player().save(main.stackAllocator, .playerHimself));
 		zonObject.put("player_id", @backingInt(conn.user.?.id));
-		zonObject.put("gamemode", @backingInt(conn.user.?.gamemode.raw));
 		zonObject.put("blockPalette", main.server.world.?.blockPalette.storeToZon(main.stackAllocator));
 		zonObject.put("itemPalette", main.server.world.?.itemPalette.storeToZon(main.stackAllocator));
 		zonObject.put("toolPalette", main.server.world.?.proceduralItemPalette.storeToZon(main.stackAllocator));
@@ -603,7 +602,6 @@ pub const generic_update = struct { // MARK: generic_update
 	pub const id: u8 = 9;
 
 	const UpdateType = enum(u8) {
-		gamemode = 0,
 		teleport = 1,
 		worldEditPos = 2,
 		time = 3,
@@ -624,9 +622,6 @@ pub const generic_update = struct { // MARK: generic_update
 
 	pub fn clientReceive(conn: *Connection, reader: *utils.BinaryReader) !void {
 		switch (try reader.readEnum(UpdateType)) {
-			.gamemode => {
-				main.sync.setGamemode(null, try reader.readEnum(main.game.Gamemode));
-			},
 			.teleport => {
 				game.player.setPosBlocking(try reader.readVec(Vec3d));
 			},
@@ -708,7 +703,7 @@ pub const generic_update = struct { // MARK: generic_update
 
 	pub fn serverReceive(conn: *Connection, reader: *utils.BinaryReader) !void {
 		switch (try reader.readEnum(UpdateType)) {
-			.gamemode, .teleport, .time, .biome, .particles, .clear => return error.InvalidSide,
+			.teleport, .time, .biome, .particles, .clear => return error.InvalidSide,
 			.worldEditPos => {
 				const typ = try reader.readEnum(WorldEditPosition);
 				const pos: ?Vec3i = switch (typ) {
@@ -725,10 +720,6 @@ pub const generic_update = struct { // MARK: generic_update
 				}
 			},
 		}
-	}
-
-	pub fn sendGamemode(conn: *Connection, gamemode: main.game.Gamemode) void {
-		conn.send(.secure, id, &.{@backingInt(UpdateType.gamemode), @backingInt(gamemode)});
 	}
 
 	pub fn sendTPCoordinates(conn: *Connection, pos: Vec3d) void {

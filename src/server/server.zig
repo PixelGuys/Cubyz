@@ -121,7 +121,6 @@ pub const User = struct { // MARK: User
 	loadedChunks: [simulationSize][simulationSize][simulationSize]*SimulationChunk = undefined,
 	lastRenderDistance: u16 = 0,
 	lastPos: Vec3i = @splat(0),
-	gamemode: std.atomic.Value(main.game.Gamemode) = .init(.creative),
 	spawnPos: ?Vec3d = null,
 	worldEditData: WorldEditData = undefined,
 
@@ -307,6 +306,9 @@ pub const User = struct { // MARK: User
 		}
 		if (main.entity.components.@"cubyz:bag".server.get(self.id) == null) {
 			main.entity.components.@"cubyz:bag".server.loadEmpty(self.id);
+		}
+		if (main.entity.components.@"cubyz:gamemode".server.get(self.id) == null) {
+			main.entity.components.@"cubyz:gamemode".server.put(self.id, world.?.settings.defaultGamemode);
 		}
 		if (main.entity.components.@"cubyz:permissions".server.get(self.id) == null) {
 			main.entity.components.@"cubyz:permissions".server.loadEmpty(self.id);

@@ -105,7 +105,7 @@ fn ungrabMouse(_: Window.Key.Modifiers) void {
 }
 fn openCreativeInventory(mods: Window.Key.Modifiers) void {
 	if (game.world == null) return;
-	if (!game.player.isCreative()) return;
+	if (game.player.getGamemode() != .creative) return;
 	ungrabMouse(mods);
 	gui.openWindow("creative_inventory");
 }

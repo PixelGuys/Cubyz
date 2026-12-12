@@ -1754,6 +1754,10 @@ pub const BinaryWriter = struct { // MARK: BinaryWriter
 		self.data.deinit();
 	}
 
+	pub fn clearRetainingCapcity(self: *BinaryWriter) void {
+		self.data.clearRetainingCapacity();
+	}
+
 	pub fn writeVec(self: *BinaryWriter, T: type, value: T) void {
 		const typeInfo = @typeInfo(T).vector;
 		inline for (0..typeInfo.len) |i| {
