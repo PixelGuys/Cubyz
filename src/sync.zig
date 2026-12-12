@@ -1470,14 +1470,14 @@ pub const Command = struct { // MARK: Command
 		destinations: Inventory.Inventories,
 		sources: Inventory.Inventories,
 		recipe: *const main.items.Recipe,
-		amount: u16,
+		count: u16,
 
-		pub fn init(destinations: []const Inventory.ClientInventory, sources: []const Inventory.ClientInventory, recipe: *const main.items.Recipe, amount: u16) CraftFrom {
+		pub fn init(destinations: []const Inventory.ClientInventory, sources: []const Inventory.ClientInventory, recipe: *const main.items.Recipe, count: u16) CraftFrom {
 			return .{
 				.destinations = .initFromClientInventories(main.globalAllocator, destinations),
 				.sources = .initFromClientInventories(main.globalAllocator, sources),
 				.recipe = recipe,
-				.amount = amount,
+				.count = count,
 			};
 		}
 
@@ -1488,18 +1488,15 @@ pub const Command = struct { // MARK: Command
 
 		fn run(self: CraftFrom, ctx: Context) error{serverFailure}!void {
 			if (self.destinations.canHold(.{.item = .{.baseItem = self.recipe.resultItem}, .amount = self.recipe.resultAmount}) != .yes) return;
-			var craftCount: u16 = @divCeil(self.amount, self.recipe.resultAmount);
-			if (craftCount*self.recipe.resultAmount > self.recipe.resultItem.stackSize()) {
-				craftCount = self.recipe.resultItem.stackSize()/self.recipe.resultAmount;
-			}
+			var craftCount: u16 = self.count;
+			if (craftCount == 0) return;
 			// How many can we craft?
-			outer: for (self.recipe.sourceItems) |requiredItem| {
+			for (self.recipe.sourceItems) |requiredItem| {
 				var amountRequired: usize = 0;
 				// Add duplicate entries:
 				for (self.recipe.sourceItems, self.recipe.sourceAmounts) |otherItem, otherAmount| {
-					if (requiredItem == otherItem) amountRequired +|= otherAmount;
+					if (requiredItem == otherItem) amountRequired += otherAmount;
 				}
-				if (amountRequired == 0) continue :outer;
 
 				var amount: usize = 0;
 				for (self.sources.inventories) |source| {
@@ -1516,7 +1513,6 @@ pub const Command = struct { // MARK: Command
 				craftCount -|= @divCeil(canHold.remainingAmount, self.recipe.resultAmount);
 			}
 
-			if (craftCount == 0) return;
 			for (self.recipe.sourceItems, self.recipe.sourceAmounts) |requiredItem, requiredAmount| {
 				self.sources.removeItems(ctx, requiredAmount*craftCount, requiredItem);
 			}
@@ -1528,7 +1524,7 @@ pub const Command = struct { // MARK: Command
 			self.destinations.toBytes(writer);
 			self.sources.toBytes(writer);
 			self.recipe.toBytes(writer);
-			writer.writeInt(u16, self.amount);
+			writer.writeInt(u16, self.count);
 		}
 
 		fn deserialize(reader: *BinaryReader, side: Side, user: ?*main.server.User) !CraftFrom {
@@ -1537,12 +1533,12 @@ pub const Command = struct { // MARK: Command
 			const sources = try Inventory.Inventories.fromBytes(main.globalAllocator, reader, side, user);
 			errdefer sources.deinit(main.globalAllocator);
 			const recipe = try main.items.Recipe.fromBytes(reader);
-			const amount = try reader.readInt(u16);
+			const count = try reader.readInt(u16);
 			return .{
 				.destinations = destinations,
 				.sources = sources,
 				.recipe = recipe,
-				.amount = amount,
+				.count = count,
 			};
 		}
 	};
