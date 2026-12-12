@@ -20,8 +20,8 @@ pub var grabbed: bool = false;
 pub var scrollOffset: f32 = 0;
 pub var scrollOffsetInteger: i32 = 0;
 var scrollOffsetFraction: f32 = 0;
-var contentXScale: f32 = undefined;
-var contentYScale: f32 = undefined;
+var windowWidth: u31 = 1280;
+var windowHeight: u31 = 720;
 
 pub const gamepad = struct { // MARK: gamepad
 	pub var gamepadState: std.AutoHashMap(c_int, *c.GLFWgamepadstate) = undefined;
@@ -508,7 +508,7 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 		_ = c.glfwSetKeyCallback(window, keyCallback);
 		_ = c.glfwSetCharCallback(window, charCallback);
 		_ = c.glfwSetFramebufferSizeCallback(window, framebufferSize);
-		_ = c.glfwSetWindowContentScaleCallback(window, windowContentScaleCallback);
+		_ = c.glfwSetWindowSizeCallback(window, windowSize);
 		_ = c.glfwSetCursorPosCallback(window, cursorPosition);
 		_ = c.glfwSetMouseButtonCallback(window, mouseButton);
 		_ = c.glfwSetScrollCallback(window, scroll);
@@ -561,10 +561,10 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 		main.gui.updateWindowPositions();
 	}
 
-	pub fn windowContentScaleCallback(_: ?*c.GLFWwindow, xScale: f32, yScale: f32) callconv(.c) void {
-		std.log.info("WindowScale: {}, {}", .{xScale, yScale});
-		contentXScale = xScale;
-		contentYScale = yScale;
+	pub fn windowSize(_: ?*c.GLFWwindow, newWidth: c_int, newHeight: c_int) callconv(.c) void {
+		std.log.info("Window: {}, {}", .{newWidth, newHeight});
+		windowWidth = @intCast(newWidth);
+		windowHeight = @intCast(newHeight);
 	}
 
 	// Mouse deltas are averaged over multiple frames using a circular buffer:
@@ -575,8 +575,8 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 	var ignoreDataAfterRecentGrab: bool = true;
 	fn cursorPosition(_: ?*c.GLFWwindow, x: f64, y: f64) callconv(.c) void {
 		const newPos = Vec2f{
-			@floatCast(x*contentXScale),
-			@floatCast(y*contentYScale),
+			@floatCast(x*@as(f64, width)/@as(f64, windowWidth)),
+			@floatCast(y*@as(f64, height)/@as(f64, windowHeight)),
 		};
 		if (grabbed and !ignoreDataAfterRecentGrab) {
 			var newDelta = (newPos - currentPos)*@as(Vec2f, @splat(main.settings.mouseSensitivity));
@@ -815,15 +815,13 @@ pub fn deinit() void {
 
 fn initContentScale() void {
 	// Some systems (specifically macOS) have a difference between window size and framebuffer size.
-	var frameBuffereWidth: c_int = undefined;
-	var frameBuffereHeight: c_int = undefined;
-	c.glfwGetFramebufferSize(window, &frameBuffereWidth, &frameBuffereHeight);
-	width = @intCast(frameBuffereWidth);
-	height = @intCast(frameBuffereHeight);
-	var xScale: f32 = undefined;
-	var yScale: f32 = undefined;
-	c.glfwGetWindowContentScale(window, &xScale, &yScale);
-	glfw_callbacks.windowContentScaleCallback(null, xScale, yScale);
+	var localWidth: c_int = undefined;
+	var localHeight: c_int = undefined;
+	c.glfwGetFramebufferSize(window, &localWidth, &localHeight);
+	width = @intCast(localWidth);
+	height = @intCast(localHeight);
+	c.glfwGetWindowSize(window, &localWidth, &localHeight);
+	glfw_callbacks.windowSize(window, localWidth, localHeight);
 }
 
 fn initIcon() void {
