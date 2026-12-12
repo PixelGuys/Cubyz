@@ -1514,12 +1514,14 @@ pub const Command = struct { // MARK: Command
 		destinations: Inventory.Inventories,
 		sources: Inventory.Inventories,
 		recipe: *const main.items.Recipe,
+		count: u16,
 
-		pub fn init(destinations: []const Inventory.ClientInventory, sources: []const Inventory.ClientInventory, recipe: *const main.items.Recipe) CraftFrom {
+		pub fn init(destinations: []const Inventory.ClientInventory, sources: []const Inventory.ClientInventory, recipe: *const main.items.Recipe, count: u16) CraftFrom {
 			return .{
 				.destinations = .initFromClientInventories(main.globalAllocator, destinations),
 				.sources = .initFromClientInventories(main.globalAllocator, sources),
 				.recipe = recipe,
+				.count = count,
 			};
 		}
 
@@ -1530,31 +1532,35 @@ pub const Command = struct { // MARK: Command
 
 		fn run(self: CraftFrom, ctx: Context) error{serverFailure}!void {
 			if (self.destinations.canHold(.{.item = .{.baseItem = self.recipe.resultItem}, .amount = self.recipe.resultAmount}) != .yes) return;
-
-			// Can we even craft it?
-			outer: for (self.recipe.sourceItems) |requiredItem| {
-				var amount: usize = 0;
-				// There might be duplicate entries:
+			var craftCount: u16 = self.count;
+			if (craftCount == 0) return;
+			// How many can we craft?
+			for (self.recipe.sourceItems) |requiredItem| {
+				var amountRequired: usize = 0;
+				// Add duplicate entries:
 				for (self.recipe.sourceItems, self.recipe.sourceAmounts) |otherItem, otherAmount| {
-					if (requiredItem == otherItem) amount += otherAmount;
+					if (requiredItem == otherItem) amountRequired += otherAmount;
 				}
+
+				var amount: usize = 0;
 				for (self.sources.inventories) |source| {
 					for (source._items) |otherStack| {
 						if (otherStack.item == .baseItem and requiredItem == otherStack.item.baseItem) {
-							amount -|= otherStack.amount;
-							if (amount == 0) continue :outer;
+							amount +|= otherStack.amount;
 						}
 					}
 				}
-				// Not enough ingredients
-				if (amount != 0) return;
+				craftCount = @min(craftCount, amount/amountRequired);
+			}
+			const canHold = self.destinations.canHold(.{.item = .{.baseItem = self.recipe.resultItem}, .amount = craftCount*self.recipe.resultAmount});
+			if (canHold == .remainingAmount) {
+				craftCount -|= @divCeil(canHold.remainingAmount, self.recipe.resultAmount);
 			}
 
 			for (self.recipe.sourceItems, self.recipe.sourceAmounts) |requiredItem, requiredAmount| {
-				self.sources.removeItems(ctx, requiredAmount, requiredItem);
+				self.sources.removeItems(ctx, requiredAmount*craftCount, requiredItem);
 			}
-
-			const remainingAmount = self.destinations.putItemsInto(ctx, self.recipe.resultAmount, .{.create = .{.baseItem = self.recipe.resultItem}});
+			const remainingAmount = self.destinations.putItemsInto(ctx, self.recipe.resultAmount*craftCount, .{.create = .{.baseItem = self.recipe.resultItem}});
 			std.debug.assert(remainingAmount == 0);
 		}
 
@@ -1562,6 +1568,7 @@ pub const Command = struct { // MARK: Command
 			self.destinations.toBytes(writer);
 			self.sources.toBytes(writer);
 			self.recipe.toBytes(writer);
+			writer.writeInt(u16, self.count);
 		}
 
 		fn deserialize(reader: *BinaryReader, side: Side, user: ?*main.server.User) !CraftFrom {
@@ -1570,10 +1577,12 @@ pub const Command = struct { // MARK: Command
 			const sources = try Inventory.Inventories.fromBytes(main.globalAllocator, reader, side, user);
 			errdefer sources.deinit(main.globalAllocator);
 			const recipe = try main.items.Recipe.fromBytes(reader);
+			const count = try reader.readInt(u16);
 			return .{
 				.destinations = destinations,
 				.sources = sources,
 				.recipe = recipe,
+				.count = count,
 			};
 		}
 	};
