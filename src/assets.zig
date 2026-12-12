@@ -445,10 +445,6 @@ fn registerBiome(numericId: u32, stringId: []const u8, zon: ZonElement) void {
 	biomes.register(stringId, numericId, zon);
 }
 
-fn registerRecipesFromZon(zon: ZonElement, disabledRecipeList: *main.ListManaged(items.Recipe)) void {
-	items.registerRecipes(zon, disabledRecipeList);
-}
-
 pub const Palette = struct { // MARK: Palette
 	allocator: NeverFailingAllocator,
 	palette: main.List([]const u8),
