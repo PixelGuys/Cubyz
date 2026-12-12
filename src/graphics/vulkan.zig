@@ -397,7 +397,6 @@ fn findQueueFamilies(dev: c.VkPhysicalDevice) QueueFamilyIndidices {
 	const queueFamilies = getPhysicalDeviceQueueFamilyProperties(main.stackAllocator, dev);
 	defer main.stackAllocator.free(queueFamilies);
 	for (queueFamilies, 0..) |family, i| {
-
 		if (family.queueFlags & c.VK_QUEUE_GRAPHICS_BIT != 0 and family.queueFlags & c.VK_QUEUE_COMPUTE_BIT != 0) {
 			result.graphicsFamily = @intCast(i);
 		}
@@ -414,19 +413,17 @@ fn findQueueFamilies(dev: c.VkPhysicalDevice) QueueFamilyIndidices {
 			result.presentFamily = @intCast(i);
 		}
 
-		std.log.debug("Queue family {d}: graphics = {}, compute = {}, transfer = {}, sparse = {}, protected = {}, video encode = {}, video decode = {}, presentSupport = {}",
-			.{
-				i,
-				family.queueFlags & c.VK_QUEUE_GRAPHICS_BIT != 0,
-				family.queueFlags & c.VK_QUEUE_COMPUTE_BIT != 0,
-				family.queueFlags & c.VK_QUEUE_TRANSFER_BIT != 0,
-				family.queueFlags & c.VK_QUEUE_SPARSE_BINDING_BIT != 0,
-				family.queueFlags & c.VK_QUEUE_PROTECTED_BIT != 0,
-				family.queueFlags & VK_QUEUE_VIDEO_DECODE_BIT_KHR != 0,
-				family.queueFlags & VK_QUEUE_VIDEO_ENCODE_BIT_KHR != 0,
-				presentSupport,
-			}
-		);
+		std.log.debug("Queue family {d}: graphics = {}, compute = {}, transfer = {}, sparse = {}, protected = {}, video encode = {}, video decode = {}, presentSupport = {}", .{
+			i,
+			family.queueFlags & c.VK_QUEUE_GRAPHICS_BIT != 0,
+			family.queueFlags & c.VK_QUEUE_COMPUTE_BIT != 0,
+			family.queueFlags & c.VK_QUEUE_TRANSFER_BIT != 0,
+			family.queueFlags & c.VK_QUEUE_SPARSE_BINDING_BIT != 0,
+			family.queueFlags & c.VK_QUEUE_PROTECTED_BIT != 0,
+			family.queueFlags & VK_QUEUE_VIDEO_DECODE_BIT_KHR != 0,
+			family.queueFlags & VK_QUEUE_VIDEO_ENCODE_BIT_KHR != 0,
+			presentSupport,
+		});
 	}
 	return result;
 }
@@ -479,7 +476,7 @@ fn getDeviceScore(dev: c.VkPhysicalDevice) f32 {
 		}
 	}
 
-	if (std.mem.startsWith(u8, &properties.v10.deviceName, main.settings.launch_config.gpuOverride)) {
+	if (!std.mem.eql(u8, main.settings.launch_config.gpuOverride, "") and std.mem.startsWith(u8, &properties.v10.deviceName, main.settings.launch_config.gpuOverride)) {
 		std.log.info("Using GPU override: {s}", .{main.settings.launch_config.gpuOverride});
 		return 1e9;
 	}
