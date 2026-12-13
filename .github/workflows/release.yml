@@ -46,7 +46,7 @@ jobs:
           version: ${{ env.VERSION }}
 
       - if: matrix.os == 'macos-latest'
-        run: zig build -Dtarget=aarch64-macos.12.0-none -Doptimize=ReleaseFast -Drelease=true -Dcpu=baseline -Dversion="$tag"
+        run: zig build -Doptimize=ReleaseFast -Drelease=true -Dcpu=baseline -Dversion="$tag"
       - if: matrix.os != 'macos-latest'
         run: zig build -Dtarget=x86_64-macos.12.0-none -Doptimize=ReleaseFast -Drelease=true -Dcpu=baseline -Dversion="$tag"
       - run: mkdir -p Cubyz/assets/cubyz && cp -r assets/cubyz Cubyz/assets && cp -r launchConfig.zon zig-out/bin/Cubyz.app Cubyz
