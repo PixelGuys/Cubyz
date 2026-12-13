@@ -53,7 +53,7 @@ fn sortItems() void {
 
 pub fn onOpen() void {
 	window.titleBar = HorizontalList.init();
-	window.titleBar.?.add(Button.initIcon(.{0, 0}, .{9, 9}, sortIcon, .{.onAction = .init(sortItems), .hideBackground = true}));
+	window.titleBar.?.add(Button.initIcon(.{0, 0}, .{16, 16}, sortIcon, .{.onAction = .init(sortItems), .hideBackground = true, .border = 0}));
 
 	const list = VerticalList.init(.{padding, padding + 16}, 300, 0);
 
