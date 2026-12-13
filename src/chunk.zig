@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 const blocks = @import("blocks.zig");
 const Block = blocks.Block;
@@ -585,8 +586,79 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 		self.super.data.setValueInColumn(posStart.toIndex(), @as(usize, posEnd.toIndex()) + 1, newBlock);
 	}
 
+	fn updateFromLowerResolutionNoSimd(self: *ServerChunk, other: *ServerChunk) void { // TODO: Remove after updating Zig to 0.18.0
+		const xOffset = if (other.super.pos.wx != self.super.pos.wx) chunkSize/2 else 0; // Offsets of the lower resolution chunk in this chunk.
+		const yOffset = if (other.super.pos.wy != self.super.pos.wy) chunkSize/2 else 0;
+		const zOffset = if (other.super.pos.wz != self.super.pos.wz) chunkSize/2 else 0;
+		self.mutex.lock();
+		defer self.mutex.unlock();
+		other.mutex.assertLocked();
+
+		var x: u31 = 0;
+		while (x < chunkSize/2) : (x += 1) {
+			var y: u31 = 0;
+			while (y < chunkSize/2) : (y += 1) {
+				var z: u31 = 0;
+				while (z < chunkSize/2) : (z += 1) {
+					// Count the neighbors for each subblock. An transparent block counts 5. A chunk border(unknown block) only counts 1.
+					var neighborCount: [8]u31 = undefined;
+					var octantBlocks: [8]Block = undefined;
+					var maxCount: i32 = 0;
+					var dx: u31 = 0;
+					while (dx <= 1) : (dx += 1) {
+						var dy: u31 = 0;
+						while (dy <= 1) : (dy += 1) {
+							var dz: u31 = 0;
+							while (dz <= 1) : (dz += 1) {
+								const pos = BlockPos.fromCoords(@intCast(x*2 + dx), @intCast(y*2 + dy), @intCast(z*2 + dz));
+								const i = dx*4 + dz*2 + dy;
+								octantBlocks[i] = other.super.data.getValue(pos.toIndex());
+								octantBlocks[i].typ = octantBlocks[i].lodReplacement();
+								if (octantBlocks[i].typ == 0) {
+									neighborCount[i] = 0;
+									continue; // I don't care about air blocks.
+								}
+
+								var count: u31 = 0;
+								for (Neighbor.iterable) |n| {
+									const neighborPos, const chunkLocation = pos.neighbor(n);
+									if (chunkLocation == .inSameChunk) {
+										if (other.super.data.getValue(neighborPos.toIndex()).transparent()) {
+											count += 5;
+										}
+									} else {
+										count += 1;
+									}
+								}
+								maxCount = @max(maxCount, count);
+								neighborCount[i] = count;
+							}
+						}
+					}
+					// Uses a specific permutation here that keeps high resolution patterns in lower resolution.
+					const permutationStart = (x & 1)*4 + (z & 1)*2 + (y & 1);
+					var block = Block{.typ = 0, .data = 0};
+					for (0..8) |i| {
+						const appliedPermutation = permutationStart ^ i;
+						if (neighborCount[appliedPermutation] >= maxCount - 1) { // Avoid pattern breaks at chunk borders.
+							block = octantBlocks[appliedPermutation];
+						}
+					}
+					// Update the block:
+					const thisPos = BlockPos.fromCoords(@intCast(x + xOffset), @intCast(y + yOffset), @intCast(z + zOffset));
+					self.super.data.setValue(thisPos.toIndex(), block);
+				}
+			}
+		}
+
+		self.setChanged();
+	}
+
 	pub fn updateFromLowerResolution(self: *ServerChunk, other: *ServerChunk) void {
 		if (other.super.pos.wz > 9000 and self.super.pos.voxelSize > 4) return; // We don't want to generate LODs for the sky
+		if (builtin.os.tag == .macos) { // TODO: Remove after updating Zig to 0.18.0
+			return self.updateFromLowerResolutionNoSimd(other);
+		}
 		const xOffset = if (other.super.pos.wx != self.super.pos.wx) chunkSize/2 else 0; // Offsets of the lower resolution chunk in this chunk.
 		const yOffset = if (other.super.pos.wy != self.super.pos.wy) chunkSize/2 else 0;
 		const zOffset = if (other.super.pos.wz != self.super.pos.wz) chunkSize/2 else 0;
