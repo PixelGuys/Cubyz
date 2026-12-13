@@ -586,7 +586,7 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 		self.super.data.setValueInColumn(posStart.toIndex(), @as(usize, posEnd.toIndex()) + 1, newBlock);
 	}
 
-	fn updateFromLowerResolutionNoSimd(self: *ServerChunk, other: *ServerChunk) void {
+	fn updateFromLowerResolutionNoSimd(self: *ServerChunk, other: *ServerChunk) void { // TODO: Remove after updating Zig to 0.18.0
 		const xOffset = if (other.super.pos.wx != self.super.pos.wx) chunkSize/2 else 0; // Offsets of the lower resolution chunk in this chunk.
 		const yOffset = if (other.super.pos.wy != self.super.pos.wy) chunkSize/2 else 0;
 		const zOffset = if (other.super.pos.wz != self.super.pos.wz) chunkSize/2 else 0;
@@ -656,7 +656,7 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 
 	pub fn updateFromLowerResolution(self: *ServerChunk, other: *ServerChunk) void {
 		if (other.super.pos.wz > 9000 and self.super.pos.voxelSize > 4) return; // We don't want to generate LODs for the sky
-		if (builtin.os.tag == .macos) {
+		if (builtin.os.tag == .macos) { // TODO: Remove after updating Zig to 0.18.0
 			return self.updateFromLowerResolutionNoSimd(other);
 		}
 		const xOffset = if (other.super.pos.wx != self.super.pos.wx) chunkSize/2 else 0; // Offsets of the lower resolution chunk in this chunk.
