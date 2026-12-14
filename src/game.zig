@@ -410,8 +410,7 @@ pub const World = struct { // MARK: World
 	}
 
 	pub fn update(self: *World, deltaTime: f64) void {
-		const time = self.gameTime.load(.monotonic) + 1;
-		self.gameTime.store(time, .monotonic);
+		const time = self.gameTime.fetchAdd(1, .monotonic) + 1;
 		network.protocols.player_position.send(self.conn, player.getPosBlocking(), player.getVelBlocking(), @intCast(time & 65535));
 		self.dayTime.update(deltaTime);
 	}
