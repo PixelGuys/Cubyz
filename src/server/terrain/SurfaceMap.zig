@@ -84,15 +84,16 @@ pub fn MapFragmentMapInitializer(comptime keyType: type, comptime storedType: ty
 			self.deinit();
 		}
 
-		pub fn addItem(self: *@This(), x: i32, y: i32, newKey: keyType, newItem: storedType) void {
-			const fetched = self.itemIndexes.get(newKey);
+		pub fn addItem(self: *@This(), x: i32, y: i32, key: keyType, item: storedType) void {
+			const fetched = self.itemIndexes.get(key);
 			if (fetched != null) {
 				self.itemMap[@intCast(x)][@intCast(y)] = @intCast(fetched.?);
 				return;
 			}
-			self.itemIndexes.put(main.stackAllocator.allocator, newKey, @intCast(self.uniqueItems.items.len)) catch unreachable;
-			self.itemMap[@intCast(x)][@intCast(y)] = @intCast(self.uniqueItems.items.len);
-			self.uniqueItems.append(main.globalAllocator, newItem);
+			const newIndex = self.uniqueItems.items.len;
+			self.itemIndexes.put(main.stackAllocator.allocator, key, @intCast(newIndex)) catch unreachable;
+			self.itemMap[@intCast(x)][@intCast(y)] = @intCast(newIndex);
+			self.uniqueItems.append(main.globalAllocator, item);
 		}
 	};
 }
@@ -564,6 +565,7 @@ pub fn regenerateLOD(worldName: []const u8) !void { // MARK: regenerateLOD()
 		}
 		const mapFragment = main.stackAllocator.create(MapFragment);
 		defer main.stackAllocator.destroy(mapFragment);
+		defer main.globalAllocator.free(mapFragment.uniqueBiomeAndSeeds);
 		mapFragment.init(pos.wx, pos.wy, pos.voxelSize);
 		var originalHeightMap: [MapFragment.mapSize][MapFragment.mapSize]i32 = undefined;
 		const oldNeighborInfo = mapFragment.load(main.server.world.?.biomePalette, &originalHeightMap) catch |err| {
@@ -668,6 +670,7 @@ pub fn regenerateLOD(worldName: []const u8) !void { // MARK: regenerateLOD()
 		{ // Interpolate the terraing height:
 			const generatedMap = main.stackAllocator.create(MapFragment);
 			defer main.stackAllocator.destroy(generatedMap);
+			defer main.globalAllocator.free(generatedMap.uniqueBiomeAndSeeds);
 			generatedMap.init(pos.wx, pos.wy, pos.voxelSize);
 			profile.mapFragmentGenerator.generateMapFragment(generatedMap, profile.seed);
 
@@ -784,44 +787,39 @@ pub fn regenerateLOD(worldName: []const u8) !void { // MARK: regenerateLOD()
 			const offSetY: usize = @intCast((cur.pos.wy -% nextPos.wy) >> nextPos.voxelSizeShift);
 			for (0..MapFragment.mapSize/2) |x| {
 				for (0..MapFragment.mapSize/2) |y| {
-					var biomeAndSeeds: [4]?*const BiomeAndSeed = @splat(null);
-					var biomeAndSeedCounts: [4]u8 = @splat(0);
+					var biomeAndSeedsIndexes: [4]?u16 = @splat(null);
+					var biomeAndSeedIndexCounts: [4]u8 = @splat(0);
 					var height: i32 = 0;
 					for (0..2) |dx| {
 						for (0..2) |dy| {
 							const curX = x*2 + dx;
 							const curY = y*2 + dy;
 							height += cur.heightMap[curX][curY];
-							const biomeAndSeed = cur.getLocalBiomeAndSeed(@intCast(curX), @intCast(curY));
+							const biomeAndSeedIndex = cur.biomeAndSeedMap[@intCast(curX)][@intCast(curY)];
 							for (0..4) |i| {
-								if (std.meta.eql(biomeAndSeeds[i], biomeAndSeed)) {
-									biomeAndSeedCounts[i] += 1;
+								if (biomeAndSeedsIndexes[i] == biomeAndSeedIndex) {
+									biomeAndSeedIndexCounts[i] += 1;
 									break;
-								} else if (biomeAndSeeds[i] == null) {
-									biomeAndSeeds[i] = biomeAndSeed;
-									biomeAndSeedCounts[i] += 1;
-									break;
-								} else if (biomeAndSeeds[i].?.biome == biomeAndSeed.biome) {
-									biomeAndSeedCounts[i] += 1;
+								} else if (biomeAndSeedsIndexes[i] == null) {
+									biomeAndSeedsIndexes[i] = biomeAndSeedIndex;
+									biomeAndSeedIndexCounts[i] += 1;
 									break;
 								}
 							}
 						}
 					}
-					var bestBiomeAndSeed: *const BiomeAndSeed = biomeAndSeeds[0].?;
-					var bestBiomeAndSeedCount: u8 = biomeAndSeedCounts[0];
+					var bestBiomeAndSeedIndex: u16 = biomeAndSeedsIndexes[0].?;
+					var bestBiomeAndSeedIndexCount: u8 = biomeAndSeedIndexCounts[0];
 					for (1..4) |i| {
-						if (biomeAndSeedCounts[i] > bestBiomeAndSeedCount) {
-							bestBiomeAndSeedCount = biomeAndSeedCounts[i];
-							bestBiomeAndSeed = biomeAndSeeds[i].?;
+						if (biomeAndSeedIndexCounts[i] > bestBiomeAndSeedIndexCount) {
+							bestBiomeAndSeedIndexCount = biomeAndSeedIndexCounts[i];
+							bestBiomeAndSeedIndex = biomeAndSeedsIndexes[i].?;
 						}
 					}
 					const nextLocalX = offSetX + x;
 					const nextLocalY = offSetY + y;
 					next.heightMap[nextLocalX][nextLocalY] = @divFloor(height, 4);
-					var initializer: MapFragmentMapInitializer(u64, BiomeAndSeed) = .empty;
-					defer initializer.finalizePopulation(&next.uniqueBiomeAndSeeds, &next.biomeAndSeedMap);
-					initializer.addItem(@intCast(nextLocalX), @intCast(nextLocalY), bestBiomeAndSeed.hash(), bestBiomeAndSeed.*);
+					next.biomeAndSeedMap[@intCast(nextLocalX)][@intCast(nextLocalY)] = bestBiomeAndSeedIndex;
 				}
 			}
 			next.save(null, .{});
