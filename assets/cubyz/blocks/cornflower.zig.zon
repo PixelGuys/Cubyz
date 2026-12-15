@@ -11,6 +11,7 @@
 	.absorbedLight = 0x000000,
 	.collide = false,
 	.model = "cubyz:flower/cornflower",
+	.randomizeModelTransform = true,
 	.rotation = "cubyz:planar",
 	.texture = "cubyz:cornflower",
 	.texture_top = "cubyz:cornflower_top",

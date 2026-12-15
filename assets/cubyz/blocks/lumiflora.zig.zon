@@ -12,7 +12,7 @@
 	.emittedLight = 0x7b3843,
 	.collide = false,
 	.model = "cubyz:flower/height_8",
-	.rotation = "cubyz:planar",
+	.randomizeModelTransform = true,
 	.texture = "cubyz:lumiflora",
 	.texture_top = "cubyz:lumiflora_top",
 	.texture_bottom = "cubyz:lumiflora_top",

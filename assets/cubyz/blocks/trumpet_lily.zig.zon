@@ -11,7 +11,7 @@
 	.absorbedLight = 0x000000,
 	.collide = false,
 	.model = "cubyz:flower/trumpet_lily",
-	.rotation = "cubyz:planar",
+	.randomizeModelTransform = true,
 	.onUpdate = .{
 		.type = .check_support_blocks,
 	},

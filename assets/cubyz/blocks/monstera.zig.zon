@@ -11,7 +11,7 @@
 	.alwaysViewThrough = true,
 	.absorbedLight = 0x121012,
 	.model = "cubyz:monstera",
-	.rotation = "cubyz:planar",
+	.randomizeModelTransform = true,
 	.texture = "cubyz:monstera/stem",
 	.texture_top = "cubyz:monstera/leaf",
 	.texture_bottom = "cubyz:monstera/leaf_stem",

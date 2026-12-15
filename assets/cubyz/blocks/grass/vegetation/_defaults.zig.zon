@@ -11,6 +11,7 @@
 	.absorbedLight = 0x000000,
 	.collide = false,
 	.model = "cubyz:cross",
+	.randomizeModelTransform = true,
 	.lodReplacement = "cubyz:air",
 	.onUpdate = .{
 		.type = .check_support_blocks,

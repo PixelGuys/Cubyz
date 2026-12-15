@@ -74,6 +74,7 @@ pub var vao: graphics.VertexArray = undefined;
 pub var faceBuffers: [settings.highestSupportedLod + 1]graphics.LargeBuffer(FaceData) = undefined;
 pub var lightBuffers: [settings.highestSupportedLod + 1]graphics.LargeBuffer(u32) = undefined;
 pub var chunkBuffer: graphics.LargeBuffer(ChunkData) = undefined;
+pub var transformMaskBuffer: graphics.LargeBuffer(u32) = undefined;
 pub var commandBuffer: graphics.LargeBuffer(IndirectData) = undefined;
 pub var chunkIDBuffer: graphics.LargeBuffer(u32) = undefined;
 pub var quadsDrawn: usize = 0;
@@ -100,6 +101,7 @@ pub fn init() void {
 				.ssbo(7, .{}),
 				.ssbo(10, .{.vertex = true}),
 				.ssbo(12, .{.fragment = true}),
+				.ssbo(13, .{.vertex = true}),
 			},
 			.rasterState = .{},
 			.depthStencilState = .{.depthTest = true, .depthWrite = true},
@@ -126,6 +128,7 @@ pub fn init() void {
 				.ssbo(7, .{.fragment = true}),
 				.ssbo(10, .{.vertex = true}),
 				.ssbo(12, .{.fragment = true}),
+				.ssbo(13, .{.vertex = true}),
 			},
 			.rasterState = .{},
 			.depthStencilState = .{.depthTest = true, .depthWrite = false, .depthCompare = .lessOrEqual},
@@ -187,6 +190,7 @@ pub fn init() void {
 		lightBuffers[i].init(main.globalAllocator, 1 << 20, 10, .{});
 	}
 	chunkBuffer.init(main.globalAllocator, 1 << 20, 6, .{});
+	transformMaskBuffer.init(main.globalAllocator, 1 << 16, 13, .{});
 	commandBuffer.init(main.globalAllocator, 1 << 10, 8, .{.extraUsageFlags = c.VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT});
 	chunkIDBuffer.init(main.globalAllocator, 1 << 20, 9, .{});
 }
@@ -202,6 +206,7 @@ pub fn deinit() void {
 		lightBuffers[i].deinit();
 	}
 	chunkBuffer.deinit();
+	transformMaskBuffer.deinit();
 	commandBuffer.deinit();
 	chunkIDBuffer.deinit();
 }
@@ -212,6 +217,7 @@ pub fn beginRender() void {
 		lightBuffers[i].beginRender();
 	}
 	chunkBuffer.beginRender();
+	transformMaskBuffer.beginRender();
 	commandBuffer.beginRender();
 	chunkIDBuffer.beginRender();
 }
@@ -222,6 +228,7 @@ pub fn endRender() void {
 		lightBuffers[i].endRender();
 	}
 	chunkBuffer.endRender();
+	transformMaskBuffer.endRender();
 	commandBuffer.endRender();
 	chunkIDBuffer.endRender();
 }
@@ -260,6 +267,7 @@ fn bindVulkan(selectedPipeline: graphics.Pipeline, commands: graphics.CommandBuf
 		.{.ssbo = .{.binding = 7, .ssbo = main.blocks.meshes.fogSsbo.?}},
 		.{.ssbo = .{.binding = 10, .ssbo = lightBuffers[lod].ssbo}},
 		.{.ssbo = .{.binding = 12, .ssbo = main.blocks.meshes.animatedTextureSsbo.?}},
+		.{.ssbo = .{.binding = 13, .ssbo = transformMaskBuffer.ssbo}},
 	});
 	if (frameUbo) |ubo| {
 		ubo.bindToPipeline(commands, selectedPipeline);
@@ -308,6 +316,7 @@ pub fn bindTransparentShaderAndUniforms(commands: graphics.CommandBuffer, curren
 fn bindBuffers(lod: usize) void {
 	faceBuffers[lod].ssbo.bind(faceBuffers[lod].binding);
 	lightBuffers[lod].ssbo.bind(lightBuffers[lod].binding);
+	transformMaskBuffer.ssbo.bind(transformMaskBuffer.binding);
 }
 
 pub fn drawChunksIndirect(currentFrame: *graphics.vulkan.Frame, currentFrameBuffer: *graphics.FrameBuffer, chunkIds: *const [main.settings.highestSupportedLod + 1]main.ListManaged(u32), ambient: Vec3f, transparent: bool) void {
@@ -487,6 +496,7 @@ pub const ChunkData = extern struct {
 	max: [3]f32 align(16),
 	voxelSize: i32 align(16),
 	lightStart: u32,
+	transformMaskStart: u32 = 0xffffffff,
 	vertexStartOpaque: u32,
 	faceCountsByNormalOpaque: [14]u32,
 	vertexStartTransparent: u32,
@@ -672,6 +682,9 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 	lightList: []u32 = &.{},
 	lightAllocation: graphics.SubAllocation = .{.start = 0, .len = 0},
 
+	// One bit per block (index x*32 + y, bit z) marking blocks whose internal quads get a random transform in the vertex shader. Empty if no such block exists.
+	transformMask: []u32 = &.{},
+	transformMaskAllocation: graphics.SubAllocation = .{.start = 0, .len = 0},
 	blockUpdateQueue: main.utils.CircularBufferQueue(Vec3i) = undefined,
 
 	lastNeighborsSameLod: [6]?*const ChunkMesh = @splat(null),
@@ -736,6 +749,8 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 		self.blockBreakingFaces.deinit();
 		main.globalAllocator.free(self.blockBreakingFacesSortingData);
 		main.globalAllocator.free(self.lightList);
+		main.globalAllocator.free(self.transformMask);
+		transformMaskBuffer.free(self.transformMaskAllocation);
 		lightBuffers[std.math.log2_int(u32, self.pos.voxelSize)].free(self.lightAllocation);
 		self.blockUpdateQueue.deinit();
 		mesh_storage.meshMemoryPool.destroy(self);
@@ -869,6 +884,9 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 		@memset(std.mem.asBytes(&canSeeAllNeighbors), 0);
 		var hasFaces: [chunk.chunkSize][chunk.chunkSize]u32 = undefined;
 		@memset(std.mem.asBytes(&hasFaces), 0);
+		var transformMask: [chunk.chunkSize][chunk.chunkSize]u32 = undefined;
+		@memset(std.mem.asBytes(&transformMask), 0);
+		var hasTransformedBlocks = false;
 		self.mutex.lock();
 
 		var transparentCore: main.ListManaged(FaceData) = .init(main.stackAllocator);
@@ -965,6 +983,10 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 			}
 			if (occlusionInfo.hasInternalQuads) {
 				const block = self.chunk.data.palette()[paletteId].load(.unordered);
+				if (blocks.meshes.hasRandomTransform(block)) {
+					transformMask[pos.x][pos.y] |= setBit;
+					hasTransformedBlocks = true;
+				}
 				if (block.transparent()) {
 					appendInternalQuads(block, pos, false, &transparentCore);
 				} else {
@@ -1149,6 +1171,13 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 		}
 
 		self.mutex.unlock();
+
+		{
+			self.meshUploadMutex.lock();
+			defer self.meshUploadMutex.unlock();
+			self.transformMask = main.globalAllocator.realloc(self.transformMask, if (hasTransformedBlocks) chunk.chunkSize*chunk.chunkSize else 0);
+			if (hasTransformedBlocks) @memcpy(self.transformMask, @as(*const [chunk.chunkSize*chunk.chunkSize]u32, @ptrCast(&transformMask)));
+		}
 
 		self.replaceRanges(.core, opaqueCore.items, transparentCore.items);
 		self.replaceRanges(.optional, opaqueOptional.items, transparentOptional.items);
@@ -1611,6 +1640,12 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 		self.updateTransparencyDataAfterMeshUpload();
 
 		lightBuffers[std.math.log2_int(u32, self.pos.voxelSize)].uploadData(self.lightList, &self.lightAllocation);
+		if (self.transformMask.len != 0) {
+			transformMaskBuffer.uploadData(self.transformMask, &self.transformMaskAllocation);
+		} else {
+			transformMaskBuffer.free(self.transformMaskAllocation);
+			self.transformMaskAllocation = .{.start = 0, .len = 0};
+		}
 
 		self.uploadChunkPosition();
 	}
@@ -1620,6 +1655,7 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 			.position = .{self.pos.wx, self.pos.wy, self.pos.wz},
 			.voxelSize = self.pos.voxelSize,
 			.lightStart = self.lightAllocation.start,
+			.transformMaskStart = if (self.transformMask.len != 0) self.transformMaskAllocation.start else 0xffffffff,
 			.vertexStartOpaque = self.opaqueMesh.bufferAllocation.start*4,
 			.faceCountsByNormalOpaque = self.opaqueMesh.byNormalCount,
 			.vertexStartTransparent = self.transparentMesh.bufferAllocation.start*4,

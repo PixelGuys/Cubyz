@@ -23,6 +23,8 @@ pub const QuadInfo = extern struct {
 	cornerUV: [4][2]f32 align(8),
 	textureSlot: u32,
 	opaqueInLod: u32 = 0,
+	// 1 for quads that don't lie on a block face, i.e. the ones that may be transformed by a per-block mask.
+	isInternal: u32 = 0,
 
 	pub fn normalVec(self: QuadInfo) Vec3f {
 		return self.normal;
@@ -653,6 +655,7 @@ var quadDeduplication: std.AutoHashMap([@sizeOf(QuadInfo)]u8, QuadIndex) = undef
 
 fn addQuad(info_: QuadInfo) error{Degenerate}!QuadIndex {
 	var info = info_;
+	info.isInternal = @intFromBool(Model.getFaceNeighbor(&info) == null);
 	if (quadDeduplication.get(std.mem.toBytes(info))) |id| {
 		return id;
 	}

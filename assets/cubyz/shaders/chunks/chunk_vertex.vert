@@ -55,12 +55,18 @@ struct QuadInfo {
 	vec2 cornerUV[4];
 	uint textureSlot;
 	int opaqueInLod;
-	int _pad2[2]; // This padding exists to sidestep MoltenVK bug. Issue #3826
+	int isInternal;
+	int _pad2; // This padding exists to sidestep MoltenVK bug. Issue #3826
 };
 
 layout(std430, binding = 4) buffer _quads
 {
 	QuadInfo quads[];
+};
+
+layout(std430, binding = 13) buffer _transformMask
+{
+	uint transformMask[];
 };
 
 layout(std430, binding = 10) buffer _lightData
@@ -105,7 +111,28 @@ void main() {
 
 	normal = quads[quadIndex].normal;
 
-	position += vec3(quads[quadIndex].corners[vertexID][0], quads[quadIndex].corners[vertexID][1], quads[quadIndex].corners[vertexID][2]);
+	vec3 corner = vec3(quads[quadIndex].corners[vertexID][0], quads[quadIndex].corners[vertexID][1], quads[quadIndex].corners[vertexID][2]);
+	uint transformMaskStart = chunks[chunkID].transformMaskStart;
+	if (quads[quadIndex].isInternal != 0 && transformMaskStart != 0xffffffffu) {
+		ivec3 blockPos = ivec3(position);
+		if ((transformMask[transformMaskStart + (blockPos.x << 5 | blockPos.y)] >> blockPos.z & 1u) != 0) {
+			// Cheap hash of the world block position, so the transform is stable and identical for all quads of the block.
+			uvec3 worldPos = uvec3(chunks[chunkID].position.xyz + blockPos*voxelSize);
+			uint hash = worldPos.x*0x9E3779B1u ^ worldPos.y*0x85EBCA6Bu ^ worldPos.z*0xC2B2AE35u;
+			hash ^= hash >> 15;
+			hash *= 0x2C1B3C6Du;
+			hash ^= hash >> 13;
+			// Disjoint bit ranges: 10 bits per offset axis, 12 for the angle.
+			vec2 randomOffset = vec2(hash & 1023u, hash >> 10 & 1023u)/1023.0 - 0.5;
+			float angle = float(hash >> 20)/4096.0*6.28318530718;
+			vec2 rotation = vec2(cos(angle), sin(angle));
+			// Rotate around the vertical axis through the block center.
+			vec2 centered = corner.xy - 0.5;
+			corner.xy = vec2(centered.x*rotation.x - centered.y*rotation.y, centered.x*rotation.y + centered.y*rotation.x) + 0.5 + randomOffset*0.5;
+			normal.xy = vec2(normal.x*rotation.x - normal.y*rotation.y, normal.x*rotation.y + normal.y*rotation.x);
+		}
+	}
+	position += corner;
 #ifdef ENTITY
 	// Offset by one to account for block position in chunk
 	position = (modelMatrix*vec4(position - vec3(1), 1)).xyz + vec3(1);

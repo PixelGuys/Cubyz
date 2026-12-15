@@ -11,6 +11,7 @@
 	.absorbedLight = 0x000000,
 	.collide = false,
 	.model = "cubyz:flower/castelleja",
+	.randomizeModelTransform = true,
 	.rotation = "cubyz:planar",
 	.texture = "cubyz:castilleja",
 	.texture_top = "cubyz:castilleja_top",

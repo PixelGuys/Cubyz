@@ -11,7 +11,7 @@
 	.absorbedLight = 0x000000,
 	.collide = false,
 	.model = "cubyz:flower/daffodil",
-	.rotation = "cubyz:planar",
+	.randomizeModelTransform = true,
 	.texture = "cubyz:daffodil",
 	.texture_top = "cubyz:daffodil_top",
 	.texture_bottom = "cubyz:daffodil_top",

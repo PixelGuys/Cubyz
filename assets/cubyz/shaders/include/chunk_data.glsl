@@ -4,6 +4,7 @@ struct ChunkData {
 	vec4 maxPos;
 	int voxelSize;
 	uint lightStart;
+	uint transformMaskStart;
 	uint vertexStartOpaque;
 	uint faceCountsByNormalOpaque[14];
 	uint vertexStartTransparent;

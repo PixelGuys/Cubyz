@@ -593,6 +593,7 @@ pub const meshes = struct { // MARK: meshes
 	};
 	var size: u32 = 0;
 	var _modelIndex: [maxBlockCount]ModelIndex = undefined;
+	var _hasRandomTransform: [maxBlockCount]bool = undefined;
 	var textureIndices: [maxBlockCount][16]u16 = undefined;
 	/// Stores the number of textures after each block was added. Used to clean additional textures when the world is switched.
 	var maxTextureCount: [maxBlockCount]u32 = undefined;
@@ -697,6 +698,10 @@ pub const meshes = struct { // MARK: meshes
 
 	pub inline fn modelIndexStart(block: Block) ModelIndex {
 		return _modelIndex[block.typ];
+	}
+
+	pub inline fn hasRandomTransform(block: Block) bool {
+		return _hasRandomTransform[block.typ];
 	}
 
 	pub inline fn fogDensity(block: Block) f32 {
@@ -818,6 +823,7 @@ pub const meshes = struct { // MARK: meshes
 
 	pub fn register(assetFolder: []const u8, _: []const u8, zon: ZonElement) void {
 		_modelIndex[meshes.size] = _mode[meshes.size].createBlockModel(.{.typ = @intCast(meshes.size), .data = 0}, &_modeData[meshes.size], zon.getChild("model"));
+		_hasRandomTransform[meshes.size] = zon.get(bool, "randomizeModelTransform") orelse false;
 
 		// The actual model is loaded later, in the rendering thread.
 		// But textures can be loaded here:

@@ -11,6 +11,7 @@
 	.absorbedLight = 0x121012,
 	.collide = false,
 	.model = "cubyz:flower/bromeliad",
+	.randomizeModelTransform = true,
 	.texture = "cubyz:bromeliad",
 	.texture_top = "cubyz:bromeliad_bottom",
 	.texture_bottom = "cubyz:bromeliad_bottom",
