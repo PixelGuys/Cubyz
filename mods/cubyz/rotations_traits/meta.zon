@@ -1,0 +1,9 @@
+.{
+	.name = "rotateZ",
+	.description = "Rotates block data counterclockwise around the Z axis.",
+	.parameters = .{
+		.data = "u16",
+		.angle = "@import(\"main\").rotation.Degrees",
+	},
+	.return_type = "u16",
+}
