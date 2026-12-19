@@ -172,6 +172,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 						.wy = wpy,
 						.wz = map.pos.wz +% relZ,
 						.seed = worldSeed*%@as(u32, @bitCast(wpy)),
+						.biomeSeed = undefined,
 						.model = sbb,
 						.isCeiling = false,
 					};
