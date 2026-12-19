@@ -7,6 +7,7 @@ const graphics = @import("graphics.zig");
 const Color = graphics.Color;
 const Tag = main.Tag;
 const ZonElement = main.ZonElement;
+const Assets = main.assets.Assets;
 const List = main.List;
 const BinaryReader = main.utils.BinaryReader;
 const BinaryWriter = main.utils.BinaryWriter;
@@ -1381,6 +1382,10 @@ pub const Recipe = struct { // MARK: Recipe
 
 		return getValidRecipe(.{.sourceItems = sourceItems.items, .sourceAmounts = sourceAmounts.items, .resultItem = resultItem, .resultAmount = resultAmount, .craftingTags = craftingTagTypes.items});
 	}
+
+	pub fn eql(a: Recipe, b: Recipe) bool {
+		return a.resultItem == b.resultItem and a.resultAmount == b.resultAmount and std.mem.eql(BaseItemIndex, a.sourceItems, b.sourceItems) and std.mem.eql(u16, a.sourceAmounts, b.sourceAmounts) and std.mem.eql(Tag, a.craftingTags, b.craftingTags);
+	}
 };
 
 var proceduralItemTypeList: List(ProceduralItemType) = .empty;
@@ -1555,13 +1560,31 @@ pub fn registerProceduralItem(assetFolder: []const u8, id: []const u8, zon: ZonE
 	std.log.debug("Registered procedural item: '{s}'", .{id});
 }
 
-pub fn registerRecipes(zon: ZonElement) void {
-	for (zon.toSlice()) |recipeZon| {
-		recipes.parseRecipe(recipeZon, &recipeList) catch |err| {
-			const recipeString = recipeZon.toString(main.stackAllocator);
-			defer main.stackAllocator.free(recipeString);
-			std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});
-			continue;
-		};
+pub fn registerRecipes(recipeZons: *Assets.ZonHashMap) void {
+	var disabledRecipeList: main.ListManaged(Recipe) = .init(main.stackAllocator);
+	var tempRecipeList: main.ListManaged(Recipe) = .init(main.stackAllocator);
+	defer disabledRecipeList.deinit();
+	defer tempRecipeList.deinit();
+	var recipeIterator = recipeZons.iterator();
+	while (recipeIterator.next()) |zon| {
+		for (zon.value_ptr.*.toSlice()) |recipeZon| {
+			recipes.parseRecipe(recipeZon, &tempRecipeList, &disabledRecipeList) catch |err| {
+				const recipeString = recipeZon.toString(main.stackAllocator);
+				defer main.stackAllocator.free(recipeString);
+				std.log.err("Skipping recipe with error {s}:\n{s}", .{@errorName(err), recipeString});
+				continue;
+			};
+		}
+	}
+	deleteDisabledRecipes(disabledRecipeList, tempRecipeList);
+}
+
+pub fn deleteDisabledRecipes(disabledRecipeList: main.ListManaged(Recipe), tempRecipeList: main.ListManaged(Recipe)) void {
+	for (tempRecipeList.items) |recipe| {
+		for (disabledRecipeList.items) |disabled| {
+			if (Recipe.eql(recipe, disabled)) break;
+		} else {
+			recipeList.append(recipe);
+		}
 	}
 }
