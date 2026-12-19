@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 const main = @import("main");
 const graphics = main.graphics;
@@ -543,7 +544,7 @@ const ColorBlendState = struct { // MARK: ColorBlendState
 		return .{
 			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
 			.logicOpEnable = @intFromBool(self.logicOp != null),
-			.logicOp = if (self.logicOp) |l| @backingInt(l) else undefined,
+			.logicOp = if (self.logicOp) |l| @backingInt(l) else c.VK_LOGIC_OP_CLEAR,
 			.attachmentCount = @intCast(attachments.len),
 			.pAttachments = attachments.ptr,
 			.blendConstants = self.blendConstants,
@@ -623,7 +624,7 @@ pub const InputAssemblyState = struct { // MARK: InputAssemblyState
 };
 
 pub const Pipeline = struct { // MARK: Pipeline
-	shader: Shader,
+	shader: Shader = undefined,
 	rasterState: RasterizationState,
 	multisampleState: MultisampleState = .{}, // TODO: Not implemented
 	depthStencilState: DepthStencilState,
@@ -678,7 +679,7 @@ pub const Pipeline = struct { // MARK: Pipeline
 		const inputAssembly: c.VkPipelineInputAssemblyStateCreateInfo = .{
 			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
 			.topology = @backingInt(options.inputAssemblyState.topology),
-			.primitiveRestartEnable = if (options.inputAssemblyState.primitiveRestartEnable) c.VK_TRUE else c.VK_FALSE,
+			.primitiveRestartEnable = if (builtin.os.tag == .macos or options.inputAssemblyState.primitiveRestartEnable) c.VK_TRUE else c.VK_FALSE,
 		};
 		const viewport: c.VkViewport = .{}; // overwritten dynamically
 		const scissor: c.VkRect2D = .{}; // overwritten dynamically
@@ -730,7 +731,7 @@ pub const Pipeline = struct { // MARK: Pipeline
 
 		for (self.blendState.formats, 0..) |format, i| {
 			formats[i] = switch (format) {
-				.swapChain => vulkan.swap_chain.imageFormat,
+				.swapChain => vulkan.SwapChain.imageFormat,
 				.world => main.renderer.worldFrameBufferFormat,
 				.custom => |custom| custom,
 			};
@@ -778,7 +779,6 @@ pub const Pipeline = struct { // MARK: Pipeline
 		std.debug.assert(options.rasterState.lineWidth <= 1); // Larger values are poorly supported among drivers
 		std.debug.assert(options.blendState.logicOp == null); // TODO: Not yet implemented
 		var self: Pipeline = .{
-			.shader = .init(vertexPath, fragmentPath, defines, uniformStruct),
 			.rasterState = options.rasterState,
 			.multisampleState = .{}, // TODO: Not implemented
 			.depthStencilState = options.depthStencilState,
@@ -788,12 +788,18 @@ pub const Pipeline = struct { // MARK: Pipeline
 			self.initVulkan(vertexPath, fragmentPath, defines, VertexType, options) catch |err| {
 				std.log.err("Vulkan pipeline creation for paths {s} {s} failed with error {s}", .{vertexPath, fragmentPath, @errorName(err)});
 			};
+		} else {
+			self.shader = .init(vertexPath, fragmentPath, defines, uniformStruct);
 		}
+		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.graphicsPipeline else @ptrFromInt(self.shader.id)}, .{});
 		return self;
 	}
 
 	pub fn deinit(self: Pipeline) void {
-		self.shader.deinit();
+		main.utils.leak.freeAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.graphicsPipeline else @ptrFromInt(self.shader.id)});
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			self.shader.deinit();
+		}
 		if (self.vulkanCreationSuccessful) {
 			c.vkDestroyPipeline(vulkan.device, self.graphicsPipeline, null);
 			c.vkDestroyPipelineLayout(vulkan.device, self.pipelineLayout, null);
@@ -889,16 +895,86 @@ pub const Pipeline = struct { // MARK: Pipeline
 };
 
 pub const ComputePipeline = struct { // MARK: ComputePipeline
-	shader: Shader,
+	shader: Shader = undefined,
+	computePipeline: c.VkPipeline = undefined,
+	descriptorSetLayout: c.VkDescriptorSetLayout = undefined,
+	pipelineLayout: c.VkPipelineLayout = undefined,
+	vulkanCreationSuccessful: bool = false,
 
-	pub fn init(computePath: []const u8, defines: []const u8, uniformStruct: anytype) ComputePipeline {
-		return .{
-			.shader = .initCompute(computePath, defines, uniformStruct),
+	const Options = struct {
+		bindings: []const DescriptorSetLayoutBinding = &.{},
+		pushConstantSize: usize = 0,
+	};
+
+	pub fn init(computePath: []const u8, defines: []const u8, uniformStruct: anytype, options: Options) ComputePipeline {
+		var self: ComputePipeline = .{};
+		if (main.settings.launch_config.vulkanTestingMode) {
+			self.initVulkan(computePath, defines, options) catch |err| {
+				std.log.err("Vulkan compute pipeline creation for paths {s} failed with error {s}", .{computePath, @errorName(err)});
+			};
+		} else {
+			self.shader = .initCompute(computePath, defines, uniformStruct);
+		}
+		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.computePipeline else @ptrFromInt(self.shader.id)}, .{});
+		return self;
+	}
+
+	fn initVulkan(self: *ComputePipeline, computePath: []const u8, defines: []const u8, options: Options) !void {
+		const computeModule = try Shader.createShaderModule(computePath, defines, .comp);
+		defer c.vkDestroyShaderModule(vulkan.device, computeModule, null);
+
+		const shaderStage: c.VkPipelineShaderStageCreateInfo = .{
+			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+			.stage = c.VK_SHADER_STAGE_COMPUTE_BIT,
+			.module = computeModule,
+			.pName = "main",
 		};
+
+		const fullBindings = std.mem.concat(main.stackAllocator.allocator, DescriptorSetLayoutBinding, &.{options.bindings, &.{graphics.frame_uniforms.descriptorSetLayoutBinding}}) catch unreachable;
+		defer main.stackAllocator.free(fullBindings);
+
+		const descriptorSetLayoutInfo = c.VkDescriptorSetLayoutCreateInfo{
+			.sType = c.VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+			.flags = c.VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
+			.bindingCount = @intCast(fullBindings.len),
+			.pBindings = @ptrCast(fullBindings.ptr),
+		};
+		try vulkan.checkResultErr(c.vkCreateDescriptorSetLayout(vulkan.device, &descriptorSetLayoutInfo, null, &self.descriptorSetLayout));
+
+		std.debug.assert(options.pushConstantSize <= 128); // Some devices have a limit of just 128 bytes for push constants
+		const pipelineLayoutInfo = c.VkPipelineLayoutCreateInfo{ // TODO: Configure push constants
+			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+			.setLayoutCount = 1,
+			.pSetLayouts = &self.descriptorSetLayout,
+			.pushConstantRangeCount = if (options.pushConstantSize == 0) 0 else 1,
+			.pPushConstantRanges = &.{
+				.stageFlags = c.VK_SHADER_STAGE_ALL,
+				.offset = 0,
+				.size = @intCast(options.pushConstantSize),
+			},
+		};
+		try vulkan.checkResultErr(c.vkCreatePipelineLayout(vulkan.device, &pipelineLayoutInfo, null, &self.pipelineLayout));
+		errdefer c.vkDestroyPipelineLayout(vulkan.device, self.pipelineLayout, null);
+
+		const pipelineInfo = c.VkComputePipelineCreateInfo{
+			.sType = c.VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+			.stage = shaderStage,
+			.layout = self.pipelineLayout,
+		};
+		try vulkan.checkResultErr(c.vkCreateComputePipelines(vulkan.device, null, 1, &pipelineInfo, null, &self.computePipeline));
+		self.vulkanCreationSuccessful = true;
 	}
 
 	pub fn deinit(self: ComputePipeline) void {
-		self.shader.deinit();
+		main.utils.leak.freeAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.computePipeline else @ptrFromInt(self.shader.id)});
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			self.shader.deinit();
+		}
+		if (self.vulkanCreationSuccessful) {
+			c.vkDestroyPipeline(vulkan.device, self.computePipeline, null);
+			c.vkDestroyPipelineLayout(vulkan.device, self.pipelineLayout, null);
+			c.vkDestroyDescriptorSetLayout(vulkan.device, self.descriptorSetLayout, null);
+		}
 	}
 
 	pub fn bind(self: ComputePipeline) void {

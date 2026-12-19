@@ -26,7 +26,7 @@ const players = server.players;
 const Palette = main.assets.Palette;
 
 const storage = @import("storage.zig");
-const Gamemode = main.game.Gamemode;
+const Gamemode = main.entity.components.@"cubyz:gamemode".Gamemode;
 
 const BlockUpdateSystem = main.server.BlockUpdateSystem;
 const SimulationChunk = main.server.SimulationChunk;
@@ -46,7 +46,7 @@ pub const Settings = struct {
 				std.log.err("Cannot load world. World has no seed!", .{});
 				return error.NoSeed;
 			},
-			.defaultGamemode = std.meta.stringToEnum(main.game.Gamemode, zon.get([]const u8, "defaultGamemode") orelse @tagName(defaults.defaultGamemode)) orelse defaults.defaultGamemode,
+			.defaultGamemode = std.meta.stringToEnum(Gamemode, zon.get([]const u8, "defaultGamemode") orelse @tagName(defaults.defaultGamemode)) orelse defaults.defaultGamemode,
 			.allowCheats = zon.get(bool, "allowCheats") orelse defaults.allowCheats,
 			.testingMode = zon.get(bool, "testingMode") orelse defaults.testingMode,
 			.whitelistEnabled = .init(zon.get(bool, "whitelistEnabled") orelse defaults.whitelistEnabled.load(.monotonic)),
@@ -515,13 +515,12 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.entityComponentPalette = try loadPalette(arena, path, "entity_component_palette", null);
 		errdefer self.entityComponentPalette.deinit();
 
-		errdefer main.assets.unloadAssets();
-
 		const worldData = try dir.readToZon(arena, "world.zig.zon");
 		try self.loadWorldConfig(arena, dir, worldData);
 		try players.loadPlayerLoginInfo(dir, self.path, worldData.get(usize, "localPlayer") orelse 0);
 
 		try main.assets.loadWorldAssets(arena.print("{s}/saves/{s}/assets/", .{files.cubyzDirStr(), path}), self.blockPalette, self.itemPalette, self.proceduralItemPalette, self.biomePalette, self.entityModelPalette, self.entityComponentPalette);
+		errdefer main.assets.unloadAssets();
 		// Store the block palette now that everything is loaded.
 		try dir.writeZon("palette.zig.zon", self.blockPalette.storeToZon(arena));
 		try dir.writeZon("item_palette.zig.zon", self.itemPalette.storeToZon(arena));
@@ -943,11 +942,6 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 		player.name = main.globalAllocator.dupe(u8, user.name);
 
-		if (playerData == .null) {
-			user.gamemode = .init(self.settings.defaultGamemode);
-		} else {
-			user.gamemode = .init(std.meta.stringToEnum(main.game.Gamemode, playerData.get([]const u8, "gamemode") orelse @tagName(self.settings.defaultGamemode)) orelse self.settings.defaultGamemode);
-		}
 		user.inventory = loadPlayerInventory(main.game.player.inventorySize, playerData.get([]const u8, "playerInventory") orelse "", .{.playerInventory = user.id}, path);
 		user.handInventory = loadPlayerInventory(1, playerData.get([]const u8, "hand") orelse "", .{.hand = user.id}, path);
 
@@ -1003,7 +997,6 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 
 		playerZon.put("entity", user.player().save(main.stackAllocator, .disk));
-		playerZon.put("gamemode", @tagName(user.gamemode.load(.monotonic)));
 
 		{
 			main.sync.threadContext.assertCorrectContext(.server);
@@ -1016,9 +1009,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			} else @panic("The player hand inventory wasn't found. Cannot save player data.");
 		}
 
-		if (user.spawnPos) |spawnPos| {
-			playerZon.put("playerSpawnPos", spawnPos);
-		}
+		playerZon.put("playerSpawnPos", user.spawnPos);
 
 		const playerPath = main.stackAllocator.print("saves/{s}/players", .{self.path});
 		defer main.stackAllocator.free(playerPath);

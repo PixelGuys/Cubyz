@@ -1,6 +1,7 @@
 .{
 	.climate = .{},
 	.tags = .{
+		.surface_layer,
 		.oak,
 	},
 	.minHeightLimit = 7,

@@ -217,6 +217,7 @@ pub const launch_config = struct {
 	pub var threadPoolThreads: ?u64 = null;
 
 	pub var vulkanTestingMode: bool = false;
+	var legacyOpenGLMode: bool = false;
 
 	pub fn init() void {
 		const zon: ZonElement = main.files.cwd().readToZon(main.stackAllocator, "launchConfig.zon") catch |err| blk: {
@@ -230,7 +231,8 @@ pub const launch_config = struct {
 		autoEnterWorld = main.globalArena.dupe(u8, zon.get([]const u8, "autoEnterWorld") orelse autoEnterWorld);
 		preferredAuthenticationAlgorithm = zon.get(main.network.authentication.KeyTypeEnum, "preferredAuthenticationAlgorithm") orelse preferredAuthenticationAlgorithm;
 		threadPoolThreads = zon.get(u64, "threadPoolThreads");
-		vulkanTestingMode = zon.get(bool, "vulkanTestingMode") orelse false;
+		legacyOpenGLMode = zon.get(bool, "legacyOpenGLMode") orelse false;
+		vulkanTestingMode = !legacyOpenGLMode;
 	}
 };
 

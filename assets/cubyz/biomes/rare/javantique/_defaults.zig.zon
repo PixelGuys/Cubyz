@@ -1,4 +1,7 @@
 .{
+	.tags = .{
+		.surface_layer,
+	},
 	.music = "cubyz:sinanimea/sunrise",
 	.fogDensity = 20,
 	.skyColor = 0x0da3b5,

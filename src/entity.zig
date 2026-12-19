@@ -170,12 +170,33 @@ pub const server = struct {
 		if (EntityComponent.server.get(entity)) |ptr| {
 			if (ptr.save(&binaryWriter, .playerNearby) == .save) {
 				for (users) |user| {
-					main.network.protocols.entity_component_update.load(user.conn, entity, EntityComponent.entityComponentID, EntityComponent.entityComponentVersion, binaryWriter.data.items);
+					if (user.id == entity) continue;
+					main.sync.server.sendSyncOperation(.{.loadComponent = .{
+						.entity = entity,
+						.componentId = EntityComponent.entityComponentID,
+						.componentVersion = EntityComponent.entityComponentVersion,
+						.payload = binaryWriter.data.items,
+					}}, user);
+				}
+			}
+			binaryWriter.data.clearRetainingCapacity();
+			for (users) |user| {
+				if (user.id != entity) continue;
+				if (ptr.save(&binaryWriter, .playerHimself) == .save) {
+					main.sync.server.sendSyncOperation(.{.loadComponent = .{
+						.entity = entity,
+						.componentId = EntityComponent.entityComponentID,
+						.componentVersion = EntityComponent.entityComponentVersion,
+						.payload = binaryWriter.data.items,
+					}}, user);
 				}
 			}
 		} else {
 			for (users) |user| {
-				main.network.protocols.entity_component_update.unload(user.conn, entity, EntityComponent.entityComponentID);
+				main.sync.server.sendSyncOperation(.{.unloadComponent = .{
+					.entity = entity,
+					.componentId = EntityComponent.entityComponentID,
+				}}, user);
 			}
 		}
 	}

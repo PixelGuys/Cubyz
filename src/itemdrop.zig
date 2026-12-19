@@ -620,29 +620,22 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 		contrast: c_int,
 		glDepthRange: c_int,
 	} = undefined;
+	const ItemUniforms = extern struct {
+		modelMatrix: [4][4]f32 align(16) = undefined,
+		ambientLight: [3]f32 align(16) = undefined,
+		modelIndex: i32 = undefined,
+		block: i32 = undefined,
+		sizeScale: f32 = 0,
+		reflectionMapSize: f32 = undefined,
+		contrast: f32 = undefined,
+		glDepthRange: [2]f32 align(8) = undefined,
+	};
 
-	var itemModelSSBO: graphics.SSBO = undefined;
-	var modelData: main.ListManaged(u32) = undefined;
-	var freeSlots: main.ListManaged(*ItemVoxelModel) = undefined;
+	var modelData: graphics.LargeBuffer(u32) = undefined;
 
 	const ItemVoxelModel = struct {
-		index: u31 = undefined,
-		len: u31 = undefined,
+		allocation: graphics.SubAllocation = .{.start = 0, .len = 0},
 		item: items.Item,
-
-		fn getSlot(len: u31) u31 {
-			for (freeSlots.items, 0..) |potentialSlot, i| {
-				if (len == potentialSlot.len) {
-					_ = freeSlots.swapRemove(i);
-					const result = potentialSlot.index;
-					main.globalAllocator.destroy(potentialSlot);
-					return result;
-				}
-			}
-			const result: u31 = @intCast(modelData.items.len);
-			modelData.resize(result + len);
-			return result;
-		}
 
 		fn init(template: ItemVoxelModel) *ItemVoxelModel {
 			const self = main.globalAllocator.create(ItemVoxelModel);
@@ -667,17 +660,13 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 						data.append(1); // offsetByNormal
 					}
 				}
-				self.len = @intCast(data.items.len);
-				self.index = getSlot(self.len);
-				@memcpy(modelData.items[self.index..][0..self.len], data.items);
+				modelData.uploadData(data.items, &self.allocation);
 			} else {
 				// Find sizes and free index:
 				const img = self.item.getImage();
 				const size = Vec3i{img.width, 1, img.height};
-				self.len = @intCast(3 + @reduce(.Mul, size));
-				self.index = getSlot(self.len);
-				var dataSection: []u32 = undefined;
-				dataSection = modelData.items[self.index..][0..self.len];
+				var dataSection = modelData.allocateAndMapRange(@intCast(3 + @reduce(.Mul, size)), &self.allocation);
+				defer modelData.unmapRange(dataSection, self.allocation);
 				dataSection[0] = @intCast(size[0]);
 				dataSection[1] = @intCast(size[1]);
 				dataSection[2] = @intCast(size[2]);
@@ -694,12 +683,12 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 					}
 				}
 			}
-			itemModelSSBO.bufferData(u32, modelData.items);
 			return self;
 		}
 
 		fn deinit(self: *ItemVoxelModel) void {
-			freeSlots.append(self);
+			modelData.free(self.allocation);
+			main.globalAllocator.destroy(self);
 		}
 
 		pub fn equals(self: ItemVoxelModel, other: ?*ItemVoxelModel) bool {
@@ -720,28 +709,30 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 			&itemUniforms,
 			graphics.VertexArray.EmptyVertex,
 			.{
+				.bindings = &.{
+					.sampler(0, .{.fragment = true}),
+					.sampler(1, .{.fragment = true}),
+					.sampler(2, .{.fragment = true}),
+					.sampler(3, .{.fragment = true}),
+					.sampler(11, .{.fragment = true}),
+					.ssbo(4, .{.vertex = true}),
+					.ssbo(5, .{.fragment = true}),
+					.ssbo(6, .{.vertex = true, .fragment = true}),
+				},
 				.rasterState = .{},
 				.depthStencilState = .{.depthTest = true},
 				.blendState = .{.attachments = &.{.alphaBlending}, .formats = &.{.world}},
+				.inputAssemblyState = .{.topology = .triangleList},
+				.pushConstantSize = @sizeOf(ItemUniforms),
 			},
 		);
-		itemModelSSBO = .init();
-		itemModelSSBO.bufferData(i32, &[3]i32{1, 1, 1});
-		itemModelSSBO.bind(2);
-
-		modelData = .init(main.globalAllocator);
-		freeSlots = .init(main.globalAllocator);
+		modelData.init(main.globalAllocator, 1 << 16, 2, .{});
 	}
 
 	pub fn deinit() void {
 		itemPipeline.deinit();
-		itemModelSSBO.deinit();
-		modelData.deinit();
 		voxelModels.clear();
-		for (freeSlots.items) |freeSlot| {
-			main.globalAllocator.destroy(freeSlot);
-		}
-		freeSlots.deinit();
+		modelData.deinit();
 	}
 
 	var voxelModels: utils.Cache(ItemVoxelModel, 32, 32, ItemVoxelModel.deinit) = .{};
@@ -751,37 +742,85 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 		return voxelModels.findOrCreate(compareObject, ItemVoxelModel.init, null);
 	}
 
-	fn bindCommonUniforms(ambientLight: Vec3f) void {
-		itemPipeline.bind(null);
-		c.glUniform1f(itemUniforms.reflectionMapSize, main.renderer.reflectionCubeMapSize);
-		c.glUniform3fv(itemUniforms.ambientLight, 1, @ptrCast(&ambientLight));
-		c.glUniform1f(itemUniforms.contrast, 0.12);
-		var depthRange: [2]f32 = undefined;
-		c.glGetFloatv(c.GL_DEPTH_RANGE, &depthRange);
-		c.glUniform2fv(itemUniforms.glDepthRange, 1, &depthRange);
+	fn bindCommonUniforms(currentFrame: *graphics.vulkan.Frame, ambientLight: Vec3f, uniforms: *ItemUniforms) void {
+		if (main.settings.launch_config.vulkanTestingMode) {
+			uniforms.reflectionMapSize = main.renderer.reflectionCubeMapSize;
+			uniforms.ambientLight = ambientLight;
+			uniforms.contrast = 0.12;
+			uniforms.glDepthRange = .{currentFrame.minDepth, currentFrame.maxDepth};
+		} else {
+			itemPipeline.bind(null);
+			c.glUniform1f(itemUniforms.reflectionMapSize, main.renderer.reflectionCubeMapSize);
+			c.glUniform3fv(itemUniforms.ambientLight, 1, @ptrCast(&ambientLight));
+			c.glUniform1f(itemUniforms.contrast, 0.12);
+			var depthRange: [2]f32 = undefined;
+			c.glGetFloatv(c.GL_DEPTH_RANGE, &depthRange);
+			c.glUniform2fv(itemUniforms.glDepthRange, 1, &depthRange);
+		}
 	}
 
-	fn bindLightUniform(light: [6]u8, ambientLight: Vec3f) void {
+	fn bindLightUniform(light: [6]u8, ambientLight: Vec3f, uniforms: *ItemUniforms) void {
 		const sunLight: Vec3f = ambientLight*@as(Vec3f, @floatFromInt(Vec3i{light[0], light[1], light[2]}))/@as(Vec3f, @splat(255));
 		const blockLight: Vec3f = @as(Vec3f, @floatFromInt(Vec3i{light[3], light[4], light[5]}))/@as(Vec3f, @splat(255));
-		c.glUniform3fv(itemUniforms.ambientLight, 1, @ptrCast(&@min(@sqrt(sunLight*sunLight + blockLight*blockLight), @as(Vec3f, @splat(1)))));
+		if (main.settings.launch_config.vulkanTestingMode) {
+			uniforms.ambientLight = @min(@sqrt(sunLight*sunLight + blockLight*blockLight), @as(Vec3f, @splat(1)));
+		} else {
+			c.glUniform3fv(itemUniforms.ambientLight, 1, @ptrCast(&@min(@sqrt(sunLight*sunLight + blockLight*blockLight), @as(Vec3f, @splat(1)))));
+		}
 	}
 
-	fn bindModelUniforms(modelIndex: u31, blockType: u16) void {
-		c.glUniform1i(itemUniforms.modelIndex, modelIndex);
-		c.glUniform1i(itemUniforms.block, blockType);
+	fn bindModelUniforms(modelIndex: u31, blockType: u16, uniforms: *ItemUniforms) void {
+		if (main.settings.launch_config.vulkanTestingMode) {
+			uniforms.modelIndex = modelIndex;
+			uniforms.block = blockType;
+		} else {
+			c.glUniform1i(itemUniforms.modelIndex, modelIndex);
+			c.glUniform1i(itemUniforms.block, blockType);
+		}
 	}
 
-	fn drawItem(vertices: u31, modelMatrix: Mat4f) void {
-		c.glUniformMatrix4fv(itemUniforms.modelMatrix, 1, c.GL_TRUE, @ptrCast(&modelMatrix));
-		main.renderer.chunk_meshing.vao.bind();
-		c.glDrawElements(c.GL_TRIANGLES, vertices, c.GL_UNSIGNED_INT, null);
+	fn drawItem(currentFrame: *graphics.vulkan.Frame, vertices: u31, modelMatrix: Mat4f, uniforms: *ItemUniforms) void {
+		if (main.settings.launch_config.vulkanTestingMode) {
+			uniforms.modelMatrix = modelMatrix.toGl();
+			currentFrame.renderCommands.bindPipeline(currentFrame, itemPipeline, null);
+			currentFrame.renderCommands.bindDescriptors(itemPipeline, &.{
+				.{.image = .{.binding = 0, .image = main.blocks.meshes.blockTextureArray.?.vulkanImage}},
+				.{.image = .{.binding = 1, .image = main.blocks.meshes.emissionTextureArray.?.vulkanImage}},
+				.{.image = .{.binding = 2, .image = main.blocks.meshes.reflectivityAndAbsorptionTextureArray.?.vulkanImage}},
+				.{.image = .{.binding = 11, .image = main.renderer.reflectionCubeMap.vulkanImage}},
+				.{.ssbo = .{.binding = 4, .ssbo = main.models.quadSsbo.?}},
+				.{.ssbo = .{.binding = 5, .ssbo = main.blocks.meshes.animatedTextureSsbo.?}},
+				.{.ssbo = .{.binding = 6, .ssbo = modelData.ssbo}},
+			});
+			currentFrame.renderCommands.bindVertexArray(main.renderer.chunk_meshing.vao);
+			currentFrame.renderCommands.pushConstants(itemPipeline, uniforms);
+			currentFrame.renderCommands.drawIndexed(vertices, .{});
+		} else {
+			c.glUniformMatrix4fv(itemUniforms.modelMatrix, 1, c.GL_TRUE, @ptrCast(&modelMatrix));
+			main.renderer.chunk_meshing.vao.bind();
+			c.glDrawElements(c.GL_TRIANGLES, vertices, c.GL_UNSIGNED_INT, null);
+		}
 	}
 
-	pub fn renderItemDrops(ambientLight: Vec3f, playerPos: Vec3d) void {
+	pub fn beginRender() void {
+		modelData.beginRender();
+	}
+
+	pub fn endRender() void {
+		modelData.endRender();
+	}
+
+	pub fn renderItemDrops(currentFrame: *graphics.vulkan.Frame, ambientLight: Vec3f, playerPos: Vec3d) void {
 		game.world.?.itemDrops.updateInterpolationData();
 
-		bindCommonUniforms(ambientLight);
+		var uniforms: ItemUniforms = .{};
+		if (main.settings.launch_config.vulkanTestingMode) {
+			graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, itemPipeline);
+		} else {
+			itemPipeline.bind(null);
+		}
+
+		bindCommonUniforms(currentFrame, ambientLight, &uniforms);
 		const itemDrops = &game.world.?.itemDrops.super;
 		for (itemDrops.indices[0..itemDrops.size]) |i| {
 			const item = itemDrops.list.items(.itemStack)[i].item;
@@ -790,7 +829,7 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 				const rot = itemDrops.list.items(.rot)[i];
 				const blockPos: Vec3i = @floor(pos);
 				const light: [6]u8 = main.renderer.mesh_storage.getLight(blockPos[0], blockPos[1], blockPos[2]) orelse @splat(0);
-				bindLightUniform(light, ambientLight);
+				bindLightUniform(light, ambientLight, &uniforms);
 				pos -= playerPos;
 
 				const model = getModel(item);
@@ -800,11 +839,11 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 				var blockType: u16 = 0;
 				if (item == .baseItem and item.baseItem.block() != null and item.baseItem.image().imageData.ptr == graphics.Image.defaultImage.imageData.ptr) {
 					blockType = item.baseItem.block().?;
-					vertices = model.len/2*6;
+					vertices = model.allocation.len/2*6;
 				} else {
 					scale = 0.5;
 				}
-				bindModelUniforms(model.index, blockType);
+				bindModelUniforms(model.allocation.start, blockType, &uniforms);
 
 				var modelMatrix = Mat4f.translation(@floatCast(pos));
 				modelMatrix = modelMatrix.mul(Mat4f.rotationX(-rot[0]));
@@ -812,7 +851,7 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 				modelMatrix = modelMatrix.mul(Mat4f.rotationZ(-rot[2]));
 				modelMatrix = modelMatrix.mul(Mat4f.scale(@splat(scale)));
 				modelMatrix = modelMatrix.mul(Mat4f.translation(@splat(-0.5)));
-				drawItem(vertices, modelMatrix);
+				drawItem(currentFrame, vertices, modelMatrix, &uniforms);
 			}
 		}
 	}
@@ -829,7 +868,7 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 		return result;
 	}
 
-	pub fn renderDisplayItems(ambientLight: Vec3f, playerPos: Vec3d) void {
+	pub fn renderDisplayItems(currentFrame: *graphics.vulkan.Frame, ambientLight: Vec3f, playerPos: Vec3d) void {
 		if (!item_display_manager.showItem) return;
 
 		const displayItemUbo = graphics.frame_uniforms.StaticUbo.init(.{
@@ -839,9 +878,16 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 			.playerPositionFraction = @splat(0),
 		});
 		defer displayItemUbo.deinit();
-		displayItemUbo.bind();
-		defer displayItemUbo.unbind();
-		bindCommonUniforms(ambientLight);
+		if (main.settings.launch_config.vulkanTestingMode) {
+			displayItemUbo.bindToPipeline(currentFrame.renderCommands, itemPipeline);
+		} else {
+			displayItemUbo.bind();
+		}
+		defer if (!main.settings.launch_config.vulkanTestingMode) displayItemUbo.unbind();
+
+		var uniforms: ItemUniforms = .{};
+
+		bindCommonUniforms(currentFrame, ambientLight, &uniforms);
 
 		const item = game.player.inventory.getItem(game.player.selectedSlot);
 		if (item != .null) {
@@ -885,7 +931,7 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 				result[i] = @floor(val);
 			}
 
-			bindLightUniform(result, ambientLight);
+			bindLightUniform(result, ambientLight, &uniforms);
 
 			const model = getModel(item);
 			var vertices: u31 = 36;
@@ -895,14 +941,14 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 			var blockType: u16 = 0;
 			if (isBlock) {
 				blockType = item.baseItem.block().?;
-				vertices = model.len/2*6;
+				vertices = model.allocation.len/2*6;
 				scale = 0.3;
 				pos = Vec3d{0.4, 0.55, -0.32};
 			} else {
 				scale = 0.57;
 				pos = Vec3d{0.4, 0.65, -0.3};
 			}
-			bindModelUniforms(model.index, blockType);
+			bindModelUniforms(model.allocation.start, blockType, &uniforms);
 
 			var modelMatrix = Mat4f.rotationZ(-rot[2]);
 			modelMatrix = modelMatrix.mul(Mat4f.rotationY(-rot[1]));
@@ -920,7 +966,7 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 			}
 			modelMatrix = modelMatrix.mul(Mat4f.scale(@splat(scale)));
 			modelMatrix = modelMatrix.mul(Mat4f.translation(@splat(-0.5)));
-			drawItem(vertices, modelMatrix);
+			drawItem(currentFrame, vertices, modelMatrix, &uniforms);
 		}
 	}
 };

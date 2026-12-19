@@ -16,11 +16,12 @@ pub var lastUsedMouse: bool = true;
 pub var width: u31 = 1280;
 pub var height: u31 = 720;
 pub var window: *c.GLFWwindow = undefined;
-pub var vulkanWindow: *c.GLFWwindow = undefined;
 pub var grabbed: bool = false;
 pub var scrollOffset: f32 = 0;
 pub var scrollOffsetInteger: i32 = 0;
 var scrollOffsetFraction: f32 = 0;
+var windowWidth: u31 = 1280;
+var windowHeight: u31 = 720;
 
 pub const gamepad = struct { // MARK: gamepad
 	pub var gamepadState: std.AutoHashMap(c_int, *c.GLFWgamepadstate) = undefined;
@@ -502,6 +503,17 @@ pub const Key = struct { // MARK: Key
 };
 
 pub const glfw_callbacks = struct { // MARK: glfw_callbacks
+
+	fn init() void {
+		_ = c.glfwSetKeyCallback(window, keyCallback);
+		_ = c.glfwSetCharCallback(window, charCallback);
+		_ = c.glfwSetFramebufferSizeCallback(window, framebufferSize);
+		_ = c.glfwSetWindowSizeCallback(window, windowSize);
+		_ = c.glfwSetCursorPosCallback(window, cursorPosition);
+		_ = c.glfwSetMouseButtonCallback(window, mouseButton);
+		_ = c.glfwSetScrollCallback(window, scroll);
+	}
+
 	fn errorCallback(errorCode: c_int, description: [*c]const u8) callconv(.c) void {
 		std.log.err("GLFW Error({}): {s}", .{errorCode, description});
 	}
@@ -548,6 +560,13 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 		main.gui.updateGuiScale();
 		main.gui.updateWindowPositions();
 	}
+
+	pub fn windowSize(_: ?*c.GLFWwindow, newWidth: c_int, newHeight: c_int) callconv(.c) void {
+		std.log.info("Window: {}, {}", .{newWidth, newHeight});
+		windowWidth = @intCast(newWidth);
+		windowHeight = @intCast(newHeight);
+	}
+
 	// Mouse deltas are averaged over multiple frames using a circular buffer:
 	const deltasLen: u2 = 3;
 	var deltas: [deltasLen]Vec2f = @splat(.{0, 0});
@@ -556,8 +575,8 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 	var ignoreDataAfterRecentGrab: bool = true;
 	fn cursorPosition(_: ?*c.GLFWwindow, x: f64, y: f64) callconv(.c) void {
 		const newPos = Vec2f{
-			@floatCast(x),
-			@floatCast(y),
+			@floatCast(x*@as(f64, width)/@as(f64, windowWidth)),
+			@floatCast(y*@as(f64, height)/@as(f64, windowHeight)),
 		};
 		if (grabbed and !ignoreDataAfterRecentGrab) {
 			var newDelta = (newPos - currentPos)*@as(Vec2f, @splat(main.settings.mouseSensitivity));
@@ -702,7 +721,11 @@ pub fn getWindowSize() Vec2f {
 }
 
 pub fn reloadSettings() void {
-	c.glfwSwapInterval(@intFromBool(main.settings.vsync));
+	if (settings.launch_config.vulkanTestingMode) {
+		vulkan.SwapChain.setVsync(main.settings.vsync);
+	} else {
+		c.glfwSwapInterval(@intFromBool(main.settings.vsync));
+	}
 }
 
 pub fn getClipboardString() []const u8 {
@@ -733,71 +756,88 @@ pub fn init() void { // MARK: init()
 
 	if (c.glfwVulkanSupported() == c.GLFW_FALSE) {
 		std.log.err("Vulkan is not supported. Please update your drivers if you want to keep playing Cubyz in the future.", .{});
-	} else {
+	} else blk: {
 		c.glfwWindowHint(c.GLFW_CLIENT_API, c.GLFW_NO_API);
 		c.glfwWindowHint(c.GLFW_VISIBLE, @intFromBool(main.settings.launch_config.vulkanTestingMode));
-		vulkanWindow = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
-		vulkan.init(vulkanWindow) catch |err| {
-			std.log.err("Error while initializing Vulkan: {s}", .{@errorName(err)});
+		window = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
+		vulkan.init(window) catch |err| {
+			std.log.err("Error while initializing Vulkan: {s} This may be a driver issue. Please update your drivers if you want to keep playing Cubyz in the future.", .{@errorName(err)});
+			c.glfwDestroyWindow(window);
+			break :blk;
 		};
 		if (!settings.launch_config.vulkanTestingMode) {
-			c.glfwDestroyWindow(vulkanWindow);
+			c.glfwDestroyWindow(window);
 			vulkan.deinit();
 		}
 	}
 
-	c.glfwWindowHint(c.GLFW_CLIENT_API, c.GLFW_OPENGL_API);
-	c.glfwWindowHint(c.GLFW_VISIBLE, c.GLFW_TRUE);
-	c.glfwWindowHint(c.GLFW_OPENGL_DEBUG_CONTEXT, 1);
-	c.glfwWindowHint(c.GLFW_CONTEXT_VERSION_MAJOR, 4);
-	c.glfwWindowHint(c.GLFW_CONTEXT_VERSION_MINOR, 6);
+	if (!settings.launch_config.vulkanTestingMode) {
+		c.glfwWindowHint(c.GLFW_CLIENT_API, c.GLFW_OPENGL_API);
+		c.glfwWindowHint(c.GLFW_VISIBLE, c.GLFW_TRUE);
+		c.glfwWindowHint(c.GLFW_OPENGL_DEBUG_CONTEXT, 1);
+		c.glfwWindowHint(c.GLFW_CONTEXT_VERSION_MAJOR, 4);
+		c.glfwWindowHint(c.GLFW_CONTEXT_VERSION_MINOR, 6);
 
-	window = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
-	iconBlock: {
-		const image = main.graphics.Image.readFromFile(main.stackAllocator, "assets/cubyz/logo.png", .{.orientation = .asIs}) catch |err| {
-			std.log.err("Error loading logo: {s}", .{@errorName(err)});
-			break :iconBlock;
-		};
-		defer image.deinit(main.stackAllocator);
-		const glfwImage: c.GLFWimage = .{
-			.pixels = @ptrCast(image.imageData.ptr),
-			.width = image.width,
-			.height = image.height,
-		};
-		c.glfwSetWindowIcon(window, 1, &glfwImage);
+		window = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
 	}
 
-	_ = c.glfwSetKeyCallback(window, glfw_callbacks.keyCallback);
-	_ = c.glfwSetCharCallback(window, glfw_callbacks.charCallback);
-	_ = c.glfwSetFramebufferSizeCallback(window, glfw_callbacks.framebufferSize);
-	_ = c.glfwSetCursorPosCallback(window, glfw_callbacks.cursorPosition);
-	_ = c.glfwSetMouseButtonCallback(window, glfw_callbacks.mouseButton);
-	_ = c.glfwSetScrollCallback(window, glfw_callbacks.scroll);
+	initContentScale();
+	initIcon();
+	glfw_callbacks.init();
 
-	c.glfwMakeContextCurrent(window);
+	if (!settings.launch_config.vulkanTestingMode) {
+		c.glfwMakeContextCurrent(window);
 
-	if (c.gladLoadGL(c.glfwGetProcAddress) == 0) {
-		@panic("Failed to load OpenGL functions from GLAD");
+		if (c.gladLoadGL(c.glfwGetProcAddress) == 0) {
+			@panic("Failed to load OpenGL functions from GLAD");
+		}
+		c.glClipControl(c.GL_UPPER_LEFT, c.GL_ZERO_TO_ONE);
 	}
-	c.glClipControl(c.GL_UPPER_LEFT, c.GL_ZERO_TO_ONE);
 	reloadSettings();
 
-	c.glEnable(c.GL_DEBUG_OUTPUT);
-	c.glEnable(c.GL_DEBUG_OUTPUT_SYNCHRONOUS);
-	c.glDebugMessageCallback(glfw_callbacks.glDebugOutput, null);
-	c.glDebugMessageControl(c.GL_DONT_CARE, c.GL_DONT_CARE, c.GL_DONT_CARE, 0, null, c.GL_TRUE);
+	if (!settings.launch_config.vulkanTestingMode) {
+		c.glEnable(c.GL_DEBUG_OUTPUT);
+		c.glEnable(c.GL_DEBUG_OUTPUT_SYNCHRONOUS);
+		c.glDebugMessageCallback(glfw_callbacks.glDebugOutput, null);
+		c.glDebugMessageControl(c.GL_DONT_CARE, c.GL_DONT_CARE, c.GL_DONT_CARE, 0, null, c.GL_TRUE);
+	}
 	gamepad.init();
 }
 
 pub fn deinit() void {
 	gamepad.deinit();
-	c.glfwDestroyWindow(window);
 	if (settings.launch_config.vulkanTestingMode) {
-		c.glfwDestroyWindow(vulkanWindow);
 		vulkan.deinit();
 	}
+	c.glfwDestroyWindow(window);
 	c.glfwTerminate();
 }
+
+fn initContentScale() void {
+	// Some systems (specifically macOS) have a difference between window size and framebuffer size.
+	var localWidth: c_int = undefined;
+	var localHeight: c_int = undefined;
+	c.glfwGetFramebufferSize(window, &localWidth, &localHeight);
+	width = @intCast(localWidth);
+	height = @intCast(localHeight);
+	c.glfwGetWindowSize(window, &localWidth, &localHeight);
+	glfw_callbacks.windowSize(window, localWidth, localHeight);
+}
+
+fn initIcon() void {
+	const image = main.graphics.Image.readFromFile(main.stackAllocator, "assets/cubyz/logo.png", .{.orientation = .asIs}) catch |err| {
+		std.log.err("Error loading logo: {s}", .{@errorName(err)});
+		return;
+	};
+	defer image.deinit(main.stackAllocator);
+	const glfwImage: c.GLFWimage = .{
+		.pixels = @ptrCast(image.imageData.ptr),
+		.width = image.width,
+		.height = image.height,
+	};
+	c.glfwSetWindowIcon(window, 1, &glfwImage);
+}
+
 var cursorVisible: bool = true;
 fn setCursorVisible(visible: bool) void {
 	if (cursorVisible != visible) {
