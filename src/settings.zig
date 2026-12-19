@@ -215,6 +215,7 @@ pub const launch_config = struct {
 	pub var headlessServer: bool = false;
 	pub var preferredAuthenticationAlgorithm: main.network.authentication.KeyTypeEnum = .ed25519;
 	pub var threadPoolThreads: ?u64 = null;
+	pub var gpuOverride: []const u8 = "";
 
 	pub var vulkanTestingMode: bool = false;
 	var legacyOpenGLMode: bool = false;
@@ -231,6 +232,7 @@ pub const launch_config = struct {
 		autoEnterWorld = main.globalArena.dupe(u8, zon.get([]const u8, "autoEnterWorld") orelse autoEnterWorld);
 		preferredAuthenticationAlgorithm = zon.get(main.network.authentication.KeyTypeEnum, "preferredAuthenticationAlgorithm") orelse preferredAuthenticationAlgorithm;
 		threadPoolThreads = zon.get(u64, "threadPoolThreads");
+		gpuOverride = main.globalArena.dupe(u8, zon.get([]const u8, "gpuOverride") orelse gpuOverride);
 		legacyOpenGLMode = zon.get(bool, "legacyOpenGLMode") orelse false;
 		vulkanTestingMode = !legacyOpenGLMode;
 	}

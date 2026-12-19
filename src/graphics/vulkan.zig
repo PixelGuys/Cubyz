@@ -400,11 +400,30 @@ fn findQueueFamilies(dev: c.VkPhysicalDevice) QueueFamilyIndidices {
 		if (family.queueFlags & c.VK_QUEUE_GRAPHICS_BIT != 0 and family.queueFlags & c.VK_QUEUE_COMPUTE_BIT != 0) {
 			result.graphicsFamily = @intCast(i);
 		}
+
+		const VK_QUEUE_VIDEO_DECODE_BIT_KHR = 0x00000020;
+		const VK_QUEUE_VIDEO_ENCODE_BIT_KHR = 0x00000040;
+
 		var presentSupport: u32 = 0;
 		checkResult(c.vkGetPhysicalDeviceSurfaceSupportKHR(dev, @intCast(i), surface, &presentSupport));
-		if (presentSupport != 0) {
+		// AMD GPUs can have video encode/decode queues with present capabilities but without any other capabilities and
+		// using those for graphics presentation results in segfaults. Same case for transfer only, so a empirically determined
+		// workaround is using a queue with compute bit.
+		if (family.queueFlags & c.VK_QUEUE_COMPUTE_BIT != 0 and presentSupport != 0) {
 			result.presentFamily = @intCast(i);
 		}
+
+		std.log.debug("Queue family {d}: graphics = {}, compute = {}, transfer = {}, sparse = {}, protected = {}, video encode = {}, video decode = {}, presentSupport = {}", .{
+			i,
+			family.queueFlags & c.VK_QUEUE_GRAPHICS_BIT != 0,
+			family.queueFlags & c.VK_QUEUE_COMPUTE_BIT != 0,
+			family.queueFlags & c.VK_QUEUE_TRANSFER_BIT != 0,
+			family.queueFlags & c.VK_QUEUE_SPARSE_BINDING_BIT != 0,
+			family.queueFlags & c.VK_QUEUE_PROTECTED_BIT != 0,
+			family.queueFlags & VK_QUEUE_VIDEO_DECODE_BIT_KHR != 0,
+			family.queueFlags & VK_QUEUE_VIDEO_ENCODE_BIT_KHR != 0,
+			presentSupport,
+		});
 	}
 	return result;
 }
@@ -432,8 +451,8 @@ fn getDeviceScore(dev: c.VkPhysicalDevice) f32 {
 	std.log.debug("Features: {}", .{features});
 
 	const baseScore: f32 = switch (properties.v10.deviceType) {
-		c.VK_PHYSICAL_DEVICE_TYPE_CPU => 1e-9,
-		c.VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU => 1e9,
+		c.VK_PHYSICAL_DEVICE_TYPE_CPU => 1e-8,
+		c.VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU => 1e8,
 		c.VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU => 1,
 		else => 0.1,
 	};
@@ -455,6 +474,11 @@ fn getDeviceScore(dev: c.VkPhysicalDevice) f32 {
 				return 0;
 			}
 		}
+	}
+
+	if (!std.mem.eql(u8, main.settings.launch_config.gpuOverride, "") and std.mem.startsWith(u8, &properties.v10.deviceName, main.settings.launch_config.gpuOverride)) {
+		std.log.info("Using GPU override: {s}", .{main.settings.launch_config.gpuOverride});
+		return 1e9;
 	}
 
 	return baseScore;
