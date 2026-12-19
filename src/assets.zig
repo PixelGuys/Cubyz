@@ -712,17 +712,12 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 		proceduralItemPalette.add(id);
 	}
 
-	// block drops:
-	blocks.finishBlocks(worldAssets.blocks);
-
 	iterator = worldAssets.recipes.iterator();
 	while (iterator.next()) |entry| {
 		registerRecipesFromZon(entry.value_ptr.*);
 	}
 
-	try sbb.registerBlueprints(&worldAssets.blueprints);
-	try sbb.registerSBB(&worldAssets.structureBuildingBlocks);
-	try main.server.terrain.structures.registerStructureTables(&worldAssets.structureTables);
+	registerStructures(&worldAssets);
 	main.audio.music_tracks.registerTracks(&worldAssets.musicTracks);
 
 	iterator = worldAssets.particles.iterator();
@@ -793,6 +788,8 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 		}
 	}
 
+	blocks.finishBlocks(worldAssets.blocks);
+
 	worldAssets.log(.world);
 }
 
@@ -858,4 +855,11 @@ pub fn readAsset(allocator: NeverFailingAllocator, subPath: []const u8, id: []co
 
 pub fn worldPresets() *const Assets.ZonHashMap {
 	return &common.worldPresets;
+}
+
+fn registerStructures(assets: *Assets) void {
+	blueprint.registerVoidBlock(blocks.parseBlock("cubyz:void"));
+	try sbb.registerBlueprints(&assets.blueprints);
+	try sbb.registerSBB(&assets.structureBuildingBlocks);
+	try main.server.terrain.structures.registerStructureTables(&assets.structureTables);
 }
