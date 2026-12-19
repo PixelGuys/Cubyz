@@ -18,10 +18,27 @@
 	},
 	.structures = .{
 		.{
-			.id = "cubyz:sbb",
-			.structure = "cubyz:tree/oak/young",
-			.placeMode = .degradable,
+			.id = "cubyz:random_combination",
 			.chance = 0.32,
+			.minVariants = 1,
+			.chanceReduction = 0.5,
+			.seed = 578561,
+			.children = .{
+				.{
+					.id = "cubyz:template_generator",
+					.keys = .{.structure},
+					.values = .{
+						.{"cubyz:tree/birch/silver/1"},
+						.{"cubyz:tree/coniferous/pine/young_tree"},
+						.{"cubyz:tree/oak/young"},
+					},
+					.template = .{
+						.id = "cubyz:sbb",
+						.placeMode = .degradable,
+						.chance = 0.106,
+					},
+				},
+			},
 		},
 	},
 	.caveModels = .{
