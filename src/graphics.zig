@@ -406,7 +406,7 @@ pub const draw = struct { // MARK: draw
 		uvOffset: c_int,
 		uvDim: c_int,
 	} = undefined;
-	const ImageUniforms = extern struct {
+	pub const ImageUniforms = extern struct {
 		start: [2]f32 align(8),
 		size: [2]f32 align(8),
 		screen: [2]f32 align(8),
@@ -1470,7 +1470,6 @@ pub fn init() void { // MARK: init()
 	text_rendering.init() catch |err| {
 		std.log.err("Error while initializing text_rendering: {s}", .{@errorName(err)});
 	};
-	block_texture.init();
 	frame_uniforms.init();
 }
 
@@ -1481,7 +1480,6 @@ pub fn deinit() void {
 	draw.deinitRect();
 	draw.deinitRectBorder();
 	text_rendering.deinit();
-	block_texture.deinit();
 	pipelines.deinit();
 }
 
@@ -2827,210 +2825,3 @@ pub const Fog = struct { // MARK: Fog
 		};
 	}
 };
-
-const block_texture = struct { // MARK: block_texture
-	var ubo: frame_uniforms.StaticUbo = undefined;
-	var uniforms: struct {
-		transparent: c_int,
-	} = undefined;
-	const Uniforms = extern struct {
-		transparent: c_int,
-	};
-	var pipeline: Pipeline = undefined;
-	var depthTexture: Texture = undefined;
-	const textureSize = 128;
-
-	fn init() void {
-		pipeline = Pipeline.init(
-			"assets/cubyz/shaders/item_texture_post.vert",
-			"assets/cubyz/shaders/item_texture_post.frag",
-			"",
-			&uniforms,
-			draw.SimpleVertex2D,
-			.{
-				.bindings = &.{
-					.sampler(3, .{.fragment = true}),
-				},
-				.rasterState = .{.cullMode = .none},
-				.depthStencilState = .{.depthTest = false, .depthWrite = false},
-				.blendState = .{.attachments = &.{.noBlending}, .formats = &.{.{.custom = c.VK_FORMAT_R8G8B8A8_UNORM}}},
-				.inputAssemblyState = .{.topology = .triangleStrip},
-				.pushConstantSize = @sizeOf(Uniforms),
-			},
-		);
-		depthTexture = undefined;
-		var data: [128*128]f32 = undefined;
-
-		const zMax: f32 = 134;
-		const near = main.renderer.zNear;
-		const far = main.renderer.zFar;
-		const depth = ((far + near)/(near - far)*(-zMax) + 2*near*far/(near - far))/zMax*0.5 + 0.5;
-
-		@memset(&data, depth);
-
-		if (main.settings.launch_config.vulkanTestingMode) {
-			depthTexture.vulkanImage = vulkan.Image.init(.{textureSize, textureSize, 1}, .{
-				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
-				.format = c.VK_FORMAT_D32_SFLOAT,
-				.aspect = .{.depth = true},
-			});
-			depthTexture.vulkanImage.uploadData(std.mem.sliceAsBytes(&data), .{.imageExtent = .{.width = textureSize, .height = textureSize, .depth = 1}, .aspect = .{.depth = true}});
-		} else {
-			c.glGenTextures(1, &depthTexture.textureID);
-			depthTexture.bind();
-			c.glTexImage2D(c.GL_TEXTURE_2D, 0, c.GL_R32F, textureSize, textureSize, 0, c.GL_RED, c.GL_FLOAT, &data);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MIN_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, c.GL_REPEAT);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, c.GL_REPEAT);
-		}
-
-		ubo = .init(.{
-			.projectionMatrix = Mat4f.perspective(0.013, 1, 64, 256).toGl(),
-			.viewMatrix = Mat4f.identity().mul(Mat4f.rotationX(std.math.pi/4.0)).mul(Mat4f.rotationZ(1.0*std.math.pi/4.0)).toGl(),
-			.playerPositionInteger = @splat(0),
-			.playerPositionFraction = blk: {
-				const i = 4; // Easily switch between the 8 diagonal coordinates.
-				var x: f32 = -65.5 + 1.5;
-				var y: f32 = -65.5 + 1.5;
-				var z: f32 = -92.631 + 1.5;
-				if (i & 1 != 0) x = -x + 3;
-				if (i & 2 != 0) y = -y + 3;
-				if (i & 4 != 0) z = -z + 3;
-				break :blk .{x, y, z};
-			},
-		});
-	}
-	fn deinit() void {
-		pipeline.deinit();
-		depthTexture.deinit();
-		ubo.deinit();
-	}
-};
-
-pub fn generateBlockTexture(block: main.blocks.Block) Texture {
-	const textureSize = block_texture.textureSize;
-	if (!main.settings.launch_config.vulkanTestingMode) {
-		c.glViewport(0, 0, textureSize, textureSize);
-	}
-
-	var fakeFrame: vulkan.Frame = undefined;
-	fakeFrame.extent = .{.width = textureSize, .height = textureSize};
-	fakeFrame.minDepth = 0;
-	fakeFrame.maxDepth = 1;
-
-	var faceData: main.ListManaged(main.renderer.chunk_meshing.FaceData) = .init(main.stackAllocator);
-	defer faceData.deinit();
-	const model = main.blocks.meshes.model(block).model();
-	const pos: main.chunk.BlockPos = .fromCoords(1, 1, 1);
-	if (block.hasBackFace()) {
-		model.appendInternalQuadsToList(&faceData, block, pos, true);
-		for (main.chunk.Neighbor.iterable) |neighbor| {
-			model.appendNeighborFacingQuadsToList(&faceData, block, neighbor, pos, true);
-		}
-	}
-	model.appendInternalQuadsToList(&faceData, block, pos, false);
-	for (main.chunk.Neighbor.iterable) |neighbor| {
-		model.appendNeighborFacingQuadsToList(&faceData, block, neighbor, pos.neighbor(neighbor)[0], false);
-	}
-
-	for (faceData.items) |*face| {
-		face.position.lightIndex = 0;
-	}
-	var allocation: SubAllocation = .{.start = 0, .len = 0};
-	main.renderer.chunk_meshing.faceBuffers[0].uploadData(faceData.items, &allocation);
-	defer main.renderer.chunk_meshing.faceBuffers[0].free(allocation);
-	var lightAllocation: SubAllocation = .{.start = 0, .len = 0};
-	main.renderer.chunk_meshing.lightBuffers[0].uploadData(&.{0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff}, &lightAllocation);
-	defer main.renderer.chunk_meshing.lightBuffers[0].free(lightAllocation);
-
-	var chunkAllocation: SubAllocation = .{.start = 0, .len = 0};
-	main.renderer.chunk_meshing.chunkBuffer.uploadData(&.{.{
-		.position = .{0, 0, 0},
-		.min = undefined,
-		.max = undefined,
-		.voxelSize = 1,
-		.lightStart = lightAllocation.start,
-		.vertexStartOpaque = undefined,
-		.faceCountsByNormalOpaque = undefined,
-		.vertexStartTransparent = undefined,
-		.vertexCountTransparent = undefined,
-		.visibilityState = 0,
-		.oldVisibilityState = 0,
-	}}, &chunkAllocation);
-	defer main.renderer.chunk_meshing.chunkBuffer.free(chunkAllocation);
-
-	var frameBuffer: FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R16G16B16A16_SFLOAT, false, .nearest, .repeat);
-	defer frameBuffer.deinit();
-	const clearColor: [4]f32 = if (block.transparent()) .{0.683421, 0.6854237, 0.685426, 1} else @splat(0);
-	if (main.settings.launch_config.vulkanTestingMode) {
-		frameBuffer.bindAndClear(vulkan.upload.commandBuffer(), .{.clearColor = .{.clearColor = .{.float32 = clearColor}}, .clearDepth = .dontCare});
-	} else {
-		frameBuffer.bind();
-		frameBuffer.clear(clearColor);
-	}
-
-	{
-		if (block.transparent()) {
-			main.renderer.chunk_meshing.bindTransparentShaderAndUniforms(vulkan.upload.commandBuffer(), &fakeFrame, block_texture.ubo, block_texture.depthTexture.vulkanImage, .{1, 1, 1}, 0.25, 0);
-		} else {
-			main.renderer.chunk_meshing.bindShaderAndUniforms(vulkan.upload.commandBuffer(), &fakeFrame, block_texture.ubo, .{1, 1, 1}, 0.25, 0);
-		}
-
-		if (main.settings.launch_config.vulkanTestingMode) {
-			vulkan.upload.commandBuffer().drawIndexed(@intCast(6*faceData.items.len), .{.firstVertex = allocation.start*4, .firstInstance = chunkAllocation.start});
-		} else {
-			block_texture.ubo.bind();
-			defer block_texture.ubo.unbind();
-
-			c.glActiveTexture(c.GL_TEXTURE0);
-			main.blocks.meshes.blockTextureArray.?.bind();
-			c.glActiveTexture(c.GL_TEXTURE1);
-			main.blocks.meshes.emissionTextureArray.?.bind();
-			c.glActiveTexture(c.GL_TEXTURE2);
-			main.blocks.meshes.reflectivityAndAbsorptionTextureArray.?.bind();
-			block_texture.depthTexture.bindTo(5);
-			c.glDrawElementsInstancedBaseVertexBaseInstance(c.GL_TRIANGLES, @intCast(6*faceData.items.len), c.GL_UNSIGNED_INT, null, 1, allocation.start*4, chunkAllocation.start);
-		}
-	}
-
-	var finalFrameBuffer: FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R8G8B8A8_UNORM, false, .nearest, .repeat);
-	defer if (!main.settings.launch_config.vulkanTestingMode) c.glDeleteFramebuffers(1, &finalFrameBuffer.frameBuffer);
-	var texture = Texture{.textureID = finalFrameBuffer.texture, .vulkanImage = undefined};
-
-	if (main.settings.launch_config.vulkanTestingMode) {
-		vulkan.upload.commandBuffer().endRendering();
-		frameBuffer.prepareTexturesForBinding(vulkan.upload.commandBuffer(), .{});
-		finalFrameBuffer.bindAndClear(vulkan.upload.commandBuffer(), .{.clearColor = .dontCare, .clearDepth = .dontCare});
-
-		vulkan.upload.commandBuffer().bindPipeline(&fakeFrame, block_texture.pipeline, null);
-		const uniforms: block_texture.Uniforms = .{
-			.transparent = if (block.transparent()) c.VK_TRUE else c.VK_FALSE,
-		};
-		vulkan.upload.commandBuffer().pushConstants(block_texture.pipeline, &uniforms);
-		vulkan.upload.commandBuffer().bindDescriptors(block_texture.pipeline, &.{
-			.{.image = .{.binding = 3, .image = frameBuffer.color}},
-		});
-		vulkan.upload.commandBuffer().bindVertexArray(draw.rectVao);
-		vulkan.upload.commandBuffer().draw(4, 0);
-
-		vulkan.upload.commandBuffer().endRendering();
-		finalFrameBuffer.prepareTexturesForBinding(vulkan.upload.commandBuffer(), .{});
-		texture.vulkanImage = finalFrameBuffer.color;
-	} else {
-		c.glDisable(c.GL_CULL_FACE);
-		finalFrameBuffer.bind();
-		block_texture.pipeline.bind(null);
-		c.glUniform1i(block_texture.uniforms.transparent, if (block.transparent()) c.GL_TRUE else c.GL_FALSE);
-		frameBuffer.bindTexture(c.GL_TEXTURE3);
-
-		draw.rectVao.bind();
-		c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
-
-		c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
-
-		c.glViewport(0, 0, main.Window.width, main.Window.height);
-	}
-
-	return texture;
-}
