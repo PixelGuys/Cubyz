@@ -185,7 +185,7 @@ pub const player = struct { // MARK: player
 	}
 
 	pub fn placeBlock(mods: main.Window.Key.Modifiers) void {
-		if (main.game.Player.super.getSelected(inventory.getItem(selectedSlot), .client)) |selected| blk: {
+		if (main.game.player.super.getSelected(inventory.getItem(selectedSlot), .client)) |selected| blk: {
 			const mesh = main.renderer.mesh_storage.getMesh(.initFromWorldPos(selected.blockPos, 1)) orelse break :blk;
 			const block = mesh.chunk.getBlock(selected.blockPos[0] - mesh.pos.wx, selected.blockPos[1] - mesh.pos.wy, selected.blockPos[2] - mesh.pos.wz);
 			const onInteract = block.onInteract();
@@ -221,7 +221,7 @@ pub const player = struct { // MARK: player
 	}
 
 	pub fn acquireSelectedBlock() void {
-		if (main.game.Player.super.getSelected(inventory.getItem(selectedSlot), .client)) |selected| {
+		if (main.game.player.super.getSelected(inventory.getItem(selectedSlot), .client)) |selected| {
 			const block = main.renderer.mesh_storage.getBlockFromRenderThread(selected.blockPos[0], selected.blockPos[1], selected.blockPos[2]) orelse return;
 
 			const item: items.Item = for (0..items.itemListSize) |idx| {

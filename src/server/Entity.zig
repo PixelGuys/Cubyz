@@ -81,10 +81,10 @@ pub fn getDirection(_: *const @This(), comptime side: main.sync.Side) Vec3f {
 	};
 }
 
-pub fn getSelected(self: *const @This(), item: main.items.Item, comptime side: main.sync.Side) ?main.renderer.MeshSelection.Selection {
-	return main.renderer.MeshSelection.select(
+pub fn getSelected(self: *const @This(), item: main.items.Item, comptime side: main.sync.Side) ?main.renderer.mesh_selection.Selection {
+	return main.renderer.mesh_selection.select(
 		switch (side) {
-			.client => main.game.Player.getEyePosBlocking(),
+			.client => main.game.player.getEyePosBlocking(),
 			.server => unreachable,
 		},
 		self.getDirection(side),
