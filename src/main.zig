@@ -105,7 +105,7 @@ fn ungrabMouse(_: Window.Key.Modifiers) void {
 }
 fn openCreativeInventory(mods: Window.Key.Modifiers) void {
 	if (game.world == null) return;
-	if (!game.player.isCreative()) return;
+	if (game.player.getGamemode() != .creative) return;
 	ungrabMouse(mods);
 	gui.openWindow("creative_inventory");
 }
@@ -302,6 +302,7 @@ pub fn exitToMenu() void {
 }
 
 pub fn main(args: std.process.Init.Minimal) void { // MARK: main()
+	defer _ = utils.leak.checkForLeaks();
 	defer heap.allocators.deinit();
 	defer heap.garbage_collection.assertAllThreadsStopped();
 	initThreadLocals();
@@ -488,6 +489,17 @@ pub fn clientMain() void { // MARK: clientMain()
 
 		Window.handleEvents(deltaTime);
 
+		if (shouldExitToMenu.load(.monotonic)) {
+			shouldExitToMenu.store(false, .monotonic);
+			Window.setMouseGrabbed(false);
+			if (game.world) |world| {
+				world.deinit();
+				game.world = null;
+			}
+			gui.openWindow("main");
+			audio.setMusic("cubyz:totaldemented/cubyz_remastered");
+		}
+
 		file_monitor.handleEvents();
 
 		if (game.world != null) { // Update the game
@@ -510,17 +522,6 @@ pub fn clientMain() void { // MARK: clientMain()
 			if (settings.launch_config.vulkanTestingMode) {
 				graphics.vulkan.endRender();
 			}
-		}
-
-		if (shouldExitToMenu.load(.monotonic)) {
-			shouldExitToMenu.store(false, .monotonic);
-			Window.setMouseGrabbed(false);
-			if (game.world) |world| {
-				world.deinit();
-				game.world = null;
-			}
-			gui.openWindow("main");
-			audio.setMusic("cubyz:totaldemented/cubyz_remastered");
 		}
 	}
 

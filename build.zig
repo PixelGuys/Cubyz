@@ -159,7 +159,7 @@ pub fn build(b: *std.Build) !void {
 	const options = b.addOptions();
 	const isRelease = b.option(bool, "release", "Removes the -dev flag from the version") orelse false;
 	const sanitizeThread = b.option(bool, "sanitizeThread", "enables the builtin thread sanitizer");
-	var version = try std.SemanticVersion.parse("0.5.0");
+	var version = try std.SemanticVersion.parse("0.6.0");
 	if (b.option([]const u8, "version", "used by the CI to set the patch version, major and minor must match the ones in build.zig")) |tagVersion| {
 		const tagParsed = try std.SemanticVersion.parse(tagVersion);
 		if (tagParsed.major != version.major or tagParsed.minor != version.minor) {
