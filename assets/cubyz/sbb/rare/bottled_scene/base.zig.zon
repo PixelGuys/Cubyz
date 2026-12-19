@@ -1,0 +1,18 @@
+.{
+	.blueprints = .{
+		.{.id = "cubyz:rare/bottled_scene/air"},
+		.{.id = "cubyz:rare/bottled_scene/beach"},
+		.{.id = "cubyz:rare/bottled_scene/birch"},
+		.{.id = "cubyz:rare/bottled_scene/bluebell"},
+		.{.id = "cubyz:rare/bottled_scene/boat"},
+		.{.id = "cubyz:rare/bottled_scene/candy"},
+		.{.id = "cubyz:rare/bottled_scene/desert"},
+		.{.id = "cubyz:rare/bottled_scene/fog"},
+		.{.id = "cubyz:rare/bottled_scene/lava"},
+		.{.id = "cubyz:rare/bottled_scene/prairie"},
+		.{.id = "cubyz:rare/bottled_scene/swamp"},
+		.{.id = "cubyz:rare/bottled_scene/water_1"},
+		.{.id = "cubyz:rare/bottled_scene/water_2"},
+		.{.id = "cubyz:rare/bottled_scene/water_3"},
+	},
+}
