@@ -251,7 +251,7 @@ pub const BaseItemIndex = enum(u16) { // MARK: BaseItemIndex
 	pub fn image(self: BaseItemIndex) graphics.Image {
 		return itemList[@backingInt(self)].image;
 	}
-	pub fn texture(self: BaseItemIndex) ?graphics.Texture {
+	pub fn texture(self: BaseItemIndex) ?graphics.ItemTexture {
 		return itemList[@backingInt(self)].texture;
 	}
 	pub fn id(self: BaseItemIndex) []const u8 {
@@ -281,7 +281,7 @@ pub const BaseItemIndex = enum(u16) { // MARK: BaseItemIndex
 	pub fn hashCode(self: BaseItemIndex) u32 {
 		return itemList[@backingInt(self)].hashCode();
 	}
-	pub fn getTexture(self: BaseItemIndex) graphics.Texture {
+	pub fn getTexture(self: BaseItemIndex) graphics.ItemTexture {
 		return itemList[@backingInt(self)].getTexture();
 	}
 	pub fn getTooltip(self: BaseItemIndex) []const u8 {
@@ -294,7 +294,7 @@ pub const BaseItemIndex = enum(u16) { // MARK: BaseItemIndex
 
 pub const BaseItem = struct { // MARK: BaseItem
 	image: graphics.Image,
-	texture: ?graphics.Texture, // TODO: Properly deinit
+	texture: ?graphics.ItemTexture, // TODO: Properly deinit
 	id: []const u8,
 	name: []const u8,
 	tags: []const Tag,
@@ -362,16 +362,16 @@ pub const BaseItem = struct { // MARK: BaseItem
 		return hash;
 	}
 
-	pub fn getTexture(self: *BaseItem) graphics.Texture {
+	pub fn getTexture(self: *BaseItem) graphics.ItemTexture {
 		if (self.texture == null) {
 			if (self.image.imageData.ptr == graphics.Image.defaultImage.imageData.ptr) {
 				if (self.getDisplayBlock()) |block| {
 					self.texture = graphics.generateBlockTexture(block);
 				} else {
-					self.texture = .initFromImage(self.image);
+					self.texture = .{.black = .initFromImage(self.image), .white = null};
 				}
 			} else {
-				self.texture = .initFromImage(self.image);
+				self.texture = .{.black = .initFromImage(self.image), .white = null};
 			}
 		}
 		return self.texture.?;
@@ -1182,10 +1182,10 @@ pub const Item = union(ItemType) { // MARK: Item
 		}
 	}
 
-	pub fn getTexture(self: Item) graphics.Texture {
+	pub fn getTexture(self: Item) graphics.ItemTexture {
 		return switch (self) {
 			.baseItem => |_baseItem| _baseItem.getTexture(),
-			.proceduralItem => |_proceduralItem| _proceduralItem.getTexture(),
+			.proceduralItem => |_proceduralItem| .{.black = _proceduralItem.getTexture(), .white = null},
 			.null => unreachable,
 		};
 	}
@@ -1235,7 +1235,7 @@ pub const Item = union(ItemType) { // MARK: Item
 
 	pub fn render(self: Item, currentFrame: *graphics.vulkan.Frame, pos: Vec2f, slotSize: Vec2f, border: f32) void {
 		const itemTexture = self.getTexture();
-		graphics.draw.image(currentFrame, itemTexture, pos + @as(Vec2f, @splat(border)), slotSize - @as(Vec2f, @splat(2*border)));
+		graphics.draw.itemImage(currentFrame, itemTexture, pos + @as(Vec2f, @splat(border)), slotSize - @as(Vec2f, @splat(2*border)));
 
 		if (self == .proceduralItem) {
 			const proceduralItem = self.proceduralItem;
