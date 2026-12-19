@@ -534,12 +534,12 @@ pub const ClientInventory = struct { // MARK: ClientInventory
 		main.sync.client.executeCommand(.{.fillAnyFromCreative = .init(destinations, item, amount)});
 	}
 
-	pub fn craftFrom(source: ClientInventory, destinations: []const ClientInventory, craftingInv: ClientInventory) void {
+	pub fn craftFrom(source: ClientInventory, destinations: []const ClientInventory, craftingInv: ClientInventory, count: u16) void {
 		std.debug.assert(source.type == .serverShared);
 		for (destinations) |inv| std.debug.assert(inv.type == .serverShared);
 		std.debug.assert(craftingInv.type == .crafting);
 
-		main.sync.client.executeCommand(.{.craftFrom = .init(destinations, &.{source}, craftingInv.type.crafting)});
+		main.sync.client.executeCommand(.{.craftFrom = .init(destinations, &.{source}, craftingInv.type.crafting, count)});
 	}
 
 	pub fn craftProceduralItem(source: ClientInventory, destinations: []const ClientInventory) void {
@@ -859,74 +859,43 @@ pub const Inventories = struct { // MARK: Inventories
 	pub fn putItemsInto(self: Inventories, ctx: sync.Command.Context, itemAmount: u16, provider: Provider) u16 {
 		const item = provider.getItem();
 		var remainingAmount = itemAmount;
-		var selectedEmptySlot: ?u32 = null;
-		var selectedEmptyInv: ?Inventory = null;
-
-		outer: for (self.inventories) |dest| {
-			var emptySlot: ?u32 = null;
-			var hasItem = false;
-			for (dest._items, 0..) |*destStack, destSlot| {
-				if (dest.callbacks.canPutInto) |c| if (!c(dest.source, item, destSlot)) continue;
-				if (destStack.item == .null and emptySlot == null) {
-					emptySlot = @intCast(destSlot);
-					if (selectedEmptySlot == null) {
-						selectedEmptySlot = emptySlot;
-						selectedEmptyInv = dest;
+		for ([_]bool{true, false}) |skipEmpty| {
+			outer: for (self.inventories) |dest| {
+				for (dest._items, 0..) |*destStack, destSlot| {
+					if (dest.callbacks.canPutInto) |c| if (!c(dest.source, item, destSlot)) continue;
+					if (skipEmpty and destStack.empty()) continue;
+					if (std.meta.eql(destStack.item, item) or destStack.empty()) {
+						const amount = @min(item.stackSize() - destStack.amount, remainingAmount);
+						if (amount == 0) continue;
+						ctx.execute(provider.getBaseOperation(.{.inv = dest, .slot = @intCast(destSlot)}, amount));
+						remainingAmount -= amount;
+						if (remainingAmount == 0) break :outer;
 					}
 				}
-				if (std.meta.eql(destStack.item, item)) {
-					hasItem = true;
-					const amount = @min(item.stackSize() - destStack.amount, remainingAmount);
-					if (amount == 0) continue;
-					ctx.execute(provider.getBaseOperation(.{.inv = dest, .slot = @intCast(destSlot)}, amount));
-					remainingAmount -= amount;
-					if (remainingAmount == 0) break :outer;
-				}
 			}
-			if (emptySlot != null and hasItem) {
-				ctx.execute(provider.getBaseOperation(.{.inv = dest, .slot = emptySlot.?}, remainingAmount));
-				remainingAmount = 0;
-				break :outer;
-			}
-		}
-		if (remainingAmount > 0 and selectedEmptySlot != null) {
-			ctx.execute(provider.getBaseOperation(.{.inv = selectedEmptyInv.?, .slot = selectedEmptySlot.?}, remainingAmount));
-			remainingAmount = 0;
 		}
 		return remainingAmount;
 	}
 
 	pub fn removeItems(self: Inventories, ctx: sync.Command.Context, itemAmount: u16, baseItem: main.items.BaseItemIndex) void {
-		var fullSlot: ?u32 = null;
-		var fullInv: ?Inventory = null;
 		var remainingAmount: usize = itemAmount;
-		for (self.inventories) |source| {
-			for (0..source._items.len) |reverseIndex| {
-				const i: usize = source._items.len - reverseIndex - 1;
-				const otherStack: *ItemStack = &source._items[i];
-				if (otherStack.item == .baseItem and baseItem == otherStack.item.baseItem) {
-					if (otherStack.amount == otherStack.item.stackSize()) {
-						if (fullSlot == null) {
-							fullSlot = @intCast(i);
-							fullInv = source;
-						}
-						continue;
+		for ([_]bool{true, false}) |skipFull| {
+			for (self.inventories) |source| {
+				for (0..source._items.len) |reverseIndex| {
+					const i: usize = source._items.len - reverseIndex - 1;
+					const otherStack: *ItemStack = &source._items[i];
+					if (skipFull and otherStack.amount == otherStack.item.stackSize()) continue;
+					if (otherStack.item == .baseItem and baseItem == otherStack.item.baseItem) {
+						const amount = @min(remainingAmount, otherStack.amount);
+						ctx.execute(.{.delete = .{
+							.source = .{.inv = source, .slot = @intCast(i)},
+							.amount = amount,
+						}});
+						remainingAmount -= amount;
+						if (remainingAmount == 0) return;
 					}
-					const amount = @min(remainingAmount, otherStack.amount);
-					ctx.execute(.{.delete = .{
-						.source = .{.inv = source, .slot = @intCast(i)},
-						.amount = amount,
-					}});
-					remainingAmount -= amount;
-					if (remainingAmount == 0) return;
 				}
 			}
-		}
-		if (remainingAmount > 0 and fullSlot != null) {
-			ctx.execute(.{.delete = .{
-				.source = .{.inv = fullInv.?, .slot = fullSlot.?},
-				.amount = @min(remainingAmount, baseItem.stackSize()),
-			}});
 		}
 	}
 };
