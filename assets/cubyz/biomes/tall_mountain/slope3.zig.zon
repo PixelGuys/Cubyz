@@ -10,7 +10,7 @@
 	.minHeight = 458,
 	.maxHeight = 458,
 	.smoothBeaches = true,
-	.radius = 220,
+	.radius = 350,
 	.mountains = 110,
 	.chance = 0,
 	.maxSubBiomeCount = 1,

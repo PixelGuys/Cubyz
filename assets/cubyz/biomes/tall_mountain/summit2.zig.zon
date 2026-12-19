@@ -9,7 +9,7 @@
 	.minHeight = 925,
 	.maxHeight = 955,
 	.smoothBeaches = true,
-	.radius = 35,
+	.radius = 60,
 	.hills = 10,
 	.chance = 0,
 	.stoneBlock = "cubyz:glacite/smooth",
