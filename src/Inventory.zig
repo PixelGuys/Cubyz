@@ -864,7 +864,8 @@ pub const Inventories = struct { // MARK: Inventories
 	pub fn fromBytes(allocator: NeverFailingAllocator, reader: *BinaryReader, side: sync.Side, user: ?*main.server.User) !Inventories {
 		const inventoryCount = try reader.readVarInt(usize);
 		if (inventoryCount == 0) return error.Invalid;
-		if (inventoryCount*@sizeOf(InventoryId) >= reader.remaining.len) return error.Invalid;
+		const countBytes = std.math.mul(usize, inventoryCount, @sizeOf(InventoryId)) catch return error.Invalid;
+		if (countBytes > reader.remaining.len) return error.Invalid;
 
 		const inventories = allocator.alloc(Inventory, inventoryCount);
 		errdefer allocator.free(inventories);
