@@ -524,7 +524,7 @@ pub const Block = packed struct(u32) { // MARK: Block
 	}
 
 	pub inline fn rotateZ(self: Block, angle: Degrees) Block {
-		return .{.typ = self.typ, .data = self.mode().rotateZ(self.data, angle)};
+		return .{.typ = self.typ, .data = self.mode().traits.rotateZ(self.data, angle)};
 	}
 
 	pub inline fn lodReplacement(self: Block) u16 {
