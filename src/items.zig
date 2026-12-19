@@ -260,7 +260,7 @@ const ItemTexture = struct {
 	fn globalInit() void {
 		itemImagePipeline = graphics.Pipeline.init(
 			"assets/cubyz/shaders/graphics/Image.vert",
-			"assets/cubyz/shaders/graphics/ItemImage.frag",
+			"assets/cubyz/shaders/items/item_image.frag",
 			"",
 			&itemImageUniforms,
 			graphics.draw.SimpleVertex2D,
@@ -478,8 +478,8 @@ const block_texture = struct { // MARK: block_texture
 
 	fn init() void {
 		pipeline = graphics.Pipeline.init(
-			"assets/cubyz/shaders/item_texture_post.vert",
-			"assets/cubyz/shaders/item_texture_post.frag",
+			"assets/cubyz/shaders/items/item_texture_post.vert",
+			"assets/cubyz/shaders/items/item_texture_post.frag",
 			"",
 			&uniforms,
 			graphics.draw.SimpleVertex2D,
