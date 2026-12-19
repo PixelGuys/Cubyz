@@ -3,6 +3,9 @@
 		.dry,
 		.barren,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 	.minRadius = 16,
 	.maxRadius = 22,
 	.chance = 0,

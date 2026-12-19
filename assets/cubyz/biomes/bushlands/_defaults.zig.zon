@@ -3,6 +3,7 @@
 		.hot,
 	},
 	.tags = .{
+		.surface_layer,
 		.oak,
 		.baobab,
 	},

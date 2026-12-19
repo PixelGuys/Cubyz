@@ -48,28 +48,36 @@ pub fn deinit() void {
 	fileExplorerIcon.deinit();
 }
 
-pub fn openWorld(name: []const u8) void {
+pub fn openWorld(name: []const u8) !void {
 	const clientConnection = ConnectionManager.init(0, .{}) catch |err| {
 		std.log.err("Encountered error while opening connection: {s}", .{@errorName(err)});
-		return;
+		return err;
 	};
+	errdefer clientConnection.deinit();
+
+	const worldPath = main.stackAllocator.print("saves/{s}/world.zig.zon", .{name});
+	defer main.stackAllocator.free(worldPath);
+	if (!main.files.cubyzDir().hasFile(worldPath)) {
+		std.log.err("Could not find world \"{s}\", searched in \"{s}/{s}\"", .{name, main.files.cubyzDirStr(), worldPath});
+		return error.WorldNotFound;
+	}
 
 	std.log.info("Opening world {s}", .{name});
 	main.server.startAndCreateThread(name, clientConnection.localPort, mode);
 
 	while (!main.server.running.load(.acquire)) {
 		main.io.sleep(.fromMilliseconds(1), .awake) catch {};
-		main.heap.GarbageCollection.syncPoint();
+		main.heap.garbage_collection.syncPoint();
 	}
 	const ipPort = main.stackAllocator.print("127.0.0.1:{}", .{main.server.connectionManager.localPort});
 	defer main.stackAllocator.free(ipPort);
 	const zon = main.game.testWorld.init(ipPort, clientConnection) catch |err| {
 		std.log.err("Encountered error while opening world: {s}", .{@errorName(err)});
-		return;
+		return err;
 	};
 	main.game.testWorld.finishHandshake(zon) catch |err| {
 		std.log.err("Encountered error while opening world: {s}", .{@errorName(err)});
-		return;
+		return err;
 	};
 	for (gui.openWindows.items) |openWindow| {
 		gui.closeWindowFromRef(openWindow);
@@ -78,7 +86,9 @@ pub fn openWorld(name: []const u8) void {
 }
 
 fn openWorldWrap(index: usize) void { // TODO: Improve this situation. Maybe it makes sense to always use 2 arguments in the Callback.
-	openWorld(worldList.items[index].fileName);
+	openWorld(worldList.items[index].fileName) catch |err| {
+		std.log.err("Failed to open world: {s}", .{@errorName(err)});
+	};
 }
 
 fn deleteWorld(index: usize) void {

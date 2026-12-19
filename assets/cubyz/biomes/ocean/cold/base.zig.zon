@@ -3,6 +3,9 @@
 		.cold,
 		.ocean,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 	.type = .arctic_ocean,
 	.minHeight = -100,
 	.maxHeight = -22,

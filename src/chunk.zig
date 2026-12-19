@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 const blocks = @import("blocks.zig");
 const Block = blocks.Block;
@@ -24,23 +25,23 @@ pub const Neighbor = enum(u3) { // MARK: Neighbor
 	dirNegY = 5,
 
 	pub inline fn toInt(self: Neighbor) u3 {
-		return @intFromEnum(self);
+		return @backingInt(self);
 	}
 
 	/// Index to relative position
 	pub fn relX(self: Neighbor) i32 {
 		const arr = [_]i32{0, 0, 1, -1, 0, 0};
-		return arr[@intFromEnum(self)];
+		return arr[@backingInt(self)];
 	}
 	/// Index to relative position
 	pub fn relY(self: Neighbor) i32 {
 		const arr = [_]i32{0, 0, 0, 0, 1, -1};
-		return arr[@intFromEnum(self)];
+		return arr[@backingInt(self)];
 	}
 	/// Index to relative position
 	pub fn relZ(self: Neighbor) i32 {
 		const arr = [_]i32{1, -1, 0, 0, 0, 0};
-		return arr[@intFromEnum(self)];
+		return arr[@backingInt(self)];
 	}
 	/// Index to relative position
 	pub fn relPos(self: Neighbor) Vec3i {
@@ -68,10 +69,10 @@ pub const Neighbor = enum(u3) { // MARK: Neighbor
 
 	/// Index to bitMask for bitmap direction data
 	pub inline fn bitMask(self: Neighbor) u6 {
-		return @as(u6, 1) << @intFromEnum(self);
+		return @as(u6, 1) << @backingInt(self);
 	}
 	/// To iterate over all neighbors easily
-	pub const iterable = [_]Neighbor{@enumFromInt(0), @enumFromInt(1), @enumFromInt(2), @enumFromInt(3), @enumFromInt(4), @enumFromInt(5)};
+	pub const iterable = [_]Neighbor{@fromBackingInt(0), @fromBackingInt(1), @fromBackingInt(2), @fromBackingInt(3), @fromBackingInt(4), @fromBackingInt(5)};
 	/// Marks the two dimension that are orthogonal
 	pub fn orthogonalComponents(self: Neighbor) Vec3i {
 		const arr = [_]Vec3i{
@@ -82,7 +83,7 @@ pub const Neighbor = enum(u3) { // MARK: Neighbor
 			.{1, 0, 1},
 			.{1, 0, 1},
 		};
-		return arr[@intFromEnum(self)];
+		return arr[@backingInt(self)];
 	}
 	pub fn textureX(self: Neighbor) Vec3i {
 		const arr = [_]Vec3i{
@@ -93,7 +94,7 @@ pub const Neighbor = enum(u3) { // MARK: Neighbor
 			.{-1, 0, 0},
 			.{1, 0, 0},
 		};
-		return arr[@intFromEnum(self)];
+		return arr[@backingInt(self)];
 	}
 	pub fn textureY(self: Neighbor) Vec3i {
 		const arr = [_]Vec3i{
@@ -104,26 +105,26 @@ pub const Neighbor = enum(u3) { // MARK: Neighbor
 			.{0, 0, 1},
 			.{0, 0, 1},
 		};
-		return arr[@intFromEnum(self)];
+		return arr[@backingInt(self)];
 	}
 
 	pub inline fn reverse(self: Neighbor) Neighbor {
-		return @enumFromInt(@intFromEnum(self) ^ 1);
+		return @fromBackingInt(@backingInt(self) ^ 1);
 	}
 
 	pub inline fn isPositive(self: Neighbor) bool {
-		return @intFromEnum(self) & 1 == 0;
+		return @backingInt(self) & 1 == 0;
 	}
 	const VectorComponentEnum = enum(u2) { x = 0, y = 1, z = 2 };
 	pub fn vectorComponent(self: Neighbor) VectorComponentEnum {
 		const arr = [_]VectorComponentEnum{.z, .z, .x, .x, .y, .y};
-		return arr[@intFromEnum(self)];
+		return arr[@backingInt(self)];
 	}
 
 	pub fn extractDirectionComponent(self: Neighbor, in: anytype) @TypeOf(in[0]) {
 		switch (self) {
 			inline else => |val| {
-				return in[@intFromEnum(comptime val.vectorComponent())];
+				return in[@backingInt(comptime val.vectorComponent())];
 			},
 		}
 	}
@@ -131,7 +132,7 @@ pub const Neighbor = enum(u3) { // MARK: Neighbor
 	// Returns the neighbor that is rotated by 90 degrees counterclockwise around the z axis.
 	pub inline fn rotateZ(self: Neighbor) Neighbor {
 		const arr = [_]Neighbor{.dirUp, .dirDown, .dirPosY, .dirNegY, .dirNegX, .dirPosX};
-		return arr[@intFromEnum(self)];
+		return arr[@backingInt(self)];
 	}
 };
 
@@ -146,27 +147,27 @@ pub const Lod = enum(u5) {
 	@"16" = 4,
 	@"32" = 5,
 
-	const min: Lod = @enumFromInt(@typeInfo(Lod).@"enum".fields[0].value);
+	const min: Lod = @fromBackingInt(@typeInfo(Lod).@"enum".field_values[0]);
 	const max: Lod = blk: {
-		const fields = @typeInfo(Lod).@"enum".fields;
-		const maxValue = fields[fields.len - 1].value;
-		break :blk @enumFromInt(maxValue);
+		const fields = @typeInfo(Lod).@"enum".field_values;
+		const maxValue = fields[fields.len - 1];
+		break :blk @fromBackingInt(maxValue);
 	};
 
 	pub inline fn next(self: Lod) Lod {
-		return @enumFromInt(@intFromEnum(self) + 1);
+		return @fromBackingInt(@backingInt(self) + 1);
 	}
 
 	pub inline fn previous(self: Lod) Lod {
-		return @enumFromInt(@intFromEnum(self) - 1);
+		return @fromBackingInt(@backingInt(self) - 1);
 	}
 
 	pub inline fn toInt(self: Lod) @typeInfo(Lod).@"enum".tag_type {
-		return @intFromEnum(self);
+		return @backingInt(self);
 	}
 
 	pub inline fn voxelSize(self: Lod) u31 {
-		return 1 << @intFromEnum(self);
+		return 1 << @backingInt(self);
 	}
 
 	pub inline fn chunkWidth(self: Lod) u31 {
@@ -585,8 +586,79 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 		self.super.data.setValueInColumn(posStart.toIndex(), @as(usize, posEnd.toIndex()) + 1, newBlock);
 	}
 
+	fn updateFromLowerResolutionNoSimd(self: *ServerChunk, other: *ServerChunk) void { // TODO: Remove after updating Zig to 0.18.0
+		const xOffset = if (other.super.pos.wx != self.super.pos.wx) chunkSize/2 else 0; // Offsets of the lower resolution chunk in this chunk.
+		const yOffset = if (other.super.pos.wy != self.super.pos.wy) chunkSize/2 else 0;
+		const zOffset = if (other.super.pos.wz != self.super.pos.wz) chunkSize/2 else 0;
+		self.mutex.lock();
+		defer self.mutex.unlock();
+		other.mutex.assertLocked();
+
+		var x: u31 = 0;
+		while (x < chunkSize/2) : (x += 1) {
+			var y: u31 = 0;
+			while (y < chunkSize/2) : (y += 1) {
+				var z: u31 = 0;
+				while (z < chunkSize/2) : (z += 1) {
+					// Count the neighbors for each subblock. An transparent block counts 5. A chunk border(unknown block) only counts 1.
+					var neighborCount: [8]u31 = undefined;
+					var octantBlocks: [8]Block = undefined;
+					var maxCount: i32 = 0;
+					var dx: u31 = 0;
+					while (dx <= 1) : (dx += 1) {
+						var dy: u31 = 0;
+						while (dy <= 1) : (dy += 1) {
+							var dz: u31 = 0;
+							while (dz <= 1) : (dz += 1) {
+								const pos = BlockPos.fromCoords(@intCast(x*2 + dx), @intCast(y*2 + dy), @intCast(z*2 + dz));
+								const i = dx*4 + dz*2 + dy;
+								octantBlocks[i] = other.super.data.getValue(pos.toIndex());
+								octantBlocks[i].typ = octantBlocks[i].lodReplacement();
+								if (octantBlocks[i].typ == 0) {
+									neighborCount[i] = 0;
+									continue; // I don't care about air blocks.
+								}
+
+								var count: u31 = 0;
+								for (Neighbor.iterable) |n| {
+									const neighborPos, const chunkLocation = pos.neighbor(n);
+									if (chunkLocation == .inSameChunk) {
+										if (other.super.data.getValue(neighborPos.toIndex()).transparent()) {
+											count += 5;
+										}
+									} else {
+										count += 1;
+									}
+								}
+								maxCount = @max(maxCount, count);
+								neighborCount[i] = count;
+							}
+						}
+					}
+					// Uses a specific permutation here that keeps high resolution patterns in lower resolution.
+					const permutationStart = (x & 1)*4 + (z & 1)*2 + (y & 1);
+					var block = Block{.typ = 0, .data = 0};
+					for (0..8) |i| {
+						const appliedPermutation = permutationStart ^ i;
+						if (neighborCount[appliedPermutation] >= maxCount - 1) { // Avoid pattern breaks at chunk borders.
+							block = octantBlocks[appliedPermutation];
+						}
+					}
+					// Update the block:
+					const thisPos = BlockPos.fromCoords(@intCast(x + xOffset), @intCast(y + yOffset), @intCast(z + zOffset));
+					self.super.data.setValue(thisPos.toIndex(), block);
+				}
+			}
+		}
+
+		self.setChanged();
+	}
+
 	pub fn updateFromLowerResolution(self: *ServerChunk, other: *ServerChunk) void {
 		if (other.super.pos.wz > 9000 and self.super.pos.voxelSize > 4) return; // We don't want to generate LODs for the sky
+		if (builtin.os.tag == .macos) { // TODO: Remove after updating Zig to 0.18.0
+			return self.updateFromLowerResolutionNoSimd(other);
+		}
 		const xOffset = if (other.super.pos.wx != self.super.pos.wx) chunkSize/2 else 0; // Offsets of the lower resolution chunk in this chunk.
 		const yOffset = if (other.super.pos.wy != self.super.pos.wy) chunkSize/2 else 0;
 		const zOffset = if (other.super.pos.wz != self.super.pos.wz) chunkSize/2 else 0;
@@ -730,7 +802,7 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 			const regionMask: i32 = regionSize - 1;
 			const region = main.server.storage.loadRegionFileAndIncreaseRefCount(pos.wx & ~regionMask, pos.wy & ~regionMask, pos.wz & ~regionMask, pos.voxelSize);
 			defer region.decreaseRefCount();
-			const data = main.server.storage.ChunkCompression.storeChunk(main.stackAllocator, &self.super, .toDisk, false);
+			const data = main.server.storage.chunk_compression.storeChunk(main.stackAllocator, &self.super, .toDisk, false);
 			defer main.stackAllocator.free(data);
 			region.storeChunk(
 				data,

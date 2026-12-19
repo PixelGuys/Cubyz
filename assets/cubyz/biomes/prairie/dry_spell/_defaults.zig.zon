@@ -3,6 +3,7 @@
 		.dry,
 	},
 	.tags = .{
+		.surface_layer,
 		.oak,
 	},
 	.chance = 0,

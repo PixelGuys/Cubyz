@@ -3,7 +3,7 @@ const std = @import("std");
 const main = @import("main");
 const Block = main.blocks.Block;
 const Neighbor = main.chunk.Neighbor;
-const Gamemode = main.game.Gamemode;
+const Gamemode = main.entity.components.@"cubyz:gamemode".Gamemode;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 const Inventory = main.items.Inventory;
 const InventoryId = Inventory.InventoryId;
@@ -79,7 +79,7 @@ pub const client = struct { // MARK: client
 
 		mutex.lock();
 		defer mutex.unlock();
-		cmd.do(main.globalAllocator, .client, null, main.game.Player.gamemode.raw) catch unreachable;
+		cmd.do(main.globalAllocator, .client, null, main.game.player.getGamemode()) catch unreachable;
 		const data = cmd.serializePayload(main.stackAllocator);
 		defer main.stackAllocator.free(data);
 		main.network.protocols.inventory.sendCommand(main.game.world.?.conn, cmd.payload, data);
@@ -114,7 +114,7 @@ pub const client = struct { // MARK: client
 				.confirmation => {
 					if (tempData.popOrNull()) |_cmd| {
 						var cmd = _cmd;
-						cmd.do(main.globalAllocator, .client, null, main.game.Player.gamemode.raw) catch unreachable;
+						cmd.do(main.globalAllocator, .client, null, main.game.player.getGamemode()) catch unreachable;
 						try cmd.finalize(main.globalAllocator, .client, &reader);
 					} else {
 						std.log.err("Received unexpected confirmation sync. Disconnecting", .{});
@@ -138,25 +138,7 @@ pub const client = struct { // MARK: client
 
 		while (tempData.popOrNull()) |_cmd| {
 			var cmd = _cmd;
-			cmd.do(main.globalAllocator, .client, null, main.game.Player.gamemode.raw) catch unreachable;
-			commands.pushBack(cmd);
-		}
-	}
-
-	fn setGamemode(gamemode: Gamemode) void {
-		mutex.lock();
-		defer mutex.unlock();
-		main.game.Player.setGamemode(gamemode);
-		var tempData: main.List(Command) = .empty;
-		defer tempData.deinit(main.stackAllocator);
-		while (commands.popBack()) |_cmd| {
-			var cmd = _cmd;
-			cmd.undo();
-			tempData.append(main.stackAllocator, cmd);
-		}
-		while (tempData.popOrNull()) |_cmd| {
-			var cmd = _cmd;
-			cmd.do(main.globalAllocator, .client, null, gamemode) catch unreachable;
+			cmd.do(main.globalAllocator, .client, null, main.game.player.getGamemode()) catch unreachable;
 			commands.pushBack(cmd);
 		}
 	}
@@ -184,7 +166,11 @@ pub const server = struct { // MARK: server
 		var command = Command{
 			.payload = payload,
 		};
-		command.do(main.globalAllocator, .server, source, if (source) |s| s.gamemode.raw else .creative) catch {
+		const gamemode = blk: {
+			const user = source orelse break :blk .creative;
+			break :blk main.entity.components.@"cubyz:gamemode".server.get(user.id) orelse .survival;
+		};
+		command.do(main.globalAllocator, .server, source, gamemode) catch {
 			main.network.protocols.inventory.sendFailure(source.?.conn);
 			return;
 		};
@@ -238,12 +224,6 @@ pub const server = struct { // MARK: server
 	pub fn receiveCommand(source: *main.server.User, reader: *BinaryReader) void {
 		source.receiveCommand(reader.remaining);
 	}
-
-	fn setGamemode(user: *main.server.User, gamemode: Gamemode) void {
-		threadContext.assertCorrectContext(.server);
-		user.gamemode.store(gamemode, .monotonic);
-		main.network.protocols.genericUpdate.sendGamemode(user.conn, gamemode);
-	}
 };
 
 pub fn addHealth(health: f32, cause: main.game.DamageType, side: Side, entity: main.entity.Entity) void {
@@ -255,13 +235,6 @@ pub fn addHealth(health: f32, cause: main.game.DamageType, side: Side, entity: m
 	}
 }
 
-pub fn setGamemode(user: ?*main.server.User, gamemode: Gamemode) void {
-	if (user == null) {
-		client.setGamemode(gamemode);
-	} else {
-		server.setGamemode(user.?, gamemode);
-	}
-}
 pub const Command = struct { // MARK: Command
 	pub const PayloadType = enum(u8) {
 		open = 0,
@@ -381,6 +354,8 @@ pub const Command = struct { // MARK: Command
 		kill = 4,
 		energy = 5,
 		rotation = 6,
+		loadComponent = 7,
+		unloadComponent = 8,
 	};
 
 	/// The SyncOperation is responsible for informing (other) clients of the results of e.g. a base operation, or, more
@@ -415,6 +390,16 @@ pub const Command = struct { // MARK: Command
 		rotation: struct {
 			target: ?*main.server.User,
 			rotation: Vec3f,
+		},
+		loadComponent: struct {
+			entity: main.entity.Entity,
+			componentId: u32,
+			componentVersion: u32,
+			payload: []const u8,
+		},
+		unloadComponent: struct {
+			entity: main.entity.Entity,
+			componentId: u32,
 		},
 
 		pub fn executeFromData(reader: *BinaryReader) !void {
@@ -454,16 +439,22 @@ pub const Command = struct { // MARK: Command
 					durability.inv.inv.update();
 				},
 				.health => |health| {
-					main.game.Player.super.health = std.math.clamp(main.game.Player.super.health + health.health, 0, main.game.Player.super.maxHealth);
+					main.game.player.super.health = std.math.clamp(main.game.player.super.health + health.health, 0, main.game.player.super.maxHealth);
 				},
 				.kill => |kill| {
-					main.game.Player.kill(kill.spawnPoint);
+					main.game.player.kill(kill.spawnPoint);
 				},
 				.energy => |energy| {
-					main.game.Player.super.energy = std.math.clamp(main.game.Player.super.energy + energy.energy, 0, main.game.Player.super.maxEnergy);
+					main.game.player.super.energy = std.math.clamp(main.game.player.super.energy + energy.energy, 0, main.game.player.super.maxEnergy);
 				},
 				.rotation => |rotation| {
 					main.game.camera.rotation = rotation.rotation;
+				},
+				.loadComponent => |load| {
+					try main.entity.loadComponent(.client, load.componentId, load.entity, load.payload, load.componentVersion);
+				},
+				.unloadComponent => |unload| {
+					try main.entity.unloadComponent(.client, unload.componentId, unload.entity);
 				},
 			}
 		}
@@ -483,6 +474,7 @@ pub const Command = struct { // MARK: Command
 					out[0] = data.target.?;
 					return out;
 				},
+				inline .loadComponent, .unloadComponent => unreachable,
 			}
 		}
 
@@ -490,6 +482,7 @@ pub const Command = struct { // MARK: Command
 			return switch (self) {
 				.create, .delete, .useDurability, .health, .energy, .rotation => true,
 				.kill => false,
+				.loadComponent, .unloadComponent => unreachable,
 			};
 		}
 
@@ -545,6 +538,20 @@ pub const Command = struct { // MARK: Command
 						.rotation = try reader.readVec(Vec3f),
 					}};
 				},
+				.loadComponent => {
+					return .{.loadComponent = .{
+						.entity = @fromBackingInt(try reader.readVarInt(u32)),
+						.componentId = try reader.readVarInt(u32),
+						.componentVersion = try reader.readVarInt(u32),
+						.payload = reader.remaining,
+					}};
+				},
+				.unloadComponent => {
+					return .{.unloadComponent = .{
+						.entity = @fromBackingInt(try reader.readVarInt(u32)),
+						.componentId = try reader.readVarInt(u32),
+					}};
+				},
 			}
 		}
 
@@ -579,6 +586,16 @@ pub const Command = struct { // MARK: Command
 				.rotation => |rotation| {
 					writer.writeVec(Vec3f, rotation.rotation);
 				},
+				.loadComponent => |load| {
+					writer.writeVarInt(u32, @backingInt(load.entity));
+					writer.writeVarInt(u32, load.componentId);
+					writer.writeVarInt(u32, load.componentVersion);
+					writer.writeSlice(load.payload);
+				},
+				.unloadComponent => |unload| {
+					writer.writeVarInt(u32, @backingInt(unload.entity));
+					writer.writeVarInt(u32, unload.componentId);
+				},
 			}
 			return writer.data.toOwnedSlice();
 		}
@@ -599,7 +616,7 @@ pub const Command = struct { // MARK: Command
 		return writer.data.toOwnedSlice();
 	}
 
-	fn do(self: *Command, allocator: NeverFailingAllocator, side: Side, user: ?*main.server.User, gamemode: main.game.Gamemode) error{serverFailure}!void { // MARK: do()
+	fn do(self: *Command, allocator: NeverFailingAllocator, side: Side, user: ?*main.server.User, gamemode: Gamemode) error{serverFailure}!void { // MARK: do()
 		threadContext.assertCorrectContext(side);
 		std.debug.assert(self.baseOperations.items.len == 0); // do called twice without cleaning up
 		switch (self.payload) {
@@ -682,10 +699,10 @@ pub const Command = struct { // MARK: Command
 					info.source.inv.update();
 				},
 				.addHealth => |info| {
-					main.game.Player.super.health = info.previous;
+					main.game.player.super.health = info.previous;
 				},
 				.addEnergy => |info| {
-					main.game.Player.super.energy = info.previous;
+					main.game.player.super.energy = info.previous;
 				},
 			}
 		}
@@ -865,8 +882,8 @@ pub const Command = struct { // MARK: Command
 						}});
 					}
 				} else {
-					info.previous = main.game.Player.super.health;
-					main.game.Player.super.health = std.math.clamp(main.game.Player.super.health + info.health, 0, main.game.Player.super.maxHealth);
+					info.previous = main.game.player.super.health;
+					main.game.player.super.health = std.math.clamp(main.game.player.super.health + info.health, 0, main.game.player.super.maxHealth);
 				}
 			},
 			.addEnergy => |*info| {
@@ -879,8 +896,8 @@ pub const Command = struct { // MARK: Command
 						.energy = info.energy,
 					}});
 				} else {
-					info.previous = main.game.Player.super.energy;
-					main.game.Player.super.energy = std.math.clamp(main.game.Player.super.energy + info.energy, 0, main.game.Player.super.maxEnergy);
+					info.previous = main.game.player.super.energy;
+					main.game.player.super.energy = std.math.clamp(main.game.player.super.energy + info.energy, 0, main.game.player.super.maxEnergy);
 				}
 			},
 		}
@@ -1400,7 +1417,7 @@ pub const Command = struct { // MARK: Command
 		fn run(self: MoveToPlayerBag, ctx: Context) error{serverFailure}!void {
 			std.debug.assert(ctx.side == .client or ctx.user != null);
 			const bag = switch (ctx.side) {
-				.client => @"cubyz:bag".client.getBag(main.game.Player.id).?,
+				.client => @"cubyz:bag".client.getBag(main.game.player.id).?,
 				.server => @"cubyz:bag".server.getBag((ctx.user orelse return error.serverFailure).id) orelse return error.serverFailure,
 			};
 			ctx.execute(.{.moveToBag = .{.dest = bag, .source = self.source, .amount = self.amount}});
@@ -1437,7 +1454,7 @@ pub const Command = struct { // MARK: Command
 		fn run(self: TakeFromPlayerBag, ctx: Context) error{serverFailure}!void {
 			std.debug.assert(ctx.side == .client or ctx.user != null);
 			const bag = switch (ctx.side) {
-				.client => @"cubyz:bag".client.getBag(main.game.Player.id).?,
+				.client => @"cubyz:bag".client.getBag(main.game.player.id).?,
 				.server => @"cubyz:bag".server.getBag((ctx.user orelse return error.serverFailure).id) orelse return error.serverFailure,
 			};
 			var amount: u16 = 0;
@@ -1626,7 +1643,7 @@ pub const Command = struct { // MARK: Command
 					defer writer.deinit();
 
 					const actualBlock = main.server.world.?.getBlockAndBlockEntityData(pos[0], pos[1], pos[2], &writer) orelse return;
-					main.network.protocols.blockUpdate.send(ctx.user.?.conn, &.{.init(pos, actualBlock, writer.data.items)});
+					main.network.protocols.block_update.send(ctx.user.?.conn, &.{.init(pos, actualBlock, writer.data.items)});
 				}
 				return;
 			}
@@ -1638,7 +1655,7 @@ pub const Command = struct { // MARK: Command
 					defer writer.deinit();
 
 					const actualBlock = main.server.world.?.getBlockAndBlockEntityData(pos[0], pos[1], pos[2], &writer) orelse return;
-					main.network.protocols.blockUpdate.send(ctx.user.?.conn, &.{.init(pos, actualBlock, writer.data.items)});
+					main.network.protocols.block_update.send(ctx.user.?.conn, &.{.init(pos, actualBlock, writer.data.items)});
 					return error.serverFailure;
 				}
 			}
@@ -1716,16 +1733,16 @@ pub const Command = struct { // MARK: Command
 
 				if (target == null) return error.serverFailure;
 
-				if (target.?.gamemode.raw == .creative) return;
+				if (ctx.gamemode == .creative) return;
 			} else {
-				if (main.game.Player.gamemode.raw == .creative) return;
+				if (ctx.gamemode == .creative) return;
 			}
 
 			ctx.execute(.{.addHealth = .{
 				.target = target,
 				.health = self.health,
 				.cause = self.cause,
-				.previous = if (ctx.side == .server) target.?.player().health else main.game.Player.super.health,
+				.previous = if (ctx.side == .server) target.?.player().health else main.game.player.super.health,
 			}});
 		}
 
