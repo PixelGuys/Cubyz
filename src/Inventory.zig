@@ -787,7 +787,7 @@ pub const Inventories = struct { // MARK: Inventories
 		const inventoryCount = try reader.readVarInt(usize);
 		if (inventoryCount == 0) return error.Invalid;
 		const countBytes = std.math.mul(usize, inventoryCount, @sizeOf(InventoryId)) catch return error.Invalid;
-		if (countBytes >= reader.remaining.len) return error.Invalid;
+		if (countBytes > reader.remaining.len) return error.Invalid;
 
 		const inventories = allocator.alloc(Inventory, inventoryCount);
 		errdefer allocator.free(inventories);
