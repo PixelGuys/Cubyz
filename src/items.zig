@@ -243,14 +243,68 @@ const MaterialProperty = enum {
 	}
 };
 
-pub const ItemTexture = struct {
+const ItemTexture = struct {
 	black: graphics.Texture,
 	white: ?graphics.Texture,
+
+	var itemImagePipeline: graphics.Pipeline = undefined;
+	var itemImageUniforms: struct {
+		screen: c_int,
+		start: c_int,
+		size: c_int,
+		color: c_int,
+		uvOffset: c_int,
+		uvDim: c_int,
+	} = undefined;
+
+	fn globalInit() void {
+		itemImagePipeline = graphics.Pipeline.init(
+			"assets/cubyz/shaders/graphics/Image.vert",
+			"assets/cubyz/shaders/graphics/ItemImage.frag",
+			"",
+			&itemImageUniforms,
+			graphics.draw.SimpleVertex2D,
+			.{
+				.bindings = &.{.sampler(0, .{.fragment = true}), .sampler(1, .{.fragment = true})},
+				.rasterState = .{.cullMode = .none},
+				.depthStencilState = .{.depthTest = false, .depthWrite = false},
+				.blendState = .{.attachments = &.{.{
+					.srcColorBlendFactor = .one,
+					.dstColorBlendFactor = .src1Color,
+					.colorBlendOp = .add,
+					.srcAlphaBlendFactor = .one,
+					.dstAlphaBlendFactor = .src1Alpha,
+					.alphaBlendOp = .add,
+				}}, .formats = &.{.swapChain}},
+				.inputAssemblyState = .{.topology = .triangleStrip},
+				.pushConstantSize = @sizeOf(graphics.draw.ImageUniforms),
+			},
+		);
+	}
+	fn globalDeinit() void {
+		itemImagePipeline.deinit();
+	}
 
 	pub fn deinit(self: ItemTexture) void {
 		self.black.deinit();
 		if (self.white) |white| {
 			white.deinit();
+		}
+	}
+
+	pub fn render(self: ItemTexture, currentFrame: *graphics.vulkan.Frame, _pos: Vec2f, _dim: Vec2f) void {
+		if (self.white == null) {
+			graphics.draw.image(currentFrame, self.black, _pos, _dim);
+			return;
+		}
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.guiCommands.bindPipeline(currentFrame, itemImagePipeline, graphics.draw.getScissor());
+			currentFrame.guiCommands.bindDescriptors(itemImagePipeline, &.{
+				.{.image = .{.binding = 0, .image = self.black.vulkanImage}},
+				.{.image = .{.binding = 1, .image = self.white.?.vulkanImage}},
+			});
+			graphics.draw.customShadedImage(currentFrame, @as(graphics.draw.ImageUniforms, undefined), itemImagePipeline, _pos, _dim);
 		}
 	}
 };
@@ -422,16 +476,6 @@ const block_texture = struct { // MARK: block_texture
 	var depthTexture: graphics.Texture = undefined;
 	const textureSize = 128;
 
-	var itemImagePipeline: graphics.Pipeline = undefined;
-	var itemImageUniforms: struct {
-		screen: c_int,
-		start: c_int,
-		size: c_int,
-		color: c_int,
-		uvOffset: c_int,
-		uvDim: c_int,
-	} = undefined;
-
 	fn init() void {
 		pipeline = graphics.Pipeline.init(
 			"assets/cubyz/shaders/item_texture_post.vert",
@@ -448,28 +492,6 @@ const block_texture = struct { // MARK: block_texture
 				.blendState = .{.attachments = &.{.noBlending}, .formats = &.{.{.custom = c.VK_FORMAT_R8G8B8A8_UNORM}}},
 				.inputAssemblyState = .{.topology = .triangleStrip},
 				.pushConstantSize = @sizeOf(Uniforms),
-			},
-		);
-		itemImagePipeline = graphics.Pipeline.init(
-			"assets/cubyz/shaders/graphics/Image.vert",
-			"assets/cubyz/shaders/graphics/ItemImage.frag",
-			"",
-			&itemImageUniforms,
-			graphics.draw.SimpleVertex2D,
-			.{
-				.bindings = &.{.sampler(0, .{.fragment = true}), .sampler(1, .{.fragment = true})},
-				.rasterState = .{.cullMode = .none},
-				.depthStencilState = .{.depthTest = false, .depthWrite = false},
-				.blendState = .{.attachments = &.{.{
-					.srcColorBlendFactor = .one,
-					.dstColorBlendFactor = .src1Color,
-					.colorBlendOp = .add,
-					.srcAlphaBlendFactor = .one,
-					.dstAlphaBlendFactor = .src1Alpha,
-					.alphaBlendOp = .add,
-				}}, .formats = &.{.swapChain}},
-				.inputAssemblyState = .{.topology = .triangleStrip},
-				.pushConstantSize = @sizeOf(graphics.draw.ImageUniforms),
 			},
 		);
 		depthTexture = undefined;
@@ -517,7 +539,6 @@ const block_texture = struct { // MARK: block_texture
 	}
 	fn deinit() void {
 		pipeline.deinit();
-		itemImagePipeline.deinit();
 		depthTexture.deinit();
 		ubo.deinit();
 	}
@@ -645,22 +666,6 @@ const block_texture = struct { // MARK: block_texture
 		}
 
 		return .{.black = black, .white = null};
-	}
-
-	pub fn renderImage(currentFrame: *graphics.vulkan.Frame, texture: ItemTexture, _pos: Vec2f, _dim: Vec2f) void {
-		if (texture.white == null) {
-			graphics.draw.image(currentFrame, texture.black, _pos, _dim);
-			return;
-		}
-
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, itemImagePipeline, graphics.draw.getScissor());
-			currentFrame.guiCommands.bindDescriptors(itemImagePipeline, &.{
-				.{.image = .{.binding = 0, .image = texture.black.vulkanImage}},
-				.{.image = .{.binding = 1, .image = texture.white.?.vulkanImage}},
-			});
-			graphics.draw.customShadedImage(currentFrame, @as(graphics.draw.ImageUniforms, undefined), itemImagePipeline, _pos, _dim);
-		}
 	}
 };
 
@@ -1501,7 +1506,7 @@ pub const Item = union(ItemType) { // MARK: Item
 	}
 
 	pub fn render(self: Item, currentFrame: *graphics.vulkan.Frame, pos: Vec2f, slotSize: Vec2f, border: f32) void {
-		block_texture.renderImage(currentFrame, self.getTexture(), pos + @as(Vec2f, @splat(border)), slotSize - @as(Vec2f, @splat(2*border)));
+		self.getTexture().render(currentFrame, pos + @as(Vec2f, @splat(border)), slotSize - @as(Vec2f, @splat(2*border)));
 
 		if (self == .proceduralItem) {
 			const proceduralItem = self.proceduralItem;
@@ -1698,11 +1703,13 @@ pub fn globalInit() void {
 	Inventory.client.init();
 
 	block_texture.init();
+	ItemTexture.globalInit();
 }
 
 pub fn globalDeinit() void {
 	Inventory.client.deinit();
 	block_texture.deinit();
+	ItemTexture.globalDeinit();
 }
 
 pub fn reset() void {
