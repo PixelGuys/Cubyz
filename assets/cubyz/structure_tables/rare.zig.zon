@@ -16,7 +16,7 @@
 		.{
 			.id = "cubyz:sbb",
 			.placeMode = .all,
-			.structure = "cubyz:rare/bobble/base",
+			.structure = "cubyz:rare/bottled_scene/base",
 		},
 		.{
 			.id = "cubyz:sbb",
