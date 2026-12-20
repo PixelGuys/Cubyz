@@ -338,7 +338,7 @@ pub const StructureBuildingBlock = struct { // MARK: StructureBuildingBlock
 	}
 };
 
-pub fn registerSBB(structures: *Assets.ZonHashMap) !void {
+pub fn registerSBB(structures: *Assets.ZonHashMap) void {
 	std.debug.assert(structureList.items.len == 0);
 	std.debug.assert(structureMap.capacity() == 0);
 
@@ -389,7 +389,7 @@ pub fn registerChildBlock(numericId: u16, stringId: []const u8) void {
 	childBlockNameToLocalIndex.put(main.worldArena.allocator, colorNameDupe, @fromBackingInt(index)) catch unreachable;
 }
 
-pub fn registerBlueprints(blueprints: *Assets.BytesHashMap) !void {
+pub fn registerBlueprints(blueprints: *Assets.BytesHashMap) void {
 	std.debug.assert(blueprintList.items.len == 0);
 	std.debug.assert(blueprintMap.capacity() == 0);
 
