@@ -1242,9 +1242,6 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 		pipeline.deinit();
 	}
 
-	var lastPos: Vec3d = undefined;
-	var lastDir: Vec3f = undefined;
-
 	pub const Selection = struct {
 		blockPos: Vec3i,
 		min: Vec3f,
@@ -1252,6 +1249,8 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 		normal: Vec3f,
 		posBeforeBlock: Vec3i,
 		neighborOfSelection: chunk.Neighbor,
+		lastPos: Vec3d,
+		lastDir: Vec3f,
 
 		fn copyWithNewBlockPos(self: Selection, newBlockPos: Vec3i) Selection {
 			return .{
@@ -1261,13 +1260,21 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 				.normal = self.normal,
 				.posBeforeBlock = self.posBeforeBlock,
 				.neighborOfSelection = self.neighborOfSelection,
+				.lastPos = self.lastPos,
+				.lastDir = self.lastDir,
 			};
 		}
 	};
 
-	pub fn select(pos: Vec3d, _dir: Vec3f, item: main.items.Item) ?Selection {
+	pub fn getSelected(item: main.items.Item, comptime side: main.sync.Side) ?Selection {
+		const pos, const _dir = switch (side) {
+			.client => .{
+				main.game.player.getEyePosBlocking(),
+				crosshairDirection(game.camera.viewMatrix, lastFov, lastWidth, lastHeight),
+			},
+			.server => @compileError("Not yet implemented"),
+		};
 		const dir: Vec3d = @floatCast(_dir);
-
 		// Test blocks:
 		const closestDistance: f64 = 6.0; // selection now limited
 		// Implementation of "A Fast Voxel Traversal Algorithm for Ray Tracing"  http://www.cse.yorku.ca/~amana/research/grid.pdf
@@ -1289,8 +1296,8 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 			if (block.typ != 0) blk: {
 				if (!block.isSelectableByItem(item)) break :blk;
 
-				const relativeplayerPos: Vec3f = @floatCast(pos - @as(Vec3d, @floatFromInt(voxelPos)));
-				if (block.mode().rayIntersection(block, item, relativeplayerPos, _dir)) |intersection| {
+				const relativePlayerPos: Vec3f = @floatCast(pos - @as(Vec3d, @floatFromInt(voxelPos)));
+				if (block.mode().rayIntersection(block, item, relativePlayerPos, _dir)) |intersection| {
 					if (intersection.distance <= closestDistance) {
 						return .{
 							.blockPos = voxelPos,
@@ -1299,6 +1306,8 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 							.normal = intersection.normal,
 							.posBeforeBlock = posBeforeBlock,
 							.neighborOfSelection = neighborOfSelection,
+							.lastPos = pos,
+							.lastDir = _dir,
 						};
 					}
 				}
@@ -1361,8 +1370,7 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 	}
 
 	pub fn placeBlock(inventory: main.items.Inventory.ClientInventory, slot: u32) void {
-		const selected = main.game.player.super.getSelected(inventory.getItem(slot), .client) orelse return;
-
+		const selected = getSelected(inventory.getItem(slot), .client) orelse return;
 		var oldBlock = mesh_storage.getBlockFromRenderThread(selected.blockPos[0], selected.blockPos[1], selected.blockPos[2]) orelse return;
 		var block = oldBlock;
 		switch (inventory.getItem(slot)) {
@@ -1372,8 +1380,8 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 					var neighborDir = Vec3i{0, 0, 0};
 					// Check if stuff can be added to the block itself:
 					if (itemBlock == block.typ) {
-						const relPos: Vec3f = @floatCast(lastPos - @as(Vec3d, @floatFromInt(selected.blockPos)));
-						if (rotationMode.generateData(main.game.world.?, selected.blockPos, relPos, lastDir, neighborDir, null, &block, .{.typ = 0, .data = 0}, false)) {
+						const relPos: Vec3f = @floatCast(selected.lastPos - @as(Vec3d, @floatFromInt(selected.blockPos)));
+						if (rotationMode.generateData(main.game.world.?, selected.blockPos, relPos, selected.lastDir, neighborDir, null, &block, .{.typ = 0, .data = 0}, false)) {
 							if (!canPlaceBlock(selected.blockPos, block)) return;
 							updateBlockAndSendUpdate(inventory, slot, selected, oldBlock, block);
 							return;
@@ -1386,28 +1394,28 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 						}
 					}
 					// Check the block in front of it:
-					const selectedRelPos: Vec3f = @floatCast(lastPos - @as(Vec3d, @floatFromInt(selected.blockPos)));
-					const boxFaceNormal: ?Vec3i = if (oldBlock.placementMode() == .boundingBox) boundingBoxFaceNormal(selectedRelPos, lastDir, selected.min, selected.max) else null;
+					const selectedRelPos: Vec3f = @floatCast(selected.lastPos - @as(Vec3d, @floatFromInt(selected.blockPos)));
+					const boxFaceNormal: ?Vec3i = if (oldBlock.placementMode() == .boundingBox) boundingBoxFaceNormal(selectedRelPos, selected.lastDir, selected.min, selected.max) else null;
 					const neighborPos = if (boxFaceNormal) |normal| selected.blockPos + normal else selected.posBeforeBlock;
 					neighborDir = if (boxFaceNormal) |normal| -normal else selected.blockPos - selected.posBeforeBlock;
 					const neighborOfSelectionValue = if (boxFaceNormal != null) chunk.Neighbor.fromRelPos(neighborDir).? else selected.neighborOfSelection;
-					const relPos: Vec3f = @floatCast(lastPos - @as(Vec3d, @floatFromInt(neighborPos)));
+					const relPos: Vec3f = @floatCast(selected.lastPos - @as(Vec3d, @floatFromInt(neighborPos)));
 					const neighborBlock = block;
 					oldBlock = mesh_storage.getBlockFromRenderThread(neighborPos[0], neighborPos[1], neighborPos[2]) orelse return;
 					block = oldBlock;
 					if (block.typ == itemBlock) {
-						if (rotationMode.generateData(main.game.world.?, neighborPos, relPos, lastDir, neighborDir, neighborOfSelectionValue, &block, neighborBlock, false)) {
+						if (rotationMode.generateData(main.game.world.?, neighborPos, relPos, selected.lastDir, neighborDir, neighborOfSelectionValue, &block, neighborBlock, false)) {
 							if (!canPlaceBlock(neighborPos, block)) return;
-							updateBlockAndSendUpdate(inventory, slot, selected, oldBlock, block);
+							updateBlockAndSendUpdate(inventory, slot, selected.copyWithNewBlockPos(neighborPos), oldBlock, block);
 							return;
 						}
 					} else {
 						if (!block.replaceable()) return;
 						block.typ = itemBlock;
 						block.data = 0;
-						if (rotationMode.generateData(main.game.world.?, neighborPos, relPos, lastDir, neighborDir, neighborOfSelectionValue, &block, neighborBlock, true)) {
+						if (rotationMode.generateData(main.game.world.?, neighborPos, relPos, selected.lastDir, neighborDir, neighborOfSelectionValue, &block, neighborBlock, true)) {
 							if (!canPlaceBlock(neighborPos, block)) return;
-							updateBlockAndSendUpdate(inventory, slot, selected, oldBlock, block);
+							updateBlockAndSendUpdate(inventory, slot, selected.copyWithNewBlockPos(neighborPos), oldBlock, block);
 							return;
 						}
 					}
@@ -1430,37 +1438,46 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 			main.entity.components.@"cubyz:swinging".client.put(main.game.player.id);
 			break :blk main.entity.components.@"cubyz:swinging".client.get(main.game.player.id).?;
 		};
-		if (main.game.player.super.getSelected(inventory.getItem(slot), .client)) |selected| {
-			const breaking = main.entity.components.@"cubyz:breaking".client.get(main.game.player.id) orelse blk: {
-				main.entity.components.@"cubyz:breaking".client.put(main.game.player.id, selected.blockPos);
-				break :blk main.entity.components.@"cubyz:breaking".client.get(main.game.player.id).?;
-			};
-			const stack = inventory.getStack(slot);
-			const isSelectionWand = stack.item == .baseItem and std.mem.eql(u8, stack.item.baseItem.id(), "cubyz:selection_wand");
-			if (isSelectionWand) {
-				game.player.selectionPosition1 = selected.blockPos;
-				main.network.protocols.generic_update.sendWorldEditPos(main.game.world.?.conn, .selected.blockPos1, selected.blockPos);
-				return;
-			}
 
-			if (@reduce(.Or, breaking.blockPos != selected.blockPos)) {
-				mesh_storage.removeBreakingAnimation(breaking.blockPos);
-				main.entity.components.@"cubyz:breaking".client.put(main.game.player.id, selected.blockPos);
-				swinging.currentSwingProgress = 0;
-				swinging.currentSwingTime = 0;
-			}
-			const block = mesh_storage.getBlockFromRenderThread(selected.blockPos[0], selected.blockPos[1], selected.blockPos[2]) orelse return;
-			const holdingTargetedBlock = stack.item == .baseItem and stack.item.baseItem.block() == block.typ;
-			if ((block.hasTag(.fluid) or block.hasTag(.air)) and !holdingTargetedBlock) return;
+		const selected = getSelected(inventory.getItem(slot), .client) orelse return;
+		const breaking = main.entity.components.@"cubyz:breaking".client.get(main.game.player.id) orelse blk: {
+			main.entity.components.@"cubyz:breaking".client.put(main.game.player.id, selected.blockPos);
+			break :blk main.entity.components.@"cubyz:breaking".client.get(main.game.player.id).?;
+		};
+		const stack = inventory.getStack(slot);
+		const isSelectionWand = stack.item == .baseItem and std.mem.eql(u8, stack.item.baseItem.id(), "cubyz:selection_wand");
+		if (isSelectionWand) {
+			game.player.selectionPosition1 = selected.blockPos;
+			main.network.protocols.generic_update.sendWorldEditPos(main.game.world.?.conn, .selectedPos1, selected.blockPos);
+			return;
+		}
 
-			main.sync.client.mutex.lock();
-			if (game.player.getGamemode() != .creative) {
-				var damage: f32 = main.game.player.defaultBlockDamage;
-				const isProceduralItem = stack.item == .proceduralItem;
-				if (isProceduralItem) {
-					damage = stack.item.proceduralItem.getBlockDamage(block);
-				}
+		if (@reduce(.Or, breaking.blockPos != selected.blockPos)) {
+			mesh_storage.removeBreakingAnimation(breaking.blockPos);
+			main.entity.components.@"cubyz:breaking".client.put(main.game.player.id, selected.blockPos);
+			swinging.currentSwingProgress = 0;
+			swinging.currentSwingTime = 0;
+		}
+		const block = mesh_storage.getBlockFromRenderThread(selected.blockPos[0], selected.blockPos[1], selected.blockPos[2]) orelse return;
+		const holdingTargetedBlock = stack.item == .baseItem and stack.item.baseItem.block() == block.typ;
+		if ((block.hasTag(.fluid) or block.hasTag(.air)) and !holdingTargetedBlock) return;
+
+		const relPos: Vec3f = @floatCast(selected.lastPos - @as(Vec3d, @floatFromInt(selected.blockPos)));
+
+		main.sync.client.mutex.lock();
+		if (game.player.getGamemode() != .creative) {
+			var damage: f32 = main.game.player.defaultBlockDamage;
+			const isProceduralItem = stack.item == .proceduralItem;
+			if (isProceduralItem) {
+				damage = stack.item.proceduralItem.getBlockDamage(block);
+			}
+			damage -= block.blockResistance();
+			if (damage > 0) {
 				const swingTime = if (isProceduralItem and stack.item.proceduralItem.isEffectiveOn(block)) 1.0/stack.item.proceduralItem.getProperty(.swingSpeed) else 0.5;
+				if (swinging.currentSwingTime > swingTime) {
+					swinging.currentSwingProgress = 0;
+					swinging.currentSwingTime = 0;
+				}
 				if (swinging.currentSwingTime == 0) {
 					const swings = @ceil(block.blockHealth()/damage);
 					const damagePerSwing = block.blockHealth()/swings;
@@ -1498,7 +1515,7 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 		}
 
 		var newBlock = block;
-		block.mode().onBlockBreaking(inventory.getStack(slot).item, relPos, lastDir, &newBlock);
+		block.mode().onBlockBreaking(inventory.getStack(slot).item, relPos, selected.lastDir, &newBlock);
 		main.sync.client.mutex.unlock();
 
 		if (newBlock != block) {
@@ -1523,14 +1540,14 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 		mesh_storage.updateBlock(.{.pos = selected.blockPos, .newBlock = newBlock, .blockEntityData = &.{}});
 	}
 
-	pub fn drawCube(currentFrame: *vulkan.Frame, relativePositionToplayer: Vec3d, min: Vec3f, max: Vec3f) void {
+	pub fn drawCube(currentFrame: *vulkan.Frame, relativePositionToPlayer: Vec3d, min: Vec3f, max: Vec3f) void {
 		if (main.settings.launch_config.vulkanTestingMode) {
 			currentFrame.renderCommands.bindPipeline(currentFrame, pipeline, null);
 			currentFrame.renderCommands.pushConstants(pipeline, &Uniforms{
 				.modelPosition = .{
-					@floatCast(relativePositionToplayer[0]),
-					@floatCast(relativePositionToplayer[1]),
-					@floatCast(relativePositionToplayer[2]),
+					@floatCast(relativePositionToPlayer[0]),
+					@floatCast(relativePositionToPlayer[1]),
+					@floatCast(relativePositionToPlayer[2]),
 				},
 				.lowerBounds = .{min[0], min[1], min[2]},
 				.upperBounds = .{max[0], max[1], max[2]},
@@ -1544,9 +1561,9 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 
 			c.glUniform3f(
 				uniforms.modelPosition,
-				@floatCast(relativePositionToplayer[0]),
-				@floatCast(relativePositionToplayer[1]),
-				@floatCast(relativePositionToplayer[2]),
+				@floatCast(relativePositionToPlayer[0]),
+				@floatCast(relativePositionToPlayer[1]),
+				@floatCast(relativePositionToPlayer[2]),
 			);
 			c.glUniform3f(uniforms.lowerBounds, min[0], min[1], min[2]);
 			c.glUniform3f(uniforms.upperBounds, max[0], max[1], max[2]);
@@ -1559,7 +1576,7 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 
 	pub fn render(currentFrame: *vulkan.Frame, playerPos: Vec3d) void {
 		if (main.gui.hideGui) return;
-		if (main.game.player.super.getSelected(main.game.player.inventory.getItem(main.game.player.selectedSlot), .client)) |selected| {
+		if (getSelected(main.game.player.inventory.getItem(main.game.player.selectedSlot), .client)) |selected| {
 			drawCube(currentFrame, @as(Vec3d, @floatFromInt(selected.blockPos)) - playerPos, selected.min, selected.max);
 		}
 		if (game.player.selectionPosition1) |pos1| {
