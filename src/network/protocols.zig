@@ -432,7 +432,6 @@ pub const player_position = struct { // MARK: player_position
 		writer.writeInt(u64, @bitCast(playerVel[0]));
 		writer.writeInt(u64, @bitCast(playerVel[1]));
 		writer.writeInt(u64, @bitCast(playerVel[2]));
-
 		writer.writeInt(u32, @bitCast(game.camera.rotation[0]));
 		writer.writeInt(u32, @bitCast(game.camera.rotation[1]));
 		writer.writeInt(u32, @bitCast(game.camera.rotation[2]));
