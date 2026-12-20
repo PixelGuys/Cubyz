@@ -1,4 +1,5 @@
 const std = @import("std");
+const c = @import("c");
 
 const main = @import("main");
 const blocks = @import("blocks.zig");
@@ -91,8 +92,8 @@ const Material = struct { // MARK: Material
 		for (modifiersZon.toSlice(), self.modifiers) |item, *modifier| {
 			const id = item.get([]const u8, "id") orelse "not specified";
 			const vTable = modifiers.get(id) orelse blk: {
-				std.log.err("Couldn't find modifier with id '{s}'. Replacing it with 'durable'", .{id});
-				break :blk modifiers.get("durable").?;
+				std.log.err("Couldn't find modifier with id '{s}'. Replacing it with 'base_stat'", .{id});
+				break :blk modifiers.get("base_stat").?;
 			};
 			modifier.* = .{
 				.vTable = vTable,
@@ -129,7 +130,7 @@ const Material = struct { // MARK: Material
 				outString.appendSlice("\n");
 			} else {
 				outString.appendSlice("§#808080if ");
-				modifier.restriction.printTooltip(outString);
+				modifier.restriction.printTooltip(outString, .{});
 				outString.appendSlice("\n  ");
 				modifier.printTooltip(outString);
 				outString.appendSlice("\n");
@@ -142,10 +143,14 @@ pub const ModifierRestriction = struct {
 	vTable: *const VTable,
 	data: *anyopaque,
 
+	pub const PrintOptions = struct {
+		negated: bool = false,
+	};
+
 	pub const VTable = struct {
 		satisfied: *const fn (data: *anyopaque, proceduralItem: *const ProceduralItem, x: i32, y: i32) bool,
 		loadFromZon: *const fn (allocator: NeverFailingAllocator, zon: ZonElement) *anyopaque,
-		printTooltip: *const fn (data: *anyopaque, outString: *main.ListManaged(u8)) void,
+		printTooltip: *const fn (data: *anyopaque, outString: *main.ListManaged(u8), options: PrintOptions) void,
 	};
 
 	pub fn satisfied(self: ModifierRestriction, proceduralItem: *const ProceduralItem, x: i32, y: i32) bool {
@@ -164,8 +169,8 @@ pub const ModifierRestriction = struct {
 		};
 	}
 
-	pub fn printTooltip(self: ModifierRestriction, outString: *main.ListManaged(u8)) void {
-		self.vTable.printTooltip(self.data, outString);
+	pub fn printTooltip(self: ModifierRestriction, outString: *main.ListManaged(u8), options: PrintOptions) void {
+		self.vTable.printTooltip(self.data, outString, options);
 	}
 };
 
@@ -183,7 +188,7 @@ const Modifier = struct {
 		loadData: *const fn (zon: ZonElement) Data,
 		priority: f32,
 
-		const Defaults = struct {
+		const defaults = struct {
 			pub fn changeProceduralItemParameters(_: *ProceduralItem, _: Data) void {}
 			pub fn changeBlockDamage(damage: f32, _: Block, _: Data) f32 {
 				return damage;
@@ -192,8 +197,8 @@ const Modifier = struct {
 
 		inline fn initFromModifierStruct(comptime ModifierStruct: type) VTable {
 			return comptime .{
-				.changeProceduralItemParameters = @ptrCast(if (@hasDecl(ModifierStruct, "changeProceduralItemParameters")) &ModifierStruct.changeProceduralItemParameters else &VTable.Defaults.changeProceduralItemParameters),
-				.changeBlockDamage = @ptrCast(if (@hasDecl(ModifierStruct, "changeBlockDamage")) &ModifierStruct.changeBlockDamage else &VTable.Defaults.changeBlockDamage),
+				.changeProceduralItemParameters = @ptrCast(if (@hasDecl(ModifierStruct, "changeProceduralItemParameters")) &ModifierStruct.changeProceduralItemParameters else &VTable.defaults.changeProceduralItemParameters),
+				.changeBlockDamage = @ptrCast(if (@hasDecl(ModifierStruct, "changeBlockDamage")) &ModifierStruct.changeBlockDamage else &VTable.defaults.changeBlockDamage),
 				.combineModifiers = @ptrCast(&ModifierStruct.combineModifiers),
 				.printTooltip = @ptrCast(&ModifierStruct.printTooltip),
 				.loadData = @ptrCast(&ModifierStruct.loadData),
@@ -238,6 +243,72 @@ const MaterialProperty = enum {
 	}
 };
 
+const ItemTexture = struct {
+	black: graphics.Texture,
+	white: ?graphics.Texture,
+
+	var itemImagePipeline: graphics.Pipeline = undefined;
+	var itemImageUniforms: struct {
+		screen: c_int,
+		start: c_int,
+		size: c_int,
+		color: c_int,
+		uvOffset: c_int,
+		uvDim: c_int,
+	} = undefined;
+
+	fn globalInit() void {
+		itemImagePipeline = graphics.Pipeline.init(
+			"assets/cubyz/shaders/graphics/Image.vert",
+			"assets/cubyz/shaders/items/item_image.frag",
+			"",
+			&itemImageUniforms,
+			graphics.draw.SimpleVertex2D,
+			.{
+				.bindings = &.{.sampler(0, .{.fragment = true}), .sampler(1, .{.fragment = true})},
+				.rasterState = .{.cullMode = .none},
+				.depthStencilState = .{.depthTest = false, .depthWrite = false},
+				.blendState = .{.attachments = &.{.{
+					.srcColorBlendFactor = .one,
+					.dstColorBlendFactor = .src1Color,
+					.colorBlendOp = .add,
+					.srcAlphaBlendFactor = .one,
+					.dstAlphaBlendFactor = .src1Alpha,
+					.alphaBlendOp = .add,
+				}}, .formats = &.{.swapChain}},
+				.inputAssemblyState = .{.topology = .triangleStrip},
+				.pushConstantSize = @sizeOf(graphics.draw.ImageUniforms),
+			},
+		);
+	}
+	fn globalDeinit() void {
+		itemImagePipeline.deinit();
+	}
+
+	pub fn deinit(self: ItemTexture) void {
+		self.black.deinit();
+		if (self.white) |white| {
+			white.deinit();
+		}
+	}
+
+	pub fn render(self: ItemTexture, currentFrame: *graphics.vulkan.Frame, _pos: Vec2f, _dim: Vec2f) void {
+		if (self.white == null) {
+			graphics.draw.image(currentFrame, self.black, _pos, _dim);
+			return;
+		}
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.guiCommands.bindPipeline(currentFrame, itemImagePipeline, graphics.draw.getScissor());
+			currentFrame.guiCommands.bindDescriptors(itemImagePipeline, &.{
+				.{.image = .{.binding = 0, .image = self.black.vulkanImage}},
+				.{.image = .{.binding = 1, .image = self.white.?.vulkanImage}},
+			});
+			graphics.draw.customShadedImage(currentFrame, @as(graphics.draw.ImageUniforms, undefined), itemImagePipeline, _pos, _dim);
+		}
+	}
+};
+
 pub const BaseItemIndex = enum(u16) { // MARK: BaseItemIndex
 	_,
 
@@ -245,49 +316,52 @@ pub const BaseItemIndex = enum(u16) { // MARK: BaseItemIndex
 		return reverseIndices.get(_id);
 	}
 	pub fn image(self: BaseItemIndex) graphics.Image {
-		return itemList[@intFromEnum(self)].image;
+		return itemList[@backingInt(self)].image;
 	}
-	pub fn texture(self: BaseItemIndex) ?graphics.Texture {
-		return itemList[@intFromEnum(self)].texture;
+	pub fn texture(self: BaseItemIndex) ?ItemTexture {
+		return itemList[@backingInt(self)].texture;
 	}
 	pub fn id(self: BaseItemIndex) []const u8 {
-		return itemList[@intFromEnum(self)].id;
+		return itemList[@backingInt(self)].id;
 	}
 	pub fn name(self: BaseItemIndex) []const u8 {
-		return itemList[@intFromEnum(self)].name;
+		return itemList[@backingInt(self)].name;
 	}
 	pub fn tags(self: BaseItemIndex) []const Tag {
-		return itemList[@intFromEnum(self)].tags;
+		return itemList[@backingInt(self)].tags;
 	}
 	pub fn stackSize(self: BaseItemIndex) u16 {
-		return itemList[@intFromEnum(self)].stackSize;
+		return itemList[@backingInt(self)].stackSize;
 	}
 	pub fn material(self: BaseItemIndex) ?Material {
-		return itemList[@intFromEnum(self)].material;
+		return itemList[@backingInt(self)].material;
 	}
 	pub fn block(self: BaseItemIndex) ?u16 {
-		return itemList[@intFromEnum(self)].block;
+		return itemList[@backingInt(self)].block;
+	}
+	pub fn displayBlockData(self: BaseItemIndex) ?u16 {
+		return itemList[@backingInt(self)].displayBlockData;
 	}
 	pub fn hasTag(self: BaseItemIndex, tag: Tag) bool {
-		return itemList[@intFromEnum(self)].hasTag(tag);
+		return itemList[@backingInt(self)].hasTag(tag);
 	}
 	pub fn hashCode(self: BaseItemIndex) u32 {
-		return itemList[@intFromEnum(self)].hashCode();
+		return itemList[@backingInt(self)].hashCode();
 	}
-	pub fn getTexture(self: BaseItemIndex) graphics.Texture {
-		return itemList[@intFromEnum(self)].getTexture();
+	pub fn getTexture(self: BaseItemIndex) ItemTexture {
+		return itemList[@backingInt(self)].getTexture();
 	}
 	pub fn getTooltip(self: BaseItemIndex) []const u8 {
-		return itemList[@intFromEnum(self)].getTooltip();
+		return itemList[@backingInt(self)].getTooltip();
 	}
 	pub fn getDisplayBlock(self: BaseItemIndex) ?Block {
-		return itemList[@intFromEnum(self)].getDisplayBlock();
+		return itemList[@backingInt(self)].getDisplayBlock();
 	}
 };
 
 pub const BaseItem = struct { // MARK: BaseItem
 	image: graphics.Image,
-	texture: ?graphics.Texture, // TODO: Properly deinit
+	texture: ?ItemTexture, // TODO: Properly deinit
 	id: []const u8,
 	name: []const u8,
 	tags: []const Tag,
@@ -304,7 +378,7 @@ pub const BaseItem = struct { // MARK: BaseItem
 		if (texturePath.len == 0) {
 			self.image = graphics.Image.defaultImage;
 		} else {
-			self.image = graphics.Image.readFromFile(allocator, texturePath, .{.orientation = .openGl}) catch graphics.Image.readFromFile(allocator, replacementTexturePath, .{.orientation = .openGl}) catch blk: {
+			self.image = graphics.Image.readFromFile(allocator, texturePath, .{.orientation = .asIs}) catch graphics.Image.readFromFile(allocator, replacementTexturePath, .{.orientation = .asIs}) catch blk: {
 				std.log.err("Item texture not found in {s} and {s}.", .{texturePath, replacementTexturePath});
 				break :blk graphics.Image.defaultImage;
 			};
@@ -355,18 +429,16 @@ pub const BaseItem = struct { // MARK: BaseItem
 		return hash;
 	}
 
-	pub fn getTexture(self: *BaseItem) graphics.Texture {
+	pub fn getTexture(self: *BaseItem) ItemTexture {
 		if (self.texture == null) {
 			if (self.image.imageData.ptr == graphics.Image.defaultImage.imageData.ptr) {
 				if (self.getDisplayBlock()) |block| {
-					self.texture = graphics.generateBlockTexture(block);
+					self.texture = block_texture.generateBlockTexture(block);
 				} else {
-					self.texture = graphics.Texture.init();
-					self.texture.?.generate(self.image);
+					self.texture = .{.black = .initFromImage(self.image), .white = null};
 				}
 			} else {
-				self.texture = graphics.Texture.init();
-				self.texture.?.generate(self.image);
+				self.texture = .{.black = .initFromImage(self.image), .white = null};
 			}
 		}
 		return self.texture.?;
@@ -392,12 +464,217 @@ pub const BaseItem = struct { // MARK: BaseItem
 	}
 };
 
+const block_texture = struct { // MARK: block_texture
+	var ubo: graphics.frame_uniforms.StaticUbo = undefined;
+	var uniforms: struct {
+		transparent: c_int,
+	} = undefined;
+	const Uniforms = extern struct {
+		transparent: c_int,
+	};
+	var pipeline: graphics.Pipeline = undefined;
+	var depthTexture: graphics.Texture = undefined;
+	const textureSize = 128;
+
+	fn init() void {
+		pipeline = graphics.Pipeline.init(
+			"assets/cubyz/shaders/items/item_texture_post.vert",
+			"assets/cubyz/shaders/items/item_texture_post.frag",
+			"",
+			&uniforms,
+			graphics.draw.SimpleVertex2D,
+			.{
+				.bindings = &.{
+					.sampler(3, .{.fragment = true}),
+				},
+				.rasterState = .{.cullMode = .none},
+				.depthStencilState = .{.depthTest = false, .depthWrite = false},
+				.blendState = .{.attachments = &.{.noBlending}, .formats = &.{.{.custom = c.VK_FORMAT_R8G8B8A8_UNORM}}},
+				.inputAssemblyState = .{.topology = .triangleStrip},
+				.pushConstantSize = @sizeOf(Uniforms),
+			},
+		);
+		depthTexture = undefined;
+		var data: [128*128]f32 = undefined;
+
+		const zMax: f32 = 134;
+		const near = main.renderer.zNear;
+		const far = main.renderer.zFar;
+		const depth = ((far + near)/(near - far)*(-zMax) + 2*near*far/(near - far))/zMax*0.5 + 0.5;
+
+		@memset(&data, depth);
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			depthTexture.vulkanImage = .init(.{textureSize, textureSize, 1}, .{
+				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
+				.format = c.VK_FORMAT_D32_SFLOAT,
+				.aspect = .{.depth = true},
+			});
+			depthTexture.vulkanImage.uploadData(std.mem.sliceAsBytes(&data), .{.imageExtent = .{.width = textureSize, .height = textureSize, .depth = 1}, .aspect = .{.depth = true}});
+		} else {
+			c.glGenTextures(1, &depthTexture.textureID);
+			depthTexture.bind();
+			c.glTexImage2D(c.GL_TEXTURE_2D, 0, c.GL_R32F, textureSize, textureSize, 0, c.GL_RED, c.GL_FLOAT, &data);
+			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MIN_FILTER, c.GL_NEAREST);
+			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, c.GL_NEAREST);
+			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, c.GL_REPEAT);
+			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, c.GL_REPEAT);
+		}
+
+		ubo = .init(.{
+			.projectionMatrix = Mat4f.perspective(0.013, 1, 64, 256).toGl(),
+			.viewMatrix = Mat4f.identity().mul(Mat4f.rotationX(std.math.pi/4.0)).mul(Mat4f.rotationZ(1.0*std.math.pi/4.0)).toGl(),
+			.playerPositionInteger = @splat(0),
+			.playerPositionFraction = blk: {
+				const i = 4; // Easily switch between the 8 diagonal coordinates.
+				var x: f32 = -65.5 + 1.5;
+				var y: f32 = -65.5 + 1.5;
+				var z: f32 = -92.631 + 1.5;
+				if (i & 1 != 0) x = -x + 3;
+				if (i & 2 != 0) y = -y + 3;
+				if (i & 4 != 0) z = -z + 3;
+				break :blk .{x, y, z};
+			},
+		});
+	}
+	fn deinit() void {
+		pipeline.deinit();
+		depthTexture.deinit();
+		ubo.deinit();
+	}
+
+	fn generateBlockSingleTexture(currentFrame: *graphics.vulkan.Frame, allocation: graphics.SubAllocation, chunkAllocation: graphics.SubAllocation, indexCount: u32, block: main.blocks.Block, clearColor: [4]f32) graphics.Texture {
+		var frameBuffer: graphics.FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R16G16B16A16_SFLOAT, false, .nearest, .repeat);
+		defer frameBuffer.deinit();
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			frameBuffer.bindAndClear(graphics.vulkan.upload.commandBuffer(), .{.clearColor = .{.clearColor = .{.float32 = clearColor}}, .clearDepth = .dontCare});
+		} else {
+			frameBuffer.bind();
+			frameBuffer.clear(clearColor);
+		}
+
+		{
+			if (block.transparent()) {
+				main.renderer.chunk_meshing.bindTransparentShaderAndUniforms(graphics.vulkan.upload.commandBuffer(), currentFrame, ubo, depthTexture.vulkanImage, .{1, 1, 1}, 0.25, 0);
+			} else {
+				main.renderer.chunk_meshing.bindShaderAndUniforms(graphics.vulkan.upload.commandBuffer(), currentFrame, ubo, .{1, 1, 1}, 0.25, 0);
+			}
+
+			if (main.settings.launch_config.vulkanTestingMode) {
+				graphics.vulkan.upload.commandBuffer().drawIndexed(indexCount, .{.firstVertex = allocation.start*4, .firstInstance = chunkAllocation.start});
+			}
+		}
+
+		var finalFrameBuffer: graphics.FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R8G8B8A8_UNORM, false, .nearest, .repeat);
+		defer if (!main.settings.launch_config.vulkanTestingMode) c.glDeleteFramebuffers(1, &finalFrameBuffer.frameBuffer);
+		var texture = graphics.Texture{.textureID = finalFrameBuffer.texture, .vulkanImage = undefined};
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			graphics.vulkan.upload.commandBuffer().endRendering();
+			frameBuffer.prepareTexturesForBinding(graphics.vulkan.upload.commandBuffer(), .{});
+			finalFrameBuffer.bindAndClear(graphics.vulkan.upload.commandBuffer(), .{.clearColor = .dontCare, .clearDepth = .dontCare});
+
+			graphics.vulkan.upload.commandBuffer().bindPipeline(currentFrame, pipeline, null);
+			const uniformData: Uniforms = .{
+				.transparent = if (block.transparent()) c.VK_TRUE else c.VK_FALSE,
+			};
+			graphics.vulkan.upload.commandBuffer().pushConstants(pipeline, &uniformData);
+			graphics.vulkan.upload.commandBuffer().bindDescriptors(pipeline, &.{
+				.{.image = .{.binding = 3, .image = frameBuffer.color}},
+			});
+			graphics.vulkan.upload.commandBuffer().bindVertexArray(graphics.draw.rectVao);
+			graphics.vulkan.upload.commandBuffer().draw(4, 0);
+
+			graphics.vulkan.upload.commandBuffer().endRendering();
+			finalFrameBuffer.prepareTexturesForBinding(graphics.vulkan.upload.commandBuffer(), .{});
+			texture.vulkanImage = finalFrameBuffer.color;
+		} else {
+			c.glDisable(c.GL_CULL_FACE);
+			finalFrameBuffer.bind();
+			pipeline.bind(null);
+			c.glUniform1i(uniforms.transparent, if (block.transparent()) c.GL_TRUE else c.GL_FALSE);
+			frameBuffer.bindTexture(c.GL_TEXTURE3);
+
+			graphics.draw.rectVao.bind();
+			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+
+			c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
+
+			c.glViewport(0, 0, main.Window.width, main.Window.height);
+		}
+		return texture;
+	}
+
+	pub fn generateBlockTexture(block: main.blocks.Block) ItemTexture {
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			c.glViewport(0, 0, textureSize, textureSize);
+		}
+
+		var fakeFrame: graphics.vulkan.Frame = undefined;
+		fakeFrame.extent = .{.width = textureSize, .height = textureSize};
+		fakeFrame.minDepth = 0;
+		fakeFrame.maxDepth = 1;
+
+		var faceData: main.ListManaged(main.renderer.chunk_meshing.FaceData) = .init(main.stackAllocator);
+		defer faceData.deinit();
+		const model = main.blocks.meshes.model(block).model();
+		const pos: main.chunk.BlockPos = .fromCoords(1, 1, 1);
+		if (block.hasBackFace()) {
+			model.appendInternalQuadsToList(&faceData, block, pos, true);
+			for (main.chunk.Neighbor.iterable) |neighbor| {
+				model.appendNeighborFacingQuadsToList(&faceData, block, neighbor, pos, true);
+			}
+		}
+		model.appendInternalQuadsToList(&faceData, block, pos, false);
+		for (main.chunk.Neighbor.iterable) |neighbor| {
+			model.appendNeighborFacingQuadsToList(&faceData, block, neighbor, pos.neighbor(neighbor)[0], false);
+		}
+
+		for (faceData.items) |*face| {
+			face.position.lightIndex = 0;
+		}
+		var allocation: graphics.SubAllocation = .{.start = 0, .len = 0};
+		main.renderer.chunk_meshing.faceBuffers[0].uploadData(faceData.items, &allocation);
+		defer main.renderer.chunk_meshing.faceBuffers[0].free(allocation);
+		var lightAllocation: graphics.SubAllocation = .{.start = 0, .len = 0};
+		main.renderer.chunk_meshing.lightBuffers[0].uploadData(&.{0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff}, &lightAllocation);
+		defer main.renderer.chunk_meshing.lightBuffers[0].free(lightAllocation);
+
+		var chunkAllocation: graphics.SubAllocation = .{.start = 0, .len = 0};
+		main.renderer.chunk_meshing.chunkBuffer.uploadData(&.{.{
+			.position = .{0, 0, 0},
+			.min = undefined,
+			.max = undefined,
+			.voxelSize = 1,
+			.lightStart = lightAllocation.start,
+			.vertexStartOpaque = undefined,
+			.faceCountsByNormalOpaque = undefined,
+			.vertexStartTransparent = undefined,
+			.vertexCountTransparent = undefined,
+			.visibilityState = 0,
+			.oldVisibilityState = 0,
+		}}, &chunkAllocation);
+		defer main.renderer.chunk_meshing.chunkBuffer.free(chunkAllocation);
+
+		const black = generateBlockSingleTexture(&fakeFrame, allocation, chunkAllocation, @intCast(6*faceData.items.len), block, if (block.transparent()) .{0, 0, 0, 1} else @splat(0));
+
+		if (block.transparent()) {
+			const white = generateBlockSingleTexture(&fakeFrame, allocation, chunkAllocation, @intCast(6*faceData.items.len), block, @splat(1));
+
+			return .{.black = black, .white = white};
+		}
+
+		return .{.black = black, .white = null};
+	}
+};
+
 const allNeighborOffsets = [_][2]i8{.{-1, -1}, .{0, -1}, .{1, -1}, .{-1, 0}, .{1, 0}, .{-1, 1}, .{0, 1}, .{1, 1}};
 const orthogonalOffsets = [_][2]i8{.{0, -1}, .{-1, 0}, .{1, 0}, .{0, 1}};
 const diagonalOffsets = [_][2]i8{.{-1, -1}, .{1, -1}, .{-1, 1}, .{1, 1}};
 
 /// Generates the texture of a ProceduralItem using the material information.
-const TextureGenerator = struct { // MARK: TextureGenerator
+const texture_generator = struct { // MARK: texture_generator
 	fn generateHeightMap(itemGrid: *[16][16]?BaseItemIndex, seed: *u64) [17][17]f32 {
 		var heightMap: [17][17]f32 = undefined;
 		var x: u8 = 0;
@@ -556,7 +833,7 @@ const TextureGenerator = struct { // MARK: TextureGenerator
 		for (tallies.items) |tally| {
 			const better = best == null or tally.score > best.?.score or
 				(tally.score == best.?.score and tally.lightWeight > best.?.lightWeight) or
-				(tally.score == best.?.score and tally.lightWeight == best.?.lightWeight and @intFromEnum(tally.item) < @intFromEnum(best.?.item));
+				(tally.score == best.?.score and tally.lightWeight == best.?.lightWeight and @backingInt(tally.item) < @backingInt(best.?.item));
 			if (better) best = tally;
 		}
 		return if (best) |b| b.item.material() else null;
@@ -597,15 +874,15 @@ const TextureGenerator = struct { // MARK: TextureGenerator
 						// Calculate the lighting based on the nearest free space:
 						const light = calculateLight(&heightMap, .{x, y});
 						const colorIndex: usize = @round(light*@as(f32, @floatFromInt(material.colorPalette.len - 1)));
-						img.setRGB(x, 15 - y, material.colorPalette[colorIndex]);
+						img.setRGB(x, y, material.colorPalette[colorIndex]);
 					} else {
-						img.setRGB(x, 15 - y, if ((x ^ y) & 1 == 0) Color{.r = 255, .g = 0, .b = 255, .a = 255} else Color{.r = 0, .g = 0, .b = 0, .a = 255});
+						img.setRGB(x, y, if ((x ^ y) & 1 == 0) Color{.r = 255, .g = 0, .b = 255, .a = 255} else Color{.r = 0, .g = 0, .b = 0, .a = 255});
 					}
 				} else if (findNeighborMaterial(&proceduralItem.materialGrid, &heightMap, .{x, y})) |material| {
 					const light = calculateLight(&heightMap, .{x, y});
-					img.setRGB(x, 15 - y, if (light > 0.5) material.outlineColorLight else material.outlineColorShadow);
+					img.setRGB(x, y, if (light > 0.5) material.outlineColorLight else material.outlineColorShadow);
 				} else {
-					img.setRGB(x, 15 - y, Color{.r = 0, .g = 0, .b = 0, .a = 0});
+					img.setRGB(x, y, Color{.r = 0, .g = 0, .b = 0, .a = 0});
 				}
 			}
 		}
@@ -613,7 +890,7 @@ const TextureGenerator = struct { // MARK: TextureGenerator
 };
 
 /// Determines the physical properties of a proceduralItem to calculate in-game parameters such as durability and speed.
-const ProceduralItemPhysics = struct { // MARK: ProceduralItemPhysics
+const procedural_item_physics = struct { // MARK: procedural_item_physics
 	/// Determines all the basic properties of the proceduralItem.
 	pub fn evaluateProceduralItem(proceduralItem: *ProceduralItem) void {
 		proceduralItem.properties = @splat(0);
@@ -748,7 +1025,7 @@ pub const ProceduralItemTypeIndex = enum(u16) {
 		pub fn next(self: *ProceduralItemTypeIterator) ?ProceduralItemTypeIndex {
 			if (self.i >= proceduralItemTypeList.items.len) return null;
 			defer self.i += 1;
-			return @enumFromInt(self.i);
+			return @fromBackingInt(self.i);
 		}
 	};
 
@@ -758,7 +1035,7 @@ pub const ProceduralItemTypeIndex = enum(u16) {
 
 	pub fn fromBytes(reader: *BinaryReader) !ProceduralItemTypeIndex {
 		const result = try reader.readEnum(ProceduralItemTypeIndex);
-		if (@intFromEnum(result) >= proceduralItemTypeList.items.len) return error.InvalidEnumTag;
+		if (@backingInt(result) >= proceduralItemTypeList.items.len) return error.InvalidEnumTag;
 		return result;
 	}
 
@@ -769,22 +1046,22 @@ pub const ProceduralItemTypeIndex = enum(u16) {
 		return proceduralItemTypeIdToIndex.get(_id);
 	}
 	pub fn id(self: ProceduralItemTypeIndex) []const u8 {
-		return proceduralItemTypeList.items[@intFromEnum(self)].id;
+		return proceduralItemTypeList.items[@backingInt(self)].id;
 	}
 	pub fn tags(self: ProceduralItemTypeIndex) []const Tag {
-		return proceduralItemTypeList.items[@intFromEnum(self)].tags;
+		return proceduralItemTypeList.items[@backingInt(self)].tags;
 	}
 	pub fn properties(self: ProceduralItemTypeIndex) []const PropertyMatrix {
-		return proceduralItemTypeList.items[@intFromEnum(self)].properties;
+		return proceduralItemTypeList.items[@backingInt(self)].properties;
 	}
 	pub fn slotInfos(self: ProceduralItemTypeIndex) *const [25]SlotInfo {
-		return &proceduralItemTypeList.items[@intFromEnum(self)].slotInfos;
+		return &proceduralItemTypeList.items[@backingInt(self)].slotInfos;
 	}
 	pub fn pixelSources(self: ProceduralItemTypeIndex) *const [16][16]u8 {
-		return &proceduralItemTypeList.items[@intFromEnum(self)].pixelSources;
+		return &proceduralItemTypeList.items[@backingInt(self)].pixelSources;
 	}
 	pub fn pixelSourcesOverlay(self: ProceduralItemTypeIndex) *const [16][16]u8 {
-		return &proceduralItemTypeList.items[@intFromEnum(self)].pixelSourcesOverlay;
+		return &proceduralItemTypeList.items[@backingInt(self)].pixelSourcesOverlay;
 	}
 };
 
@@ -797,13 +1074,13 @@ pub const ProceduralItemType = struct { // MARK: ProceduralItemType
 	pixelSourcesOverlay: [16][16]u8,
 };
 
-const ProceduralItemProperty = enum {
+pub const ProceduralItemProperty = enum(u32) {
 	damage,
 	maxDurability,
 	/// how long it takes before the next swing happens
 	swingSpeed,
 
-	fn fromString(string: []const u8) ?ProceduralItemProperty {
+	pub fn fromString(string: []const u8) ?ProceduralItemProperty {
 		return std.meta.stringToEnum(ProceduralItemProperty, string) orelse {
 			std.log.err("Couldn't find procedural Item property {s}.", .{string});
 			return null;
@@ -813,7 +1090,7 @@ const ProceduralItemProperty = enum {
 
 pub const ProceduralItem = struct { // MARK: ProceduralItem
 	const craftingGridSize = 25;
-	const CraftingGridMask = std.meta.Int(.unsigned, craftingGridSize);
+	const CraftingGridMask = @Int(.unsigned, craftingGridSize);
 
 	craftingGrid: [craftingGridSize]?BaseItemIndex,
 	materialGrid: [16][16]?BaseItemIndex,
@@ -825,7 +1102,7 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 	type: ProceduralItemTypeIndex,
 	finishedPropertyEvaluation: bool = false,
 
-	properties: [@typeInfo(ProceduralItemProperty).@"enum".fields.len]f32 = @splat(0),
+	properties: [@typeInfo(ProceduralItemProperty).@"enum".field_names.len]f32 = @splat(0),
 
 	durability: u32,
 
@@ -887,8 +1164,8 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 		self.type = typ;
 		// Produce the procedural Item and its textures:
 		// The material grid, which comes from texture generation, is needed on both server and client, to generate the procedural item properties.
-		TextureGenerator.generate(self);
-		ProceduralItemPhysics.evaluateProceduralItem(self);
+		texture_generator.generate(self);
+		procedural_item_physics.evaluateProceduralItem(self);
 		return self;
 	}
 
@@ -1009,18 +1286,17 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 	}
 
 	pub fn getProperty(self: *ProceduralItem, prop: ProceduralItemProperty) f32 {
-		return self.properties[@intFromEnum(prop)];
+		return self.properties[@backingInt(prop)];
 	}
 
 	pub fn setProperty(self: *ProceduralItem, prop: ProceduralItemProperty, value: f32) void {
 		std.debug.assert(!self.finishedPropertyEvaluation);
-		self.properties[@intFromEnum(prop)] = value;
+		self.properties[@backingInt(prop)] = value;
 	}
 
 	fn getTexture(self: *ProceduralItem) graphics.Texture {
 		if (self.texture == null) {
-			self.texture = graphics.Texture.init();
-			self.texture.?.generate(self.image);
+			self.texture = graphics.Texture.initFromImage(self.image);
 		}
 		return self.texture.?;
 	}
@@ -1072,7 +1348,7 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 		if (self.isEffectiveOn(block)) {
 			return damage;
 		}
-		return main.game.Player.defaultBlockDamage;
+		return main.game.player.defaultBlockDamage;
 	}
 
 	pub fn onUseReturnBroken(self: *ProceduralItem) bool {
@@ -1160,7 +1436,7 @@ pub const Item = union(ItemType) { // MARK: Item
 		switch (typ) {
 			.baseItem => {
 				const index = try reader.readEnum(BaseItemIndex);
-				return .{.baseItem = itemDeduplicationMap[@intFromEnum(index)]};
+				return .{.baseItem = itemDeduplicationMap[@backingInt(index)]};
 			},
 			.proceduralItem => {
 				return .{.proceduralItem = try ProceduralItem.fromBytes(reader)};
@@ -1178,10 +1454,10 @@ pub const Item = union(ItemType) { // MARK: Item
 		}
 	}
 
-	pub fn getTexture(self: Item) graphics.Texture {
+	pub fn getTexture(self: Item) ItemTexture {
 		return switch (self) {
 			.baseItem => |_baseItem| _baseItem.getTexture(),
-			.proceduralItem => |_proceduralItem| _proceduralItem.getTexture(),
+			.proceduralItem => |_proceduralItem| .{.black = _proceduralItem.getTexture(), .white = null},
 			.null => unreachable,
 		};
 	}
@@ -1229,10 +1505,8 @@ pub const Item = union(ItemType) { // MARK: Item
 		};
 	}
 
-	pub fn render(self: Item, pos: Vec2f, slotSize: Vec2f, border: f32) void {
-		const itemTexture = self.getTexture();
-		itemTexture.bindTo(0);
-		graphics.draw.boundImage(pos + @as(Vec2f, @splat(border)), slotSize - @as(Vec2f, @splat(2*border)));
+	pub fn render(self: Item, currentFrame: *graphics.vulkan.Frame, pos: Vec2f, slotSize: Vec2f, border: f32) void {
+		self.getTexture().render(currentFrame, pos + @as(Vec2f, @splat(border)), slotSize - @as(Vec2f, @splat(2*border)));
 
 		if (self == .proceduralItem) {
 			const proceduralItem = self.proceduralItem;
@@ -1243,7 +1517,7 @@ pub const Item = union(ItemType) { // MARK: Item
 				{
 					const oldColor = graphics.draw.setColor(0xff000000);
 					defer graphics.draw.restoreColor(oldColor);
-					graphics.draw.rect(pos + Vec2f{border, 15*(slotSize[1] - border)/16.0}, .{slotSize[0] - 2*border, (slotSize[1] - 2*border)/16.0});
+					graphics.draw.rect(currentFrame, pos + Vec2f{border, 15*(slotSize[1] - border)/16.0}, .{slotSize[0] - 2*border, (slotSize[1] - 2*border)/16.0});
 				}
 
 				const red = std.math.lossyCast(u8, (2 - durabilityPercentage*2)*255);
@@ -1252,7 +1526,7 @@ pub const Item = union(ItemType) { // MARK: Item
 				{
 					const oldColor = graphics.draw.setColor(0xff000000 | (@as(u32, red) << 16) | (@as(u32, green) << 8));
 					defer graphics.draw.restoreColor(oldColor);
-					graphics.draw.rect(pos + Vec2f{border, 15*(slotSize[1] - border)/16.0}, .{width, (slotSize[1] - 2*border)/16.0});
+					graphics.draw.rect(currentFrame, pos + Vec2f{border, 15*(slotSize[1] - border)/16.0}, .{width, (slotSize[1] - 2*border)/16.0});
 				}
 			}
 		}
@@ -1319,15 +1593,20 @@ pub const Recipe = struct { // MARK: Recipe
 	sourceAmounts: []u16,
 	resultItem: BaseItemIndex,
 	resultAmount: u16,
+	craftingTags: []const Tag,
 
 	fn getValidRecipe(self: Recipe) error{Invalid}!*Recipe {
 		outer: for (main.items.getRecipes()) |*recipe| {
 			if (recipe.resultItem != self.resultItem) continue;
 			if (recipe.resultAmount != self.resultAmount) continue;
 			if (recipe.sourceItems.len != self.sourceItems.len) continue;
+			if (recipe.craftingTags.len != self.craftingTags.len) continue;
 			for (recipe.sourceItems, recipe.sourceAmounts, self.sourceItems, self.sourceAmounts) |recipeItem, recipeAmount, selfItem, selfAmount| {
 				if (recipeItem != selfItem) continue :outer;
 				if (recipeAmount != selfAmount) continue :outer;
+			}
+			for (recipe.craftingTags, self.craftingTags) |recipeCraftingTag, selfCraftingTag| {
+				if (recipeCraftingTag != selfCraftingTag) continue :outer;
 			}
 			return recipe;
 		}
@@ -1341,6 +1620,10 @@ pub const Recipe = struct { // MARK: Recipe
 		for (self.sourceItems, self.sourceAmounts) |item, amount| {
 			writer.writeEnum(BaseItemIndex, item);
 			writer.writeVarInt(u16, amount);
+		}
+		writer.writeVarInt(usize, self.craftingTags.len);
+		for (self.craftingTags) |tag| {
+			writer.writeSliceWithSize(tag.getName());
 		}
 	}
 
@@ -1359,7 +1642,15 @@ pub const Recipe = struct { // MARK: Recipe
 			sourceAmounts.append(main.stackAllocator, try reader.readVarInt(u16));
 		}
 
-		return getValidRecipe(.{.sourceItems = sourceItems.items, .sourceAmounts = sourceAmounts.items, .resultItem = resultItem, .resultAmount = resultAmount});
+		const tagCount = try reader.readVarInt(usize);
+		var craftingTagTypes: main.List(Tag) = .initCapacity(main.stackAllocator, @min(256, tagCount));
+		defer craftingTagTypes.deinit(main.stackAllocator);
+
+		while (craftingTagTypes.items.len < tagCount) {
+			craftingTagTypes.append(main.stackAllocator, Tag.get(try reader.readSliceWithSize()) orelse return error.invalidTag);
+		}
+
+		return getValidRecipe(.{.sourceItems = sourceItems.items, .sourceAmounts = sourceAmounts.items, .resultItem = resultItem, .resultAmount = resultAmount, .craftingTags = craftingTagTypes.items});
 	}
 };
 
@@ -1397,26 +1688,34 @@ pub fn globalInit() void {
 	proceduralItemTypeIdToIndex = .{};
 
 	itemListSize = 0;
-	inline for (@typeInfo(modifierList).@"struct".decls) |decl| {
-		const ModifierStruct: type = @field(modifierList, decl.name);
-		modifiers.put(main.globalArena.allocator, decl.name, &Modifier.VTable.initFromModifierStruct(ModifierStruct)) catch unreachable;
+	inline for (@typeInfo(modifierList).@"struct".decl_names) |decl| {
+		const ModifierStruct: type = @field(modifierList, decl);
+		modifiers.put(main.globalArena.allocator, decl, &Modifier.VTable.initFromModifierStruct(ModifierStruct)) catch unreachable;
 	}
-	inline for (@typeInfo(modifierRestrictionList).@"struct".decls) |decl| {
-		const ModifierRestrictionStruct = @field(modifierRestrictionList, decl.name);
-		modifierRestrictions.put(main.globalArena.allocator, decl.name, &.{
+	inline for (@typeInfo(modifierRestrictionList).@"struct".decl_names) |decl| {
+		const ModifierRestrictionStruct = @field(modifierRestrictionList, decl);
+		modifierRestrictions.put(main.globalArena.allocator, decl, &.{
 			.satisfied = comptime main.meta.castFunctionSelfToAnyopaque(ModifierRestrictionStruct.satisfied),
 			.loadFromZon = comptime main.meta.castFunctionReturnToAnyopaque(ModifierRestrictionStruct.loadFromZon),
 			.printTooltip = comptime main.meta.castFunctionSelfToAnyopaque(ModifierRestrictionStruct.printTooltip),
 		}) catch unreachable;
 	}
 	Inventory.client.init();
+
+	block_texture.init();
+	ItemTexture.globalInit();
 }
 
 pub fn globalDeinit() void {
 	Inventory.client.deinit();
+	block_texture.deinit();
+	ItemTexture.globalDeinit();
 }
 
 pub fn reset() void {
+	for (itemList[0..itemListSize]) |item| {
+		if (item.texture) |tex| tex.deinit();
+	}
 	proceduralItemTypeList = .empty;
 	proceduralItemTypeIdToIndex = .{};
 	reverseIndices = .{};
@@ -1431,7 +1730,7 @@ pub fn register(_: []const u8, texturePath: []const u8, replacementTexturePath: 
 	newItem.init(main.worldArena, texturePath, replacementTexturePath, colorTexturePath, colorReplacementTexturePath, id, zon);
 	const result = reverseIndices.getOrPut(main.worldArena.allocator, newItem.id) catch unreachable;
 	if (!result.found_existing) {
-		result.value_ptr.* = @enumFromInt(itemListSize);
+		result.value_ptr.* = @fromBackingInt(itemListSize);
 	}
 	itemDeduplicationMap[itemListSize] = result.value_ptr.*;
 
@@ -1527,7 +1826,7 @@ pub fn registerProceduralItem(assetFolder: []const u8, id: []const u8, zon: ZonE
 		.pixelSources = pixelSources,
 		.pixelSourcesOverlay = pixelSourcesOverlay,
 	});
-	proceduralItemTypeIdToIndex.put(main.worldArena.allocator, idDupe, @enumFromInt(proceduralItemTypeList.items.len - 1)) catch unreachable;
+	proceduralItemTypeIdToIndex.put(main.worldArena.allocator, idDupe, @fromBackingInt(@intCast(proceduralItemTypeList.items.len - 1))) catch unreachable;
 
 	std.log.debug("Registered procedural item: '{s}'", .{id});
 }

@@ -1,8 +1,9 @@
 .{
-	.properties = .{
+	.climate = .{
 		.ocean,
 	},
 	.tags = .{
+		.surface_layer,
 		.palm,
 	},
 	.radius = 500,

@@ -1,11 +1,12 @@
 .{
 	.fogDensity = 1.5,
 	.fogColor = 0xe9f2e2,
-	.properties = .{
+	.climate = .{
 		.hot,
 		.dry,
 	},
 	.tags = .{
+		.surface_layer,
 		.baobab,
 		.cactus,
 	},

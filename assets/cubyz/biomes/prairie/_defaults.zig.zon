@@ -1,8 +1,9 @@
 .{
-	.properties = .{
+	.climate = .{
 		.dry,
 	},
 	.tags = .{
+		.surface_layer,
 		.oak,
 	},
 	.minHeightLimit = 7,

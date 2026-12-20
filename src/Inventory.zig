@@ -23,7 +23,7 @@ const ProceduralItemTypeIndex = main.items.ProceduralItemTypeIndex;
 pub const InventoryId = enum(u32) { _ };
 
 pub const client = struct { // MARK: client
-	var maxId: InventoryId = @enumFromInt(0);
+	var maxId: InventoryId = @fromBackingInt(0);
 	var freeIdList: main.List(InventoryId) = .empty;
 	var serverToClientMap: std.AutoHashMap(InventoryId, Inventory) = undefined;
 
@@ -32,18 +32,19 @@ pub const client = struct { // MARK: client
 	}
 
 	pub fn deinit() void {
-		std.debug.assert(freeIdList.items.len == @intFromEnum(maxId)); // leak
+		std.debug.assert(freeIdList.items.len == @backingInt(maxId)); // leak
 		freeIdList.clearAndFree(main.globalAllocator);
 		serverToClientMap.deinit();
 	}
 
 	fn nextId() InventoryId {
+		sync.threadContext.assertCorrectContext(.client);
 		main.sync.client.mutex.lock();
 		defer main.sync.client.mutex.unlock();
 		if (freeIdList.popOrNull()) |id| {
 			return id;
 		}
-		defer maxId = @enumFromInt(@intFromEnum(maxId) + 1);
+		defer maxId = @fromBackingInt(@backingInt(maxId) + 1);
 		return maxId;
 	}
 
@@ -54,16 +55,19 @@ pub const client = struct { // MARK: client
 	}
 
 	pub fn mapServerId(serverId: InventoryId, inventory: Inventory) void {
+		sync.threadContext.assertCorrectContext(.client);
 		main.sync.client.mutex.assertLocked();
 		serverToClientMap.put(serverId, inventory) catch unreachable;
 	}
 
 	pub fn unmapServerId(serverId: InventoryId, clientId: InventoryId) void {
+		sync.threadContext.assertCorrectContext(.client);
 		main.sync.client.mutex.assertLocked();
 		std.debug.assert(serverToClientMap.fetchRemove(serverId).?.value.id == clientId);
 	}
 
 	pub fn unmapServerIdByClientId(clientId: InventoryId) void {
+		sync.threadContext.assertCorrectContext(.client);
 		main.sync.client.mutex.assertLocked();
 		const serverId = blk: {
 			var it = serverToClientMap.iterator();
@@ -76,11 +80,13 @@ pub const client = struct { // MARK: client
 	}
 
 	fn getInventory(serverId: InventoryId) ?Inventory {
+		sync.threadContext.assertCorrectContext(.client);
 		main.sync.client.mutex.assertLocked();
 		return serverToClientMap.get(serverId);
 	}
 
 	fn getInventoryByClientId(clientId: InventoryId) ?Inventory {
+		sync.threadContext.assertCorrectContext(.client);
 		main.sync.client.mutex.assertLocked();
 		var it = serverToClientMap.valueIterator();
 		while (it.next()) |inv| {
@@ -157,7 +163,7 @@ pub const server = struct { // MARK: server
 	};
 
 	var inventories: main.utils.VirtualList(ServerInventory, 1 << 24) = undefined;
-	var maxId: InventoryId = @enumFromInt(0);
+	var maxId: InventoryId = @fromBackingInt(0);
 	var freeIdList: main.List(InventoryId) = .empty;
 	var inventoryCreationMutex: main.utils.Mutex = .{};
 
@@ -171,10 +177,10 @@ pub const server = struct { // MARK: server
 				std.log.err("Leaked inventory with source {}", .{inv.source});
 			}
 		}
-		std.debug.assert(freeIdList.items.len == @intFromEnum(maxId)); // leak
+		std.debug.assert(freeIdList.items.len == @backingInt(maxId)); // leak
 		freeIdList.clearAndFree(main.globalAllocator);
 		inventories.deinit();
-		maxId = @enumFromInt(0);
+		maxId = @fromBackingInt(0);
 	}
 
 	pub fn disconnectUser(user: *main.server.User) void {
@@ -192,7 +198,7 @@ pub const server = struct { // MARK: server
 		if (freeIdList.popOrNull()) |id| {
 			return id;
 		}
-		defer maxId = @enumFromInt(@intFromEnum(maxId) + 1);
+		defer maxId = @fromBackingInt(@backingInt(maxId) + 1);
 		_ = inventories.addOne();
 		return maxId;
 	}
@@ -206,7 +212,7 @@ pub const server = struct { // MARK: server
 		inventoryCreationMutex.lock();
 		defer inventoryCreationMutex.unlock();
 		const inventory = ServerInventory.init(len, source, .externallyManaged, callbacks);
-		inventories.items()[@intFromEnum(inventory.inv.id)] = inventory;
+		inventories.items()[@backingInt(inventory.inv.id)] = inventory;
 		inventory.inv.fromBytes(data);
 		return inventory.inv.id;
 	}
@@ -214,20 +220,20 @@ pub const server = struct { // MARK: server
 	pub fn destroyExternallyManagedInventory(invId: InventoryId) void {
 		switch (sync.threadContext) {
 			.server => {},
-			.chunkDeiniting => std.debug.assert(inventories.items()[@intFromEnum(invId)].users.items.len == 0), // There should be no users here, since chunks shouldn't be deinited while players are still interacting with them.
+			.chunkDeiniting => std.debug.assert(inventories.items()[@backingInt(invId)].users.items.len == 0), // There should be no users here, since chunks shouldn't be deinited while players are still interacting with them.
 			else => unreachable,
 		}
-		std.debug.assert(inventories.items()[@intFromEnum(invId)].managed == .externallyManaged);
+		std.debug.assert(inventories.items()[@backingInt(invId)].managed == .externallyManaged);
 
 		inventoryCreationMutex.lock();
 		defer inventoryCreationMutex.unlock();
-		inventories.items()[@intFromEnum(invId)].deinit();
+		inventories.items()[@backingInt(invId)].deinit();
 	}
 
 	pub fn destroyAndDropExternallyManagedInventory(invId: InventoryId, pos: Vec3i) void {
 		sync.threadContext.assertCorrectContext(.server);
-		std.debug.assert(inventories.items()[@intFromEnum(invId)].managed == .externallyManaged);
-		const inv = &inventories.items()[@intFromEnum(invId)];
+		std.debug.assert(inventories.items()[@backingInt(invId)].managed == .externallyManaged);
+		const inv = &inventories.items()[@backingInt(invId)];
 		for (inv.inv._items) |*itemStack| {
 			if (itemStack.amount == 0) continue;
 			main.server.world.?.drop(
@@ -295,8 +301,8 @@ pub const server = struct { // MARK: server
 		const inventory = ServerInventory.init(len, source, .internallyManaged, callbacks);
 		inventoryCreationMutex.unlock();
 
-		inventories.items()[@intFromEnum(inventory.inv.id)] = inventory;
-		inventories.items()[@intFromEnum(inventory.inv.id)].addUser(user, clientId);
+		inventories.items()[@backingInt(inventory.inv.id)] = inventory;
+		inventories.items()[@backingInt(inventory.inv.id)].addUser(user, clientId);
 
 		switch (source) {
 			.blockInventory => unreachable, // Should be loaded by the block entity
@@ -310,13 +316,13 @@ pub const server = struct { // MARK: server
 	pub fn closeInventory(user: *main.server.User, clientId: InventoryId) !void {
 		sync.threadContext.assertCorrectContext(.server);
 		const serverId = user.inventoryClientToServerIdMap.get(clientId) orelse return error.InventoryNotFound;
-		inventories.items()[@intFromEnum(serverId)].removeUser(user, clientId);
+		inventories.items()[@backingInt(serverId)].removeUser(user, clientId);
 	}
 
 	pub fn getInventory(user: *main.server.User, clientId: InventoryId) ?Inventory {
 		sync.threadContext.assertCorrectContext(.server);
 		const serverId = user.inventoryClientToServerIdMap.get(clientId) orelse return null;
-		return inventories.items()[@intFromEnum(serverId)].inv;
+		return inventories.items()[@backingInt(serverId)].inv;
 	}
 
 	pub fn getInventoryFromSource(source: Source) ?Inventory {
@@ -333,20 +339,20 @@ pub const server = struct { // MARK: server
 
 	pub fn getInventoryFromId(serverId: InventoryId) Inventory {
 		sync.threadContext.assertCorrectContext(.server);
-		return inventories.items()[@intFromEnum(serverId)].inv;
+		return inventories.items()[@backingInt(serverId)].inv;
 	}
 
 	pub fn getServerInventory(serverId: InventoryId) ServerInventory {
 		sync.threadContext.assertCorrectContext(.server);
-		return inventories.items()[@intFromEnum(serverId)];
+		return inventories.items()[@backingInt(serverId)];
 	}
 
 	pub fn clearPlayerInventory(user: *main.server.User) void {
 		sync.threadContext.assertCorrectContext(.server);
 		var inventoryIdIterator = user.inventoryClientToServerIdMap.valueIterator();
 		while (inventoryIdIterator.next()) |inventoryId| {
-			if (inventories.items()[@intFromEnum(inventoryId.*)].source == .playerInventory) {
-				sync.server.executeCommand(.{.clear = .{.inv = inventories.items()[@intFromEnum(inventoryId.*)].inv}}, null);
+			if (inventories.items()[@backingInt(inventoryId.*)].source == .playerInventory) {
+				sync.server.executeCommand(.{.clear = .{.inv = inventories.items()[@backingInt(inventoryId.*)].inv}}, null);
 			}
 		}
 	}
@@ -356,8 +362,8 @@ pub const server = struct { // MARK: server
 		sync.threadContext.assertCorrectContext(.server);
 		var inventoryIdIterator = user.inventoryClientToServerIdMap.valueIterator();
 		outer: while (inventoryIdIterator.next()) |inventoryId| {
-			if (inventories.items()[@intFromEnum(inventoryId.*)].source == .playerInventory) {
-				const inv = inventories.items()[@intFromEnum(inventoryId.*)].inv;
+			if (inventories.items()[@backingInt(inventoryId.*)].source == .playerInventory) {
+				const inv = inventories.items()[@backingInt(inventoryId.*)].inv;
 				for (inv._items, 0..) |invStack, slot| {
 					if (std.meta.eql(invStack.item, itemStack.item)) {
 						const amount = @min(itemStack.item.stackSize() - invStack.amount, itemStack.amount);
@@ -453,6 +459,16 @@ pub const ClientInventory = struct { // MARK: ClientInventory
 		main.sync.client.executeCommand(.{.depositOrSwap = .{.dest = .{.inv = dest.super, .slot = destSlot}, .source = .{.inv = carried.super, .slot = 0}}});
 	}
 
+	pub fn swap(source: ClientInventory, sourceSlot: u32, dest: ClientInventory, destSlot: u32) void {
+		if (source.type == .creative) {
+			dest.fillFromCreative(destSlot, source.getItem(sourceSlot));
+			return;
+		}
+		std.debug.assert(source.type == .serverShared);
+		std.debug.assert(dest.type == .serverShared);
+		main.sync.client.executeCommand(.{.swap = .{.dest = .{.inv = dest.super, .slot = destSlot}, .source = .{.inv = source.super, .slot = sourceSlot}}});
+	}
+
 	pub fn deposit(dest: ClientInventory, destSlot: u32, source: ClientInventory, sourceSlot: u32, amount: u16) void {
 		if (source.type == .creative) {
 			std.debug.assert(dest.type == .serverShared);
@@ -538,14 +554,92 @@ pub const ClientInventory = struct { // MARK: ClientInventory
 		main.sync.client.executeCommand(.{.craftProceduralItem = .init(destinations, workbenchInv)});
 	}
 
+	const SortOptions = struct {
+		ignoredSlotCount: usize,
+	};
+
+	pub fn sortItems(source: ClientInventory, options: SortOptions) void {
+		compressItems(source, options);
+		const inventorySize: usize = source.super.size() - options.ignoredSlotCount;
+		var sortList = main.ListManaged(usize).init(main.stackAllocator);
+		defer sortList.deinit();
+		var intermediaryList = main.ListManaged(usize).init(main.stackAllocator);
+		defer intermediaryList.deinit();
+		for (0..inventorySize) |i| {
+			sortList.append(i + options.ignoredSlotCount);
+			intermediaryList.append(i + options.ignoredSlotCount);
+		}
+		const ctx: SortContext = .{.inv = source, .sortlist = sortList};
+		std.sort.insertion(usize, sortList.items, ctx, SortContext.lessThan);
+		for (0..inventorySize) |i| {
+			if (sortList.items[i] == intermediaryList.items[i]) continue;
+			var previousIndex: usize = i;
+			var checkedIndex = sortList.items[i] - options.ignoredSlotCount;
+			while (checkedIndex != i) {
+				main.sync.client.executeCommand(.{.depositOrSwap = .{
+					.dest = .{.inv = source.super, .slot = @intCast(previousIndex + options.ignoredSlotCount)},
+					.source = .{.inv = source.super, .slot = @intCast(checkedIndex + options.ignoredSlotCount)},
+				}});
+				std.mem.swap(usize, &intermediaryList.items[previousIndex], &intermediaryList.items[checkedIndex]);
+				previousIndex = checkedIndex;
+				checkedIndex = sortList.items[checkedIndex] - options.ignoredSlotCount;
+			}
+		}
+	}
+
+	pub fn compressItems(source: ClientInventory, options: SortOptions) void {
+		for (source.super._items, 0..) |invStack, slot| {
+			if (invStack.item != .baseItem) continue;
+			if (slot < options.ignoredSlotCount) continue;
+			for (source.super._items, 0..) |checkedInvStack, checkedSlot| {
+				if (checkedInvStack.item != .baseItem) continue;
+				if (checkedSlot < slot) continue;
+				if (checkedSlot < options.ignoredSlotCount) continue;
+				if (!std.meta.eql(checkedInvStack.item, invStack.item)) continue;
+				if (checkedInvStack.item.baseItem.stackSize() == checkedInvStack.amount) continue;
+				main.sync.client.executeCommand(.{.deposit = .{.dest = .{.inv = source.super, .slot = @intCast(checkedSlot)}, .source = .{.inv = source.super, .slot = @intCast(slot)}, .amount = checkedInvStack.item.stackSize()}});
+			}
+		}
+	}
+
+	const SortContext = struct {
+		inv: ClientInventory,
+		sortlist: main.ListManaged(usize),
+
+		pub fn lessThan(ctx: @This(), a: usize, b: usize) bool {
+			const itemA: Item = ctx.inv.getItem(a);
+			const itemB: Item = ctx.inv.getItem(b);
+			// Sorts between ProceduralItems and Baseitems
+			// Then by Id
+			// then by the items properties (eg; durability, ammount, dps)
+			if (itemA == .null) return false;
+			if (itemB == .null) return true;
+			if ((itemA != .proceduralItem) and (itemB == .proceduralItem)) return false;
+			if ((itemA == .proceduralItem) and (itemB != .proceduralItem)) return true;
+			if (!std.mem.eql(u8, itemA.id().?, itemB.id().?)) return std.mem.lessThan(u8, itemA.id().?, itemB.id().?);
+			if ((itemA == .proceduralItem) and (itemB == .proceduralItem)) {
+				const itemADps: f32 = itemA.proceduralItem.getProperty(.damage)*itemA.proceduralItem.getProperty(.swingSpeed);
+				const itemBDps: f32 = itemB.proceduralItem.getProperty(.damage)*itemB.proceduralItem.getProperty(.swingSpeed);
+				if (itemADps < itemBDps) return true;
+				if (itemADps > itemBDps) return false;
+				const itemADurabilityPercent: f32 = @as(f32, @floatFromInt(itemA.proceduralItem.durability))/itemA.proceduralItem.getProperty(.maxDurability);
+				const itemBDurabilityPercent: f32 = @as(f32, @floatFromInt(itemB.proceduralItem.durability))/itemB.proceduralItem.getProperty(.maxDurability);
+				if (itemADurabilityPercent > itemBDurabilityPercent) return true;
+				if (itemADurabilityPercent < itemBDurabilityPercent) return false;
+			}
+
+			return (ctx.inv.getAmount(a) > ctx.inv.getAmount(b));
+		}
+	};
+
 	pub fn placeBlock(self: ClientInventory, slot: u32) void {
 		std.debug.assert(self.type == .serverShared);
-		main.renderer.MeshSelection.placeBlock(self, slot);
+		main.renderer.mesh_selection.placeBlock(self, slot);
 	}
 
 	pub fn breakBlock(self: ClientInventory, slot: u32, deltaTime: f64) void {
 		std.debug.assert(self.type == .serverShared);
-		main.renderer.MeshSelection.breakBlock(self, slot, deltaTime);
+		main.renderer.mesh_selection.breakBlock(self, slot, deltaTime);
 	}
 
 	pub fn size(self: ClientInventory) usize {
@@ -770,7 +864,8 @@ pub const Inventories = struct { // MARK: Inventories
 	pub fn fromBytes(allocator: NeverFailingAllocator, reader: *BinaryReader, side: sync.Side, user: ?*main.server.User) !Inventories {
 		const inventoryCount = try reader.readVarInt(usize);
 		if (inventoryCount == 0) return error.Invalid;
-		if (inventoryCount*@sizeOf(InventoryId) >= reader.remaining.len) return error.Invalid;
+		const countBytes = std.math.mul(usize, inventoryCount, @sizeOf(InventoryId)) catch return error.Invalid;
+		if (countBytes > reader.remaining.len) return error.Invalid;
 
 		const inventories = allocator.alloc(Inventory, inventoryCount);
 		errdefer allocator.free(inventories);

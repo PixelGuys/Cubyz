@@ -1,7 +1,7 @@
 const std = @import("std");
 
 const main = @import("main");
-const Player = main.game.Player;
+const player = main.game.player;
 const ItemStack = main.items.ItemStack;
 const Vec2f = main.vec.Vec2f;
 const Texture = main.graphics.Texture;
@@ -30,25 +30,36 @@ pub var window = GuiWindow{
 const padding: f32 = 8;
 
 var craftingIcon: Texture = undefined;
+var sortIcon: Texture = undefined;
 
 pub fn init() void {
 	craftingIcon = Texture.initFromFile("assets/cubyz/ui/inventory/crafting_icon.png");
+	sortIcon = Texture.initFromFile("assets/cubyz/ui/inventory/sort_icon.png");
 }
 
 pub fn deinit() void {
 	craftingIcon.deinit();
+	sortIcon.deinit();
 }
 
 var itemSlots: [20]*ItemSlot = undefined;
 
+fn sortItems() void {
+	const target = main.game.player.inventory;
+	target.sortItems(.{.ignoredSlotCount = 12});
+}
+
 pub fn onOpen() void {
+	window.titleBar = HorizontalList.init();
+	window.titleBar.?.add(Button.initIcon(.{0, 0}, .{16, 16}, sortIcon, .{.onAction = .init(sortItems), .hideBackground = true, .border = 0}));
+
 	const list = VerticalList.init(.{padding, padding + 16}, 300, 0);
 	// Some miscellanious slots and buttons:
 	// TODO: armor slots, backpack slot + stack-based backpack inventory, other items maybe?
 	{
 		const row = HorizontalList.init();
 		blk: {
-			row.add(GuiComponent.BagSlot.init(.{0, 0}, main.entity.components.@"cubyz:bag".client.getBag(main.game.Player.id) orelse break :blk));
+			row.add(GuiComponent.BagSlot.init(.{0, 0}, main.entity.components.@"cubyz:bag".client.getBag(main.game.player.id) orelse break :blk));
 		}
 		row.add(Button.initIcon(.{32, 0}, .{32, 32}, craftingIcon, .{.onAction = gui.openWindowCallback("inventory_crafting")}));
 		list.add(row);
@@ -57,7 +68,7 @@ pub fn onOpen() void {
 		const row = HorizontalList.init();
 		for (0..10) |x| {
 			const index: usize = 12 + y*10 + x;
-			const slot = ItemSlot.init(.{0, 0}, Player.inventory, @intCast(index), .default, .normal);
+			const slot = ItemSlot.init(.{0, 0}, player.inventory, @intCast(index), .default, .normal);
 			itemSlots[index - 12] = slot;
 			row.add(slot);
 		}
@@ -73,4 +84,5 @@ pub fn onClose() void {
 	if (window.rootComponent) |*comp| {
 		comp.deinit();
 	}
+	window.titleBar.?.deinit();
 }

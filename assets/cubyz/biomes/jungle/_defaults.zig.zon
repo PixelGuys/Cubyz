@@ -5,12 +5,13 @@
 	.smoothBeaches = true,
 	.music = "cubyz:totaldemented/leaves",
 	.roughness = 2,
-	.properties = .{
+	.climate = .{
 		.wet,
 		.hot,
 		.overgrown,
 	},
 	.tags = .{
+		.surface_layer,
 		.mahogany,
 	},
 }

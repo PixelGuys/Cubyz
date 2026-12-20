@@ -1,7 +1,10 @@
 .{
 	.chance = 0,
-	.properties = .{
+	.climate = .{
 		.ocean,
+	},
+	.tags = .{
+		.surface_layer,
 	},
 	.music = "cubyz:totaldemented/tides",
 }

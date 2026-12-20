@@ -1,7 +1,7 @@
 const std = @import("std");
 
 const main = @import("main");
-const Compression = main.utils.Compression;
+const utils = main.utils;
 const ZonElement = main.ZonElement;
 const vec = main.vec;
 const Vec3i = vec.Vec3i;
@@ -31,7 +31,7 @@ pub const BlueprintCompression = enum(u16) {
 	deflate,
 };
 
-pub const Blueprint = struct {
+pub const Blueprint = struct { // MARK: Blueprint
 	blocks: Array3D(Block),
 
 	pub fn init(allocator: NeverFailingAllocator) Blueprint {
@@ -129,15 +129,22 @@ pub const Blueprint = struct {
 		return .{.success = self};
 	}
 
-	pub const PasteMode = enum { all, degradable };
+	pub const PasteOptions = packed struct {
+		mode: Mode = .all,
+		preserveVoid: bool = true,
 
-	pub fn pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, mode: PasteMode) void {
-		switch (mode) {
-			inline else => |comptimeMode| _pasteInGeneration(self, pos, chunk, comptimeMode),
+		pub const Mode = enum(u1) { all, degradable };
+	};
+
+	pub fn pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, options: PasteOptions) void {
+		switch (options) {
+			inline else => |comptimeOptions| _pasteInGeneration(self, pos, chunk, comptimeOptions),
 		}
 	}
 
-	fn _pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, comptime mode: PasteMode) void {
+	fn _pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, comptime options: PasteOptions) void {
+		std.debug.assert(options.preserveVoid == false);
+
 		const indexEndX: i32 = @min(@as(i32, chunk.super.width) - pos[0], @as(i32, @intCast(self.blocks.width)));
 		const indexEndY: i32 = @min(@as(i32, chunk.super.width) - pos[1], @as(i32, @intCast(self.blocks.depth)));
 		const indexEndZ: i32 = @min(@as(i32, chunk.super.width) - pos[2], @as(i32, @intCast(self.blocks.height)));
@@ -155,7 +162,7 @@ pub const Blueprint = struct {
 					const chunkX = indexX + pos[0];
 					const chunkY = indexY + pos[1];
 					const chunkZ = indexZ + pos[2];
-					switch (mode) {
+					switch (options.mode) {
 						.all => chunk.updateBlockInGeneration(chunkX, chunkY, chunkZ, block),
 						.degradable => chunk.updateBlockIfDegradable(chunkX, chunkY, chunkZ, block),
 					}
@@ -164,11 +171,13 @@ pub const Blueprint = struct {
 		}
 	}
 
-	pub const PasteFlags = struct {
-		preserveVoid: bool = false,
-	};
+	pub fn paste(self: Blueprint, pos: Vec3i, options: PasteOptions) void {
+		switch (options) {
+			inline else => |comptimeOptions| _paste(self, pos, comptimeOptions),
+		}
+	}
 
-	pub fn paste(self: Blueprint, pos: Vec3i, flags: PasteFlags) void {
+	fn _paste(self: Blueprint, pos: Vec3i, comptime options: PasteOptions) void {
 		const startX = pos[0];
 		const startY = pos[1];
 		const startZ = pos[2];
@@ -183,8 +192,14 @@ pub const Blueprint = struct {
 					const worldZ = startZ +% @as(i32, @intCast(z));
 
 					const block = self.blocks.get(x, y, z);
-					if (block.typ != voidType or flags.preserveVoid) {
-						_ = main.server.world.?.updateBlock(worldX, worldY, worldZ, block);
+					if (block.typ == voidType and !options.preserveVoid) continue;
+
+					while (true) {
+						const oldBlock = main.server.ServerWorld.getOrGenerateBlock(@intCast(worldX), @intCast(worldY), @intCast(worldZ));
+						if (options.mode == .degradable and !oldBlock.degradable()) break;
+						if (main.server.world.?.cmpxchgBlock(worldX, worldY, worldZ, oldBlock, block, .{.updateNeighbors = false}) == null) {
+							break;
+						}
 					}
 				}
 			}
@@ -328,7 +343,7 @@ pub const Blueprint = struct {
 
 		switch (compression) {
 			.deflate => {
-				const sizeAfterDecompression = try Compression.inflateTo(decompressedData, data);
+				const sizeAfterDecompression = try utils.compression.inflateTo(decompressedData, data);
 				std.debug.assert(sizeAfterDecompression == decompressedDataSizeBytes);
 			},
 		}
@@ -338,7 +353,7 @@ pub const Blueprint = struct {
 		const compressionMode: BlueprintCompression = .deflate;
 		switch (compressionMode) {
 			.deflate => {
-				return .{.mode = .deflate, .data = Compression.deflate(allocator, decompressedData, .default)};
+				return .{.mode = .deflate, .data = utils.compression.deflate(allocator, decompressedData, .default)};
 			},
 		}
 	}
@@ -384,7 +399,7 @@ pub const Pattern = struct {
 			var blockId = specifier;
 			var weight: f32 = 1.0;
 
-			if (std.mem.containsAtLeastScalar(u8, specifier, 1, weightSeparator)) {
+			if (std.mem.containsAtLeastScalar(u8, specifier, weightSeparator, 1)) {
 				var iterator = std.mem.splitScalar(u8, specifier, weightSeparator);
 				const weightString = iterator.first();
 				blockId = iterator.rest();
@@ -414,7 +429,7 @@ pub const Pattern = struct {
 	}
 };
 
-pub const Mask = struct {
+pub const Mask = struct { // MARK: Mask
 	const AndList = List(Entry);
 	const OrList = List(AndList);
 
@@ -436,17 +451,17 @@ pub const Mask = struct {
 			blockProperty: Property,
 
 			const Property = blk: {
-				var fieldNames: [@typeInfo(Block).@"struct".decls.len][]const u8 = undefined;
-				var fieldValues: [@typeInfo(Block).@"struct".decls.len]u8 = undefined;
+				var fieldNames: [@typeInfo(Block).@"struct".decl_names.len][]const u8 = undefined;
+				var fieldValues: [@typeInfo(Block).@"struct".decl_names.len]u8 = undefined;
 				var count = 0;
 
 				for (std.meta.declarations(Block)) |decl| {
-					const declInfo = @typeInfo(@TypeOf(@field(Block, decl.name)));
+					const declInfo = @typeInfo(@TypeOf(@field(Block, decl)));
 					if (declInfo != .@"fn") continue;
 					if (declInfo.@"fn".return_type != bool) continue;
-					if (declInfo.@"fn".params.len != 1) continue;
+					if (declInfo.@"fn".param_types.len != 1) continue;
 
-					fieldNames[count] = decl.name;
+					fieldNames[count] = decl;
 					fieldValues[count] = count;
 					count += 1;
 				}
@@ -553,14 +568,14 @@ pub const Mask = struct {
 };
 
 fn parseBlockLike(block: []const u8) error{ DataParsingFailed, IdParsingFailed }!Mask.Entry.Inner {
-	if (@import("builtin").is_test) return try Test.parseBlockLikeTest(block);
+	if (@import("builtin").is_test) return try @"test".parseBlockLikeTest(block);
 	const typ = main.blocks.getBlockById(block) catch return error.IdParsingFailed;
 	const dataNullable = main.blocks.getBlockData(block) catch return error.DataParsingFailed;
 	if (dataNullable) |data| return .{.block = .{.typ = typ, .data = data}};
 	return .{.blockType = typ};
 }
 
-const Test = struct {
+const @"test" = struct {
 	var parseBlockLikeTest: *const @TypeOf(parseBlockLike) = &defaultParseBlockLike;
 
 	fn defaultParseBlockLike(_: []const u8) !Mask.Entry.Inner {
@@ -586,8 +601,8 @@ const Test = struct {
 };
 
 test "Mask match block type with any data" {
-	Test.parseBlockLikeTest = &Test.@"parseBlockLike 1 null";
-	defer Test.parseBlockLikeTest = &Test.defaultParseBlockLike;
+	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike 1 null";
+	defer @"test".parseBlockLikeTest = &@"test".defaultParseBlockLike;
 
 	const mask = try Mask.initFromString(main.heap.testingAllocator, "addon:dummy");
 	defer mask.deinit(main.heap.testingAllocator);
@@ -598,43 +613,43 @@ test "Mask match block type with any data" {
 }
 
 test "Mask empty negative case" {
-	Test.parseBlockLikeTest = &Test.@"parseBlockLike 1 null";
-	defer Test.parseBlockLikeTest = &Test.defaultParseBlockLike;
+	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike 1 null";
+	defer @"test".parseBlockLikeTest = &@"test".defaultParseBlockLike;
 
 	try std.testing.expectError(error.MissingExpression, Mask.initFromString(main.heap.testingAllocator, ""));
 }
 
 test "Mask half-or negative case" {
-	Test.parseBlockLikeTest = &Test.@"parseBlockLike 1 null";
-	defer Test.parseBlockLikeTest = &Test.defaultParseBlockLike;
+	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike 1 null";
+	defer @"test".parseBlockLikeTest = &@"test".defaultParseBlockLike;
 
 	try std.testing.expectError(error.MissingExpression, Mask.initFromString(main.heap.testingAllocator, "addon:dummy|"));
 }
 
 test "Mask half-or negative case 2" {
-	Test.parseBlockLikeTest = &Test.@"parseBlockLike 1 null";
-	defer Test.parseBlockLikeTest = &Test.defaultParseBlockLike;
+	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike 1 null";
+	defer @"test".parseBlockLikeTest = &@"test".defaultParseBlockLike;
 
 	try std.testing.expectError(error.MissingExpression, Mask.initFromString(main.heap.testingAllocator, "|addon:dummy"));
 }
 
 test "Mask half-and negative case" {
-	Test.parseBlockLikeTest = &Test.@"parseBlockLike 1 null";
-	defer Test.parseBlockLikeTest = &Test.defaultParseBlockLike;
+	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike 1 null";
+	defer @"test".parseBlockLikeTest = &@"test".defaultParseBlockLike;
 
 	try std.testing.expectError(error.MissingExpression, Mask.initFromString(main.heap.testingAllocator, "addon:dummy&"));
 }
 
 test "Mask half-and negative case 2" {
-	Test.parseBlockLikeTest = &Test.@"parseBlockLike 1 null";
-	defer Test.parseBlockLikeTest = &Test.defaultParseBlockLike;
+	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike 1 null";
+	defer @"test".parseBlockLikeTest = &@"test".defaultParseBlockLike;
 
 	try std.testing.expectError(error.MissingExpression, Mask.initFromString(main.heap.testingAllocator, "&addon:dummy"));
 }
 
 test "Mask inverse match block type with any data" {
-	Test.parseBlockLikeTest = &Test.@"parseBlockLike 1 null";
-	defer Test.parseBlockLikeTest = &Test.defaultParseBlockLike;
+	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike 1 null";
+	defer @"test".parseBlockLikeTest = &@"test".defaultParseBlockLike;
 
 	const mask = try Mask.initFromString(main.heap.testingAllocator, "!addon:dummy");
 	defer mask.deinit(main.heap.testingAllocator);
@@ -645,8 +660,8 @@ test "Mask inverse match block type with any data" {
 }
 
 test "Mask match block type with exact data" {
-	Test.parseBlockLikeTest = &Test.@"parseBlockLike 1 1";
-	defer Test.parseBlockLikeTest = &Test.defaultParseBlockLike;
+	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike 1 1";
+	defer @"test".parseBlockLikeTest = &@"test".defaultParseBlockLike;
 
 	const mask = try Mask.initFromString(main.heap.testingAllocator, "addon:dummy");
 	defer mask.deinit(main.heap.testingAllocator);
@@ -657,8 +672,8 @@ test "Mask match block type with exact data" {
 }
 
 test "Mask match type 0 or type 1 with exact data" {
-	Test.parseBlockLikeTest = &Test.@"parseBlockLike foo or bar";
-	defer Test.parseBlockLikeTest = &Test.defaultParseBlockLike;
+	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike foo or bar";
+	defer @"test".parseBlockLikeTest = &@"test".defaultParseBlockLike;
 
 	const mask = try Mask.initFromString(main.heap.testingAllocator, "addon:foo|addon:bar");
 	defer mask.deinit(main.heap.testingAllocator);

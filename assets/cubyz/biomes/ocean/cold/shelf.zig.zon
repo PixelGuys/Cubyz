@@ -1,10 +1,14 @@
 .{
-	.properties = .{
+	.climate = .{
 		.ocean,
+	},
+	.tags = .{
+		.surface_layer,
 	},
 	.radius = 500,
 	.minHeight = -4,
 	.maxHeight = 0,
+	.surfaceLimits = .{null, 64},
 	.chance = 0,
 
 	.interpolation = .linear,

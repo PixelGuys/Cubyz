@@ -119,7 +119,8 @@ pub fn init(parameters: ZonElement) void {
 				.generate = main.meta.castFunctionSelfToAnyopaque(SbbGen.generate),
 				.generationMode = .floor,
 				.hashFunction = undefined,
-				.loadModel = undefined,
+				.loadModel = null,
+				.loadModels = null,
 			},
 			.data = structureData,
 		};

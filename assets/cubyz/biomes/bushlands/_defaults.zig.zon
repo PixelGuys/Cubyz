@@ -1,8 +1,9 @@
 .{
-	.properties = .{
+	.climate = .{
 		.hot,
 	},
 	.tags = .{
+		.surface_layer,
 		.oak,
 		.baobab,
 	},

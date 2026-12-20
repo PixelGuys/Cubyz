@@ -1,5 +1,8 @@
 .{
-	.properties = .{},
+	.climate = .{},
+	.tags = .{
+		.surface_layer,
+	},
 	.radius = 16,
 	.chance = 0,
 	.minHeight = 1500,
@@ -23,11 +26,11 @@
 			.chance = 3,
 		},
 		.{
-			.id = "cubyz:grassland",
+			.id = "cubyz:grassland/base",
 			.chance = 3,
 		},
 		.{
-			.id = "cubyz:rocky_grassland",
+			.id = "cubyz:grassland/rocky",
 			.chance = 24,
 		},
 		.{

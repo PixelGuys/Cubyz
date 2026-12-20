@@ -1,8 +1,11 @@
 .{
-	.properties = .{
+	.climate = .{
 		.hot,
 		.dry,
 		.barren,
+	},
+	.tags = .{
+		.surface_layer,
 	},
 
 	.music = "cubyz:mischol/desert_firefly",

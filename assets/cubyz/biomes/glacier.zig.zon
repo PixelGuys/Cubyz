@@ -1,10 +1,10 @@
 .{
-	.properties = .{
+	.climate = .{
 		.cold,
 		.wet,
 		.barren,
 	},
-	.tags = .{.snowy},
+	.tags = .{.surface_layer, .snowy},
 
 	.music = "cubyz:totaldemented/frigid_feeling",
 

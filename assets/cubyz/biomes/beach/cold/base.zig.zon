@@ -1,6 +1,9 @@
 .{
-	.properties = .{
+	.climate = .{
 		.ocean,
+	},
+	.tags = .{
+		.surface_layer,
 	},
 	.radius = 500,
 	.minHeight = 5,

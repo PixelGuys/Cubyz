@@ -3,8 +3,9 @@
 	.keepOriginalTerrain = 1,
 	.minHeight = 22,
 	.maxHeight = 45,
-	.properties = .{},
+	.climate = .{},
 	.tags = .{
+		.surface_layer,
 		.oak,
 		.pine,
 	},

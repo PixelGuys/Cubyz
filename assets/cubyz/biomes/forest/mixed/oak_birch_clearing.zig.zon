@@ -4,8 +4,9 @@
 	.radius = 32,
 	.minHeight = 22,
 	.maxHeight = 40,
-	.properties = .{},
+	.climate = .{},
 	.tags = .{
+		.surface_layer,
 		.oak,
 	},
 	.minRadius = 20,

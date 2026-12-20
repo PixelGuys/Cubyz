@@ -1,10 +1,11 @@
 .{
-	.properties = .{
+	.climate = .{
 		.mountain,
 		.dry,
 		.hot,
 	},
 	.tags = .{
+		.surface_layer,
 		.oak,
 		.baobab,
 	},

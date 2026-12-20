@@ -30,6 +30,7 @@ pub const stdin_handler = @import("stdin_handler.zig");
 pub const storage = @import("storage.zig");
 pub const permission = @import("permission.zig");
 pub const players = @import("players.zig");
+pub const BlockDrop = @import("BlockDrop.zig");
 
 pub const command = @import("command.zig");
 
@@ -120,7 +121,6 @@ pub const User = struct { // MARK: User
 	loadedChunks: [simulationSize][simulationSize][simulationSize]*SimulationChunk = undefined,
 	lastRenderDistance: u16 = 0,
 	lastPos: Vec3i = @splat(0),
-	gamemode: std.atomic.Value(main.game.Gamemode) = .init(.creative),
 	spawnPos: ?Vec3d = null,
 	worldEditData: WorldEditData = undefined,
 
@@ -159,7 +159,7 @@ pub const User = struct { // MARK: User
 		self.* = .{};
 		self.conn = try Connection.init(manager, ipPort, self);
 		self.@"continue"();
-		network.protocols.handShake.serverSide(self.conn);
+		network.protocols.handshake.serverSide(self.conn);
 		return self;
 	}
 	pub fn @"continue"(self: *User) void {
@@ -191,8 +191,8 @@ pub const User = struct { // MARK: User
 			};
 		}
 
-		main.heap.GarbageCollection.deferredFree(.{.ptr = self, .freeFunction = main.meta.castFunctionSelfToAnyopaque(privateDeinit)});
-		main.heap.GarbageCollection.deferredFree(.{.ptr = self, .freeFunction = main.meta.castFunctionSelfToAnyopaque(pause)});
+		main.heap.garbage_collection.deferredFree(.{.ptr = self, .freeFunction = main.meta.castFunctionSelfToAnyopaque(privateDeinit)});
+		main.heap.garbage_collection.deferredFree(.{.ptr = self, .freeFunction = main.meta.castFunctionSelfToAnyopaque(pause)});
 	}
 	pub fn pause(self: *User) void {
 		self.state = switch (self.state) {
@@ -232,20 +232,23 @@ pub const User = struct { // MARK: User
 		self.jobQueue.deinit();
 	}
 
-	pub fn identifyFromKeysAndName(self: *User, name: []const u8, keys: main.ZonElement) !void {
+	pub fn identifyFromKeysAndName(self: *User, name: []const u8, keys: main.ZonElement, whitelistEnabled: bool) !void {
 		std.debug.assert(self.name.len == 0);
 		self.name = main.globalAllocator.dupe(u8, name);
+		var allowedToJoin = !whitelistEnabled;
 		{
-			const keyBase64 = keys.get([]const u8, @tagName(main.settings.launchConfig.preferredAuthenticationAlgorithm)) orelse return error.PublicKeyNotPresent;
-			self.key = try .initFromBase64(keyBase64, main.settings.launchConfig.preferredAuthenticationAlgorithm);
-			self.newKeyString = main.globalAllocator.print("{s}:{s}", .{@tagName(main.settings.launchConfig.preferredAuthenticationAlgorithm), keyBase64});
+			const keyBase64 = keys.get([]const u8, @tagName(main.settings.launch_config.preferredAuthenticationAlgorithm)) orelse return error.PublicKeyNotPresent;
+			self.key = try .initFromBase64(keyBase64, main.settings.launch_config.preferredAuthenticationAlgorithm);
+			self.newKeyString = main.globalAllocator.print("{s}:{s}", .{@tagName(main.settings.launch_config.preferredAuthenticationAlgorithm), keyBase64});
 		}
 		var foundKey: bool = false;
-		for (std.meta.fieldNames(main.network.authentication.KeyTypeEnum)) |keyTypeName| {
+		for (@typeInfo(main.network.authentication.KeyTypeEnum).@"enum".field_names) |keyTypeName| {
 			const keyBase64 = keys.get([]const u8, keyTypeName) orelse continue;
 			const keyWithType = main.stackAllocator.print("{s}:{s}", .{keyTypeName, keyBase64});
 			defer main.stackAllocator.free(keyWithType);
-			self.playerIndex = main.server.players.lookupIndex(keyWithType) orelse continue;
+			const lookup = main.server.players.lookupIndex(keyWithType) orelse continue;
+			self.playerIndex = lookup.playerIndex;
+			allowedToJoin = !lookup.blocked;
 			foundKey = true;
 			const keyType = std.meta.stringToEnum(main.network.authentication.KeyTypeEnum, keyTypeName).?;
 			if (keyType == self.key) break;
@@ -256,11 +259,21 @@ pub const User = struct { // MARK: User
 			if (main.server.players.isEmpty()) { // Claim the local player
 				std.log.info("Here", .{});
 				self.playerIndex = main.server.players.getLocalPlayerIndex();
+				allowedToJoin = true;
 			} else {
 				const nameEntry = main.stackAllocator.print("name:{s}", .{name});
 				defer main.stackAllocator.free(nameEntry);
-				self.playerIndex = main.server.players.lookupIndex(nameEntry) orelse main.server.players.allocateNewIndex();
+				if (main.server.players.lookupIndex(nameEntry)) |lookup| {
+					self.playerIndex = lookup.playerIndex;
+					allowedToJoin = !lookup.blocked;
+				} else {
+					self.playerIndex = main.server.players.allocateNewIndex();
+				}
 			}
+		}
+		if (!allowedToJoin) {
+			std.log.info("Rejected connection from '{s}' ({s})", .{name, self.newKeyString.?});
+			return error.NotWhitelisted;
 		}
 	}
 
@@ -279,7 +292,7 @@ pub const User = struct { // MARK: User
 
 	var freeId: u32 = 0; // TODO: Use id provided by the ECS.
 	pub fn initPlayer(self: *User) void {
-		self.id = @enumFromInt(freeId);
+		self.id = @fromBackingInt(freeId);
 		freeId += 1;
 
 		world.?.loadPlayer(self) catch {
@@ -294,13 +307,19 @@ pub const User = struct { // MARK: User
 		if (main.entity.components.@"cubyz:bag".server.get(self.id) == null) {
 			main.entity.components.@"cubyz:bag".server.loadEmpty(self.id);
 		}
+		if (main.entity.components.@"cubyz:gamemode".server.get(self.id) == null) {
+			main.entity.components.@"cubyz:gamemode".server.put(self.id, world.?.settings.defaultGamemode);
+		}
 		if (main.entity.components.@"cubyz:permissions".server.get(self.id) == null) {
 			main.entity.components.@"cubyz:permissions".server.loadEmpty(self.id);
-			main.entity.components.@"cubyz:permissions".server.addPermission(self.id, .white, "/command/avatar");
-			main.entity.components.@"cubyz:permissions".server.addPermission(self.id, .white, "/command/help");
 		}
+		main.entity.components.@"cubyz:permissions".server.addToGroup(self.id, permission.Group.default);
+
 		if (self.isLocal) {
-			main.entity.components.@"cubyz:permissions".server.addPermission(self.id, .white, "/");
+			main.entity.components.@"cubyz:permissions".server.addToGroup(self.id, permission.Group.moderator);
+			if (world.?.settings.allowCheats) {
+				main.entity.components.@"cubyz:permissions".server.addPermission(self.id, .white, "/");
+			}
 		}
 
 		self.interpolation.init(@ptrCast(&self.player().pos), @ptrCast(&self.player().vel));
@@ -377,7 +396,7 @@ pub const User = struct { // MARK: User
 		if (vec.lengthSquare(@as(@Vector(3, i64), self.jobQueueLastUpdate.position -% self.lastPos)) > 32*32) {
 			const startTime = main.timestamp();
 			if (self.jobQueueLastUpdate.time.durationTo(startTime).toMilliseconds() > 100 and !self.jobQueueLastUpdate.alreadyInUpdate) {
-				const ResortTaskTask = struct { // MARK: ResortTaskTask
+				const resort_task_task = struct { // MARK: resort_task_task
 					const vtable = utils.ThreadPool.VTable{
 						.getPriority = &getPriority,
 						.isStillNeeded = &isStillNeeded,
@@ -424,7 +443,7 @@ pub const User = struct { // MARK: User
 				return .{
 					.{
 						.cachedPriority = undefined,
-						.vtable = &ResortTaskTask.vtable,
+						.vtable = &resort_task_task.vtable,
 						.self = self,
 					},
 					.hasMoreTasks,
@@ -568,7 +587,7 @@ var restart: bool = true;
 
 var lastTime: std.Io.Timestamp = undefined;
 
-pub var thread: ?std.Thread = null;
+var thread: ?std.Thread = null;
 
 fn init(name: []const u8, singlePlayerPort: ?u16, mode: ServerWorld.Mode) void { // MARK: init()
 	main.heap.allocators.createWorldArena();
@@ -608,9 +627,10 @@ fn init(name: []const u8, singlePlayerPort: ?u16, mode: ServerWorld.Mode) void {
 }
 
 fn deinit() void {
-	connectionManager.pause();
 	main.threadPool.pause();
 	defer main.threadPool.@"continue"();
+
+	connectionManager.pause();
 
 	main.threadPool.unschedulePlayers();
 
@@ -688,7 +708,7 @@ fn update() void { // MARK: update()
 		});
 	}
 	for (userList) |user| {
-		main.network.protocols.entityPosition.send(user.conn, user.player().pos, entityData.items, itemData);
+		main.network.protocols.entity_position.send(user.conn, user.player().pos, entityData.items, itemData);
 	}
 
 	for (userList) |user| {
@@ -696,7 +716,7 @@ fn update() void { // MARK: update()
 		const biomeId = world.?.getBiome(pos[0], pos[1], pos[2]).paletteId;
 		if (biomeId != user.lastSentBiomeId) {
 			user.lastSentBiomeId = biomeId;
-			main.network.protocols.genericUpdate.sendBiome(user.conn, biomeId);
+			main.network.protocols.generic_update.sendBiome(user.conn, biomeId);
 		}
 	}
 
@@ -705,7 +725,17 @@ fn update() void { // MARK: update()
 	}
 }
 
-pub fn startFromNewThread(name: []const u8, port: ?u16, mode: ServerWorld.Mode) void {
+pub fn startAndCreateThread(name: []const u8, port: u16, mode: ServerWorld.Mode) void {
+	thread = std.Thread.spawn(.{}, main.server.startFromNewThread, .{name, port, mode}) catch |err| {
+		std.log.err("Encountered error while starting server thread: {s}", .{@errorName(err)});
+		return;
+	};
+	thread.?.setName(main.io, "Server") catch |err| {
+		std.log.warn("Failed to rename Server thread: {s}", .{@errorName(err)});
+	};
+}
+
+fn startFromNewThread(name: []const u8, port: u16, mode: ServerWorld.Mode) void {
 	main.initThreadLocals();
 	defer main.deinitThreadLocals();
 	startFromExistingThread(name, port, mode);
@@ -745,7 +775,7 @@ pub fn startFromExistingThread(name: []const u8, port: ?u16, mode: ServerWorld.M
 
 		running.store(true, .release);
 		while (running.load(.monotonic)) {
-			main.heap.GarbageCollection.syncPoint();
+			main.heap.garbage_collection.syncPoint();
 			const newTime = main.timestamp();
 			if (lastTime.durationTo(newTime).nanoseconds < updateTime.nanoseconds) {
 				main.io.sleep(newTime.durationTo(lastTime.addDuration(updateTime)), .awake) catch {};
@@ -759,12 +789,15 @@ pub fn startFromExistingThread(name: []const u8, port: ?u16, mode: ServerWorld.M
 	}
 }
 
-pub const StopType = enum { stop, restart };
-pub fn stop(_restart: StopType) void {
-	if (_restart == .restart) {
+pub const StopType = enum { stop, stopAndWait, restart };
+pub fn stop(typ: StopType) void {
+	if (typ == .restart) {
 		restart = true;
 	}
 	running.store(false, .release);
+	if (typ == .stopAndWait) {
+		if (thread) |t| t.join();
+	}
 }
 
 pub fn disconnect(user: *User) void { // MARK: disconnect()
@@ -794,7 +827,7 @@ pub fn removePlayer(user: *User) void { // MARK: removePlayer()
 	// Let the other clients know about that this new one left.
 	const zonArray = main.ZonElement.initArray(main.stackAllocator);
 	defer zonArray.deinit(main.stackAllocator);
-	zonArray.array.append(.{.int = @intFromEnum(user.id)});
+	zonArray.array.append(.{.int = @backingInt(user.id)});
 	const data = zonArray.toStringEfficient(main.stackAllocator, &.{});
 	defer main.stackAllocator.free(data);
 	const userList = getUserList(main.stackAllocator);
@@ -810,7 +843,7 @@ pub fn connect(user: *User) void {
 
 pub fn connectInternal(user: *User) void {
 	user.initPlayer();
-	main.network.protocols.handShake.sendServerPlayerData(user.conn);
+	main.network.protocols.handshake.sendServerPlayerData(user.conn);
 	user.conn.handShakeState.store(.complete, .monotonic);
 
 	// TODO: addEntity(player);

@@ -1,7 +1,10 @@
 .{
-	.properties = .{
+	.climate = .{
 		.cold,
 		.dry,
+	},
+	.tags = .{
+		.surface_layer,
 	},
 	.minHeightLimit = 7,
 	.minHeight = 22,

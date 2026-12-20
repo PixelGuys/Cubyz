@@ -26,7 +26,7 @@ const players = server.players;
 const Palette = main.assets.Palette;
 
 const storage = @import("storage.zig");
-const Gamemode = main.game.Gamemode;
+const Gamemode = main.entity.components.@"cubyz:gamemode".Gamemode;
 
 const BlockUpdateSystem = main.server.BlockUpdateSystem;
 const SimulationChunk = main.server.SimulationChunk;
@@ -35,6 +35,7 @@ pub const Settings = struct {
 	defaultGamemode: Gamemode = .creative,
 	allowCheats: bool = true,
 	testingMode: bool = false,
+	whitelistEnabled: std.atomic.Value(bool) = .init(false),
 	seed: u64 = undefined,
 
 	pub const defaults: Settings = .{};
@@ -45,18 +46,20 @@ pub const Settings = struct {
 				std.log.err("Cannot load world. World has no seed!", .{});
 				return error.NoSeed;
 			},
-			.defaultGamemode = std.meta.stringToEnum(main.game.Gamemode, zon.get([]const u8, "defaultGamemode") orelse @tagName(defaults.defaultGamemode)) orelse defaults.defaultGamemode,
+			.defaultGamemode = std.meta.stringToEnum(Gamemode, zon.get([]const u8, "defaultGamemode") orelse @tagName(defaults.defaultGamemode)) orelse defaults.defaultGamemode,
 			.allowCheats = zon.get(bool, "allowCheats") orelse defaults.allowCheats,
 			.testingMode = zon.get(bool, "testingMode") orelse defaults.testingMode,
+			.whitelistEnabled = .init(zon.get(bool, "whitelistEnabled") orelse defaults.whitelistEnabled.load(.monotonic)),
 		};
 	}
 
-	pub fn toZon(self: Settings, allocator: NeverFailingAllocator) ZonElement {
+	pub fn toZon(self: *const Settings, allocator: NeverFailingAllocator) ZonElement {
 		const zon = main.ZonElement.initObject(allocator);
 
 		zon.put("defaultGamemode", @tagName(self.defaultGamemode));
 		zon.put("allowCheats", self.allowCheats);
 		zon.put("testingMode", self.testingMode);
+		zon.put("whitelistEnabled", self.whitelistEnabled.load(.monotonic));
 		zon.put("seed", self.seed);
 
 		return zon;
@@ -161,9 +164,9 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 		}
 		const ch = SimulationChunk.initAndIncreaseRefCount(pos);
 		ch.increaseRefCount();
-		ch.increaseRefCount();
 		simulationChunkHashMap.put(pos, ch) catch unreachable;
 		mutex.unlock();
+		ch.increaseRefCount();
 		ChunkLoadTask.scheduleAndDecreaseRefCount(pos, .{.simulationChunk = ch});
 		return ch;
 	}
@@ -297,12 +300,12 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 			const map = terrain.LightMap.getOrGenerateFragment(self.pos.wx, self.pos.wy, self.pos.voxelSize);
 			if (self.source) |source| {
 				const user = server.getUserByIndex(source) orelse return;
-				if (user.connected.load(.monotonic)) main.network.protocols.lightMapTransmission.sendLightMap(user.conn, map);
+				if (user.connected.load(.monotonic)) main.network.protocols.light_map_transmission.sendLightMap(user.conn, map);
 			} else {
 				const userList = server.getUserList(main.stackAllocator);
 				defer main.stackAllocator.free(userList);
 				for (userList) |user| {
-					main.network.protocols.lightMapTransmission.sendLightMap(user.conn, map);
+					main.network.protocols.light_map_transmission.sendLightMap(user.conn, map);
 				}
 			}
 		}
@@ -349,7 +352,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 		switch (source) {
 			.player => |player| {
 				const user = server.getUserByIndex(player) orelse return;
-				main.network.protocols.chunkTransmission.sendChunk(user.conn, ch);
+				main.network.protocols.chunk_transmisison.sendChunk(user.conn, ch);
 				ch.decreaseRefCount();
 			},
 			.simulationChunk => |simulationChunk| {
@@ -382,7 +385,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 			@as(usize, @intCast(pos.wz -% region.pos.wz))/pos.voxelSize/chunk.chunkSize,
 		)) |data| blk: { // Load chunk from file:
 			defer main.stackAllocator.free(data);
-			storage.ChunkCompression.loadChunk(&ch.super, .server, data) catch {
+			storage.chunk_compression.loadChunk(&ch.super, .server, data) catch {
 				std.log.err("Storage for chunk {} in region file at {} is corrupted", .{pos, region.pos});
 				break :blk;
 			};
@@ -425,6 +428,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 };
 
 pub const worldDataVersion: u32 = 5;
+pub const defaultTickSpeed: u32 = 12;
 
 pub const ServerWorld = struct { // MARK: ServerWorld
 	itemDropManager: ItemDropManager = undefined,
@@ -440,9 +444,10 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 	milliTime: std.Io.Timestamp,
 	lastUpdateTime: std.Io.Timestamp,
 	lastUnimportantDataSent: std.Io.Timestamp,
+	lastItemDropSaveTime: std.Io.Timestamp,
 	doGameTimeCycle: bool = true,
 
-	tickSpeed: std.atomic.Value(u32) = .init(12),
+	tickSpeed: std.atomic.Value(u32) = .init(defaultTickSpeed),
 
 	settings: Settings = undefined,
 
@@ -478,6 +483,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			.lastUpdateTime = main.timestamp(),
 			.milliTime = main.timestamp(),
 			.lastUnimportantDataSent = main.timestamp(),
+			.lastItemDropSaveTime = main.timestamp(),
 			.path = main.globalAllocator.dupe(u8, path),
 			.chunkUpdateQueue = .init(main.globalAllocator, 256),
 			.regionUpdateQueue = .init(main.globalAllocator, 256),
@@ -510,13 +516,12 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.entityComponentPalette = try loadPalette(arena, path, "entity_component_palette", null);
 		errdefer self.entityComponentPalette.deinit();
 
-		errdefer main.assets.unloadAssets();
-
 		const worldData = try dir.readToZon(arena, "world.zig.zon");
 		try self.loadWorldConfig(arena, dir, worldData);
 		try players.loadPlayerLoginInfo(dir, self.path, worldData.get(usize, "localPlayer") orelse 0);
 
 		try main.assets.loadWorldAssets(arena.print("{s}/saves/{s}/assets/", .{files.cubyzDirStr(), path}), self.blockPalette, self.itemPalette, self.proceduralItemPalette, self.biomePalette, self.entityModelPalette, self.entityComponentPalette);
+		errdefer main.assets.unloadAssets();
 		// Store the block palette now that everything is loaded.
 		try dir.writeZon("palette.zig.zon", self.blockPalette.storeToZon(arena));
 		try dir.writeZon("item_palette.zig.zon", self.itemPalette.storeToZon(arena));
@@ -528,7 +533,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.chunkManager = try ChunkManager.init(self, worldData.getChild("generatorSettings"));
 		errdefer self.chunkManager.deinit();
 
-		try permission.loadGroups(try dir.openIterableDir("groups"));
+		try permission.loadGroups(try dir.openIterableDir("permission"), self.path);
 		std.debug.assert(main.entityModel.getById("cubyz:missing") != null);
 
 		return self;
@@ -649,7 +654,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.spawn = worldData.get(Vec3i, "spawn") orelse .{0, 0, 0};
 		self.biomeChecksum = worldData.get(i64, "biomeChecksum") orelse 0;
 		self.name = main.globalAllocator.dupe(u8, worldData.get([]const u8, "name") orelse self.path);
-		self.tickSpeed = .init(worldData.get(u32, "tickSpeed") orelse 12);
+		self.tickSpeed = .init(worldData.get(u32, "tickSpeed") orelse defaultTickSpeed);
 	}
 
 	pub fn saveWorldConfig(self: *ServerWorld) !void {
@@ -665,6 +670,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		worldData.put("name", self.name);
 		worldData.put("lastUsedTime", std.Io.Clock.Timestamp.now(main.io, .real).raw.toMilliseconds());
 		worldData.put("tickSpeed", self.tickSpeed.load(.monotonic));
+		worldData.put("settings", self.settings.toZon(main.stackAllocator));
 		worldData.put("localPlayer", players.getLocalPlayerIndex());
 
 		try files.cubyzDir().writeZon(path, worldData);
@@ -748,6 +754,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		if (hasSurfaceMaps) {
 			try terrain.SurfaceMap.regenerateLOD(self.path);
 		}
+		std.log.info("Regenerating chunk LODs...", .{});
 		// Delete old LODs:
 		for (1..main.settings.highestSupportedLod + 1) |i| {
 			const lod = @as(u32, 1) << @intCast(i);
@@ -805,18 +812,18 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 				defer self.mutex.lock();
 				updateRequest.ch.save(self);
 				updateRequest.ch.decreaseRefCount();
-				main.heap.GarbageCollection.syncPoint();
+				main.heap.garbage_collection.syncPoint();
 			}
 			while (self.regionUpdateQueue.popFront()) |updateRequest| {
 				self.mutex.unlock();
 				defer self.mutex.lock();
 				updateRequest.region.store();
 				updateRequest.region.decreaseRefCount();
-				main.heap.GarbageCollection.syncPoint();
+				main.heap.garbage_collection.syncPoint();
 			}
 			self.mutex.unlock();
 			main.io.sleep(.fromMilliseconds(1), .awake) catch {};
-			main.heap.GarbageCollection.syncPoint();
+			main.heap.garbage_collection.syncPoint();
 			self.mutex.lock();
 			if (main.threadPool.queueSize() == 0 and self.chunkUpdateQueue.peekFront() == null and self.regionUpdateQueue.peekFront() == null) break;
 		}
@@ -878,9 +885,9 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 					}
 				}
 				std.log.err("Found no valid spawn location", .{});
+				const map = terrain.SurfaceMap.getOrGenerateFragment(self.spawn[0], self.spawn[1], 1);
+				self.spawn[2] = map.getHeight(self.spawn[0], self.spawn[1]) + 1;
 			}
-			const map = terrain.SurfaceMap.getOrGenerateFragment(self.spawn[0], self.spawn[1], 1);
-			self.spawn[2] = map.getHeight(self.spawn[0], self.spawn[1]) + 1;
 		}
 		const newBiomeCheckSum: i64 = @bitCast(terrain.biomes.getBiomeCheckSum(self.settings.seed));
 		if (newBiomeCheckSum != self.biomeChecksum) {
@@ -936,12 +943,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 		player.name = main.globalAllocator.dupe(u8, user.name);
 
-		if (playerData == .null) {
-			user.gamemode = .init(self.settings.defaultGamemode);
-		} else {
-			user.gamemode = .init(std.meta.stringToEnum(main.game.Gamemode, playerData.get([]const u8, "gamemode") orelse @tagName(self.settings.defaultGamemode)) orelse self.settings.defaultGamemode);
-		}
-		user.inventory = loadPlayerInventory(main.game.Player.inventorySize, playerData.get([]const u8, "playerInventory") orelse "", .{.playerInventory = user.id}, path);
+		user.inventory = loadPlayerInventory(main.game.player.inventorySize, playerData.get([]const u8, "playerInventory") orelse "", .{.playerInventory = user.id}, path);
 		user.handInventory = loadPlayerInventory(1, playerData.get([]const u8, "hand") orelse "", .{.hand = user.id}, path);
 
 		user.spawnPos = playerData.get(Vec3d, "playerSpawnPos");
@@ -996,7 +998,6 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 
 		playerZon.put("entity", user.player().save(main.stackAllocator, .disk));
-		playerZon.put("gamemode", @tagName(user.gamemode.load(.monotonic)));
 
 		{
 			main.sync.threadContext.assertCorrectContext(.server);
@@ -1009,9 +1010,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			} else @panic("The player hand inventory wasn't found. Cannot save player data.");
 		}
 
-		if (user.spawnPos) |spawnPos| {
-			playerZon.put("playerSpawnPos", spawnPos);
-		}
+		playerZon.put("playerSpawnPos", user.spawnPos);
 
 		const playerPath = main.stackAllocator.print("saves/{s}/players", .{self.path});
 		defer main.stackAllocator.free(playerPath);
@@ -1039,9 +1038,30 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		try files.cubyzDir().write(itemsPath, itemDropData.data.items);
 	}
 
-	fn isValidSpawnLocation(_: *ServerWorld, wx: i32, wy: i32) bool {
+	pub fn getOrGenerateBlock(wx: i32, wy: i32, wz: i32) Block {
+		const pos = chunk.ChunkPosition.initFromWorldPos(.{wx, wy, wz}, 1);
+		const ch = ChunkManager.getOrGenerateChunkAndIncreaseRefCount(pos);
+		defer ch.decreaseRefCount();
+		ch.mutex.lock();
+		defer ch.mutex.unlock();
+		const relPos = chunk.BlockPos.fromWorldCoords(wx, wy, wz);
+		return ch.getBlock(relPos.x, relPos.y, relPos.z);
+	}
+
+	fn isValidSpawnLocation(self: *ServerWorld, wx: i32, wy: i32) bool {
 		const map = terrain.SurfaceMap.getOrGenerateFragment(wx, wy, 1);
-		return map.getBiome(wx, wy).isValidPlayerSpawn;
+		if (!map.getBiome(wx, wy).isValidPlayerSpawn) return false;
+		const height = map.getHeight(wx, wy);
+
+		const groundBlock = getOrGenerateBlock(wx, wy, height - 1);
+		if (!groundBlock.collide() or !groundBlock.onTouch().isNoop()) return false;
+		inline for (.{height, height + 1}) |h| {
+			const block = getOrGenerateBlock(wx, wy, h);
+			if (block.collide() or !block.onTouch().isNoop()) return false;
+		}
+
+		self.spawn[2] = height + 1;
+		return true;
 	}
 
 	pub fn dropWithCooldown(self: *ServerWorld, stack: ItemStack, pos: Vec3d, dir: Vec3f, velocity: f32, pickupCooldown: i32) void {
@@ -1089,7 +1109,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			const userList = server.getUserList(main.stackAllocator);
 			defer main.stackAllocator.free(userList);
 			for (userList) |user| {
-				main.network.protocols.genericUpdate.sendTime(user.conn, self);
+				main.network.protocols.generic_update.sendTime(user.conn, self);
 			}
 		}
 		self.tick();
@@ -1103,6 +1123,12 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			for (userList) |user| {
 				self.itemDropManager.checkEntity(user);
 			}
+		}
+		if (self.lastItemDropSaveTime.durationTo(newTime).toSeconds() > 5) {
+			self.lastItemDropSaveTime = newTime;
+			self.saveItemdrops() catch |err| {
+				std.log.err("Error while saving item data: {s}", .{@errorName(err)});
+			};
 		}
 
 		// Store chunks and regions.
@@ -1180,8 +1206,12 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		return block;
 	}
 
+	const BlockUpdateFlags = struct {
+		updateNeighbors: bool = true,
+	};
+
 	/// Returns the actual block on failure
-	pub fn cmpxchgBlock(self: *ServerWorld, wx: i32, wy: i32, wz: i32, oldBlock: ?Block, _newBlock: Block) ?Block {
+	pub fn cmpxchgBlock(self: *ServerWorld, wx: i32, wy: i32, wz: i32, oldBlock: ?Block, _newBlock: Block, blockUpdateFlags: BlockUpdateFlags) ?Block {
 		main.sync.threadContext.assertCorrectContext(.server);
 		const baseChunk = ChunkManager.getOrGenerateChunkAndIncreaseRefCount(.{.wx = wx & ~@as(i32, chunk.chunkMask), .wy = wy & ~@as(i32, chunk.chunkMask), .wz = wz & ~@as(i32, chunk.chunkMask), .voxelSize = 1});
 		defer baseChunk.decreaseRefCount();
@@ -1223,7 +1253,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 				defer main.stackAllocator.free(userList);
 
 				for (userList) |user| {
-					main.network.protocols.blockUpdate.send(user.conn, &.{.{.pos = .{wx +% neighbor.relX(), wy +% neighbor.relY(), wz +% neighbor.relZ()}, .newBlock = neighborBlock, .blockEntityData = &.{}}});
+					main.network.protocols.block_update.send(user.conn, &.{.{.pos = .{wx +% neighbor.relX(), wy +% neighbor.relY(), wz +% neighbor.relZ()}, .newBlock = neighborBlock, .blockEntityData = &.{}}});
 				}
 			}
 			if (newBlock.mode().dependsOnNeighbors) {
@@ -1246,8 +1276,9 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		defer main.stackAllocator.free(userList);
 
 		for (userList) |user| {
-			main.network.protocols.blockUpdate.send(user.conn, &.{.{.pos = .{wx, wy, wz}, .newBlock = newBlock, .blockEntityData = &.{}}});
+			main.network.protocols.block_update.send(user.conn, &.{.{.pos = .{wx, wy, wz}, .newBlock = newBlock, .blockEntityData = &.{}}});
 		}
+
 		// onBreak event
 		if (oldBlock) |block| {
 			if (block.typ != newBlock.typ) {
@@ -1258,7 +1289,9 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 				});
 			}
 		}
-		self.triggerNeighborBlockUpdates(wx, wy, wz);
+		if (blockUpdateFlags.updateNeighbors) {
+			self.triggerNeighborBlockUpdates(wx, wy, wz);
+		}
 
 		return null;
 	}
@@ -1281,8 +1314,8 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 	}
 
-	pub fn updateBlock(self: *ServerWorld, wx: i32, wy: i32, wz: i32, newBlock: Block) void {
-		_ = self.cmpxchgBlock(wx, wy, wz, null, newBlock);
+	pub fn updateBlock(self: *ServerWorld, wx: i32, wy: i32, wz: i32, newBlock: Block, comptime blockUpdateFlags: BlockUpdateFlags) void {
+		_ = self.cmpxchgBlock(wx, wy, wz, null, newBlock, blockUpdateFlags);
 	}
 
 	pub fn queueChunkUpdateAndDecreaseRefCount(self: *ServerWorld, ch: *ServerChunk) void {

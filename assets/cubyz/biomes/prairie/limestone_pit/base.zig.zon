@@ -1,7 +1,10 @@
 .{
-	.properties = .{
+	.climate = .{
 		.dry,
 		.barren,
+	},
+	.tags = .{
+		.surface_layer,
 	},
 	.minRadius = 16,
 	.maxRadius = 22,

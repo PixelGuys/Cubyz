@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 
 const main = @import("main");
 const graphics = main.graphics;
@@ -30,7 +31,7 @@ const Shader = struct { // MARK: Shader
 
 		const input = c.glslang_input_t{
 			.language = c.GLSLANG_SOURCE_GLSL,
-			.stage = @intFromEnum(shaderStage),
+			.stage = @backingInt(shaderStage),
 			.client = c.GLSLANG_CLIENT_VULKAN,
 			.client_version = c.GLSLANG_TARGET_VULKAN_1_0,
 			.target_language = c.GLSLANG_TARGET_SPV,
@@ -66,7 +67,7 @@ const Shader = struct { // MARK: Shader
 			return error.FailedCompiling;
 		}
 
-		c.glslang_program_SPIRV_generate(program, @intFromEnum(shaderStage));
+		c.glslang_program_SPIRV_generate(program, @backingInt(shaderStage));
 		const result = allocator.alloc(c_uint, c.glslang_program_SPIRV_get_size(program));
 		c.glslang_program_SPIRV_get(program, result.ptr);
 		return result;
@@ -182,9 +183,9 @@ const Shader = struct { // MARK: Shader
 		shader.link(fragment) catch return shader;
 
 		if (@TypeOf(uniformStruct) != @TypeOf(null)) {
-			inline for (@typeInfo(@TypeOf(uniformStruct.*)).@"struct".fields) |field| {
-				if (field.type == c_int) {
-					@field(uniformStruct, field.name) = c.glGetUniformLocation(shader.id, field.name[0..]);
+			inline for (@typeInfo(@TypeOf(uniformStruct.*)).@"struct".field_names, @typeInfo(@TypeOf(uniformStruct.*)).@"struct".field_types) |field, fieldType| {
+				if (fieldType == c_int) {
+					@field(uniformStruct, field) = c.glGetUniformLocation(shader.id, field[0..]);
 				}
 			}
 		}
@@ -197,9 +198,9 @@ const Shader = struct { // MARK: Shader
 		shader.link(compute) catch return shader;
 
 		if (@TypeOf(uniformStruct) != @TypeOf(null)) {
-			inline for (@typeInfo(@TypeOf(uniformStruct.*)).@"struct".fields) |field| {
-				if (field.type == c_int) {
-					@field(uniformStruct, field.name) = c.glGetUniformLocation(shader.id, field.name[0..]);
+			inline for (@typeInfo(@TypeOf(uniformStruct.*)).@"struct".field_names, @typeInfo(@TypeOf(uniformStruct.*)).@"struct".field_types) |field, fieldType| {
+				if (fieldType == c_int) {
+					@field(uniformStruct, field) = c.glGetUniformLocation(shader.id, field[0..]);
 				}
 			}
 		}
@@ -271,10 +272,10 @@ const RasterizationState = struct { // MARK: RasterizationState
 			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO,
 			.depthClampEnable = @intFromBool(self.depthClamp),
 			.rasterizerDiscardEnable = @intFromBool(self.rasterizerDiscard),
-			.polygonMode = @intFromEnum(self.polygonMode),
+			.polygonMode = @backingInt(self.polygonMode),
 			.lineWidth = self.lineWidth,
-			.cullMode = @intFromEnum(self.cullMode),
-			.frontFace = @intFromEnum(self.frontFace),
+			.cullMode = @backingInt(self.cullMode),
+			.frontFace = @backingInt(self.frontFace),
 			.depthBiasEnable = @intFromBool(self.depthBias != null),
 			.depthBiasConstantFactor = if (self.depthBias) |d| d.constantFactor else 0,
 			.depthBiasClamp = if (self.depthBias) |d| d.clamp else 0,
@@ -304,7 +305,7 @@ const MultisampleState = struct { // MARK: MultisampleState
 	pub fn toVulkan(self: MultisampleState) c.VkPipelineMultisampleStateCreateInfo {
 		return .{
 			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
-			.rasterizationSamples = @intFromEnum(self.rasterizationSamples),
+			.rasterizationSamples = @backingInt(self.rasterizationSamples),
 			.sampleShadingEnable = @intFromBool(self.sampleShading),
 			.minSampleShading = self.minSampleShading,
 			.pSampleMask = self.sampleMask,
@@ -360,10 +361,10 @@ const DepthStencilState = struct { // MARK: DepthStencilState
 
 			fn toVulkan(self: StencilOpState) c.VkStencilOpState {
 				return .{
-					.failOp = @intFromEnum(self.failOp),
-					.passOp = @intFromEnum(self.passOp),
-					.depthFailOp = @intFromEnum(self.depthFailOp),
-					.compareOp = @intFromEnum(self.compareOp),
+					.failOp = @backingInt(self.failOp),
+					.passOp = @backingInt(self.passOp),
+					.depthFailOp = @backingInt(self.depthFailOp),
+					.compareOp = @backingInt(self.compareOp),
 					.compareMask = self.compareMask,
 					.writeMask = self.writeMask,
 					.reference = self.reference,
@@ -382,7 +383,7 @@ const DepthStencilState = struct { // MARK: DepthStencilState
 			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO,
 			.depthTestEnable = @intFromBool(self.depthTest),
 			.depthWriteEnable = @intFromBool(self.depthWrite),
-			.depthCompareOp = @intFromEnum(self.depthCompare),
+			.depthCompareOp = @backingInt(self.depthCompare),
 			.depthBoundsTestEnable = @intFromBool(self.depthBoundsTest != null),
 			.stencilTestEnable = @intFromBool(self.stencilTest != null),
 			.front = if (self.stencilTest) |s| s.front.toVulkan() else .{},
@@ -497,12 +498,12 @@ const ColorBlendAttachmentState = struct { // MARK: ColorBlendAttachmentState
 	pub fn toVulkan(self: ColorBlendAttachmentState) c.VkPipelineColorBlendAttachmentState {
 		return .{
 			.blendEnable = @intFromBool(self.enabled),
-			.srcColorBlendFactor = @intFromEnum(self.srcColorBlendFactor),
-			.dstColorBlendFactor = @intFromEnum(self.dstColorBlendFactor),
-			.colorBlendOp = @intFromEnum(self.colorBlendOp),
-			.srcAlphaBlendFactor = @intFromEnum(self.srcAlphaBlendFactor),
-			.dstAlphaBlendFactor = @intFromEnum(self.dstAlphaBlendFactor),
-			.alphaBlendOp = @intFromEnum(self.alphaBlendOp),
+			.srcColorBlendFactor = @backingInt(self.srcColorBlendFactor),
+			.dstColorBlendFactor = @backingInt(self.dstColorBlendFactor),
+			.colorBlendOp = @backingInt(self.colorBlendOp),
+			.srcAlphaBlendFactor = @backingInt(self.srcAlphaBlendFactor),
+			.dstAlphaBlendFactor = @backingInt(self.dstAlphaBlendFactor),
+			.alphaBlendOp = @backingInt(self.alphaBlendOp),
 			.colorWriteMask = @as(u4, @bitCast(self.colorWriteMask)),
 		};
 	}
@@ -543,7 +544,7 @@ const ColorBlendState = struct { // MARK: ColorBlendState
 		return .{
 			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO,
 			.logicOpEnable = @intFromBool(self.logicOp != null),
-			.logicOp = if (self.logicOp) |l| @intFromEnum(l) else undefined,
+			.logicOp = if (self.logicOp) |l| @backingInt(l) else c.VK_LOGIC_OP_CLEAR,
 			.attachmentCount = @intCast(attachments.len),
 			.pAttachments = attachments.ptr,
 			.blendConstants = self.blendConstants,
@@ -567,7 +568,7 @@ pub const DescriptorSetLayoutBinding = extern struct { // MARK: DescriptorSetLay
 		inputAttachment = c.VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT,
 	},
 	count: u32,
-	stageFlags: packed struct(c_int) {
+	stageFlags: packed struct(c.VkShaderStageFlags) {
 		vertex: bool = false,
 		tessellationControl: bool = false,
 		tessellationEvaluation: bool = false,
@@ -605,8 +606,25 @@ pub const DescriptorSetLayoutBinding = extern struct { // MARK: DescriptorSetLay
 	}
 };
 
+pub const InputAssemblyState = struct { // MARK: InputAssemblyState
+	topology: enum(c.VkPrimitiveTopology) {
+		pointList = c.VK_PRIMITIVE_TOPOLOGY_POINT_LIST,
+		lineList = c.VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
+		lineStrip = c.VK_PRIMITIVE_TOPOLOGY_LINE_STRIP,
+		triangleList = c.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+		triangleStrip = c.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
+		triangleFan = c.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN,
+		lineListWithAdjacency = c.VK_PRIMITIVE_TOPOLOGY_LINE_LIST_WITH_ADJACENCY,
+		lineStripWithAdjacency = c.VK_PRIMITIVE_TOPOLOGY_LINE_STRIP_WITH_ADJACENCY,
+		triangleListWithAdjacency = c.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST_WITH_ADJACENCY,
+		triangleStripWithAdjacency = c.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP_WITH_ADJACENCY,
+		patchList = c.VK_PRIMITIVE_TOPOLOGY_PATCH_LIST,
+	} = .triangleList,
+	primitiveRestartEnable: bool = false,
+};
+
 pub const Pipeline = struct { // MARK: Pipeline
-	shader: Shader,
+	shader: Shader = undefined,
 	rasterState: RasterizationState,
 	multisampleState: MultisampleState = .{}, // TODO: Not implemented
 	depthStencilState: DepthStencilState,
@@ -616,7 +634,7 @@ pub const Pipeline = struct { // MARK: Pipeline
 	descriptorSetLayout: c.VkDescriptorSetLayout = undefined,
 	graphicsPipeline: c.VkPipeline = undefined,
 
-	fn initVulkan(self: *Pipeline, vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, VertexType: type, bindings: []const DescriptorSetLayoutBinding) !void {
+	fn initVulkan(self: *Pipeline, vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, VertexType: type, options: Options) !void {
 		const vertModule = try Shader.createShaderModule(vertexPath, defines, .vert);
 		defer c.vkDestroyShaderModule(vulkan.device, vertModule, null);
 		const fragModule = try Shader.createShaderModule(fragmentPath, defines, .frag);
@@ -660,8 +678,8 @@ pub const Pipeline = struct { // MARK: Pipeline
 		};
 		const inputAssembly: c.VkPipelineInputAssemblyStateCreateInfo = .{
 			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
-			.topology = c.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, // TODO: Make this an input
-			.primitiveRestartEnable = c.VK_FALSE, // TODO: Make this an input
+			.topology = @backingInt(options.inputAssemblyState.topology),
+			.primitiveRestartEnable = if (builtin.os.tag == .macos or options.inputAssemblyState.primitiveRestartEnable) c.VK_TRUE else c.VK_FALSE,
 		};
 		const viewport: c.VkViewport = .{}; // overwritten dynamically
 		const scissor: c.VkRect2D = .{}; // overwritten dynamically
@@ -682,18 +700,28 @@ pub const Pipeline = struct { // MARK: Pipeline
 		}
 		const blendState = self.blendState.toVulkan(attachments);
 
+		const fullBindings = std.mem.concat(main.stackAllocator.allocator, DescriptorSetLayoutBinding, &.{options.bindings, &.{graphics.frame_uniforms.descriptorSetLayoutBinding}}) catch unreachable;
+		defer main.stackAllocator.free(fullBindings);
+
 		const descriptorSetLayoutInfo = c.VkDescriptorSetLayoutCreateInfo{
 			.sType = c.VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-			.bindingCount = @intCast(bindings.len),
-			.pBindings = @ptrCast(bindings.ptr),
+			.flags = c.VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
+			.bindingCount = @intCast(fullBindings.len),
+			.pBindings = @ptrCast(fullBindings.ptr),
 		};
 		try vulkan.checkResultErr(c.vkCreateDescriptorSetLayout(vulkan.device, &descriptorSetLayoutInfo, null, &self.descriptorSetLayout));
-		errdefer c.vkDestroyDescriptorSetLayout(vulkan.device, self.descriptorSetLayout, null);
 
+		std.debug.assert(options.pushConstantSize <= 128); // Some devices have a limit of just 128 bytes for push constants
 		const pipelineLayoutInfo = c.VkPipelineLayoutCreateInfo{ // TODO: Configure push constants
 			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
-			.setLayoutCount = 2,
-			.pSetLayouts = &[_]c.VkDescriptorSetLayout{self.descriptorSetLayout, frameUnformDescriptorSetLayout},
+			.setLayoutCount = 1,
+			.pSetLayouts = &self.descriptorSetLayout,
+			.pushConstantRangeCount = if (options.pushConstantSize == 0) 0 else 1,
+			.pPushConstantRanges = &.{
+				.stageFlags = c.VK_SHADER_STAGE_ALL,
+				.offset = 0,
+				.size = @intCast(options.pushConstantSize),
+			},
 		};
 		try vulkan.checkResultErr(c.vkCreatePipelineLayout(vulkan.device, &pipelineLayoutInfo, null, &self.pipelineLayout));
 		errdefer c.vkDestroyPipelineLayout(vulkan.device, self.pipelineLayout, null);
@@ -736,28 +764,42 @@ pub const Pipeline = struct { // MARK: Pipeline
 		self.vulkanCreationSuccessful = true;
 	}
 
-	pub fn init(vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, uniformStruct: anytype, VertexType: type, bindings: []const DescriptorSetLayoutBinding, rasterState: RasterizationState, depthStencilState: DepthStencilState, blendState: ColorBlendState) Pipeline {
-		std.debug.assert(depthStencilState.depthBoundsTest == null); // Only available in Vulkan 1.3
-		std.debug.assert(depthStencilState.stencilTest == null); // TODO: Not yet implemented
-		std.debug.assert(rasterState.lineWidth <= 1); // Larger values are poorly supported among drivers
-		std.debug.assert(blendState.logicOp == null); // TODO: Not yet implemented
+	const Options = struct {
+		rasterState: RasterizationState,
+		depthStencilState: DepthStencilState,
+		blendState: ColorBlendState,
+		inputAssemblyState: InputAssemblyState = .{},
+		bindings: []const DescriptorSetLayoutBinding = &.{},
+		pushConstantSize: usize = 0,
+	};
+
+	pub fn init(vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, uniformStruct: anytype, VertexType: type, options: Options) Pipeline {
+		std.debug.assert(options.depthStencilState.depthBoundsTest == null); // Only available in Vulkan 1.3
+		std.debug.assert(options.depthStencilState.stencilTest == null); // TODO: Not yet implemented
+		std.debug.assert(options.rasterState.lineWidth <= 1); // Larger values are poorly supported among drivers
+		std.debug.assert(options.blendState.logicOp == null); // TODO: Not yet implemented
 		var self: Pipeline = .{
-			.shader = .init(vertexPath, fragmentPath, defines, uniformStruct),
-			.rasterState = rasterState,
+			.rasterState = options.rasterState,
 			.multisampleState = .{}, // TODO: Not implemented
-			.depthStencilState = depthStencilState,
-			.blendState = blendState,
+			.depthStencilState = options.depthStencilState,
+			.blendState = options.blendState,
 		};
-		if (main.settings.launchConfig.vulkanTestingMode) {
-			self.initVulkan(vertexPath, fragmentPath, defines, VertexType, bindings) catch |err| {
+		if (main.settings.launch_config.vulkanTestingMode) {
+			self.initVulkan(vertexPath, fragmentPath, defines, VertexType, options) catch |err| {
 				std.log.err("Vulkan pipeline creation for paths {s} {s} failed with error {s}", .{vertexPath, fragmentPath, @errorName(err)});
 			};
+		} else {
+			self.shader = .init(vertexPath, fragmentPath, defines, uniformStruct);
 		}
+		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.graphicsPipeline else @ptrFromInt(self.shader.id)}, .{});
 		return self;
 	}
 
 	pub fn deinit(self: Pipeline) void {
-		self.shader.deinit();
+		main.utils.leak.freeAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.graphicsPipeline else @ptrFromInt(self.shader.id)});
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			self.shader.deinit();
+		}
 		if (self.vulkanCreationSuccessful) {
 			c.vkDestroyPipeline(vulkan.device, self.graphicsPipeline, null);
 			c.vkDestroyPipelineLayout(vulkan.device, self.pipelineLayout, null);
@@ -777,7 +819,11 @@ pub const Pipeline = struct { // MARK: Pipeline
 		self.shader.bind();
 		if (scissor) |s| {
 			c.glEnable(c.GL_SCISSOR_TEST);
-			c.glScissor(s.offset.x, s.offset.y, @intCast(s.extent.width), @intCast(s.extent.height));
+			var viewport: [4]c_int = undefined;
+			c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
+			const width: c_int = @intCast(s.extent.width);
+			const height: c_int = @intCast(s.extent.height);
+			c.glScissor(s.offset.x, viewport[1] + viewport[3] - (s.offset.y + height), width, height);
 		} else {
 			c.glDisable(c.GL_SCISSOR_TEST);
 		}
@@ -802,8 +848,8 @@ pub const Pipeline = struct { // MARK: Pipeline
 			c.glDisable(c.GL_CULL_FACE);
 		}
 		c.glFrontFace(switch (self.rasterState.frontFace) {
-			.counterClockwise => c.GL_CCW,
-			.clockwise => c.GL_CW,
+			.counterClockwise => c.GL_CW, // OpenGL needs the opposite winding order of Vulkan, since it stores inverted framebuffer coordinates
+			.clockwise => c.GL_CCW,
 		});
 		if (self.rasterState.depthBias) |depthBias| {
 			c.glEnable(c.GL_POLYGON_OFFSET_FILL);
@@ -849,16 +895,86 @@ pub const Pipeline = struct { // MARK: Pipeline
 };
 
 pub const ComputePipeline = struct { // MARK: ComputePipeline
-	shader: Shader,
+	shader: Shader = undefined,
+	computePipeline: c.VkPipeline = undefined,
+	descriptorSetLayout: c.VkDescriptorSetLayout = undefined,
+	pipelineLayout: c.VkPipelineLayout = undefined,
+	vulkanCreationSuccessful: bool = false,
 
-	pub fn init(computePath: []const u8, defines: []const u8, uniformStruct: anytype) ComputePipeline {
-		return .{
-			.shader = .initCompute(computePath, defines, uniformStruct),
+	const Options = struct {
+		bindings: []const DescriptorSetLayoutBinding = &.{},
+		pushConstantSize: usize = 0,
+	};
+
+	pub fn init(computePath: []const u8, defines: []const u8, uniformStruct: anytype, options: Options) ComputePipeline {
+		var self: ComputePipeline = .{};
+		if (main.settings.launch_config.vulkanTestingMode) {
+			self.initVulkan(computePath, defines, options) catch |err| {
+				std.log.err("Vulkan compute pipeline creation for paths {s} failed with error {s}", .{computePath, @errorName(err)});
+			};
+		} else {
+			self.shader = .initCompute(computePath, defines, uniformStruct);
+		}
+		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.computePipeline else @ptrFromInt(self.shader.id)}, .{});
+		return self;
+	}
+
+	fn initVulkan(self: *ComputePipeline, computePath: []const u8, defines: []const u8, options: Options) !void {
+		const computeModule = try Shader.createShaderModule(computePath, defines, .comp);
+		defer c.vkDestroyShaderModule(vulkan.device, computeModule, null);
+
+		const shaderStage: c.VkPipelineShaderStageCreateInfo = .{
+			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+			.stage = c.VK_SHADER_STAGE_COMPUTE_BIT,
+			.module = computeModule,
+			.pName = "main",
 		};
+
+		const fullBindings = std.mem.concat(main.stackAllocator.allocator, DescriptorSetLayoutBinding, &.{options.bindings, &.{graphics.frame_uniforms.descriptorSetLayoutBinding}}) catch unreachable;
+		defer main.stackAllocator.free(fullBindings);
+
+		const descriptorSetLayoutInfo = c.VkDescriptorSetLayoutCreateInfo{
+			.sType = c.VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
+			.flags = c.VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
+			.bindingCount = @intCast(fullBindings.len),
+			.pBindings = @ptrCast(fullBindings.ptr),
+		};
+		try vulkan.checkResultErr(c.vkCreateDescriptorSetLayout(vulkan.device, &descriptorSetLayoutInfo, null, &self.descriptorSetLayout));
+
+		std.debug.assert(options.pushConstantSize <= 128); // Some devices have a limit of just 128 bytes for push constants
+		const pipelineLayoutInfo = c.VkPipelineLayoutCreateInfo{ // TODO: Configure push constants
+			.sType = c.VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
+			.setLayoutCount = 1,
+			.pSetLayouts = &self.descriptorSetLayout,
+			.pushConstantRangeCount = if (options.pushConstantSize == 0) 0 else 1,
+			.pPushConstantRanges = &.{
+				.stageFlags = c.VK_SHADER_STAGE_ALL,
+				.offset = 0,
+				.size = @intCast(options.pushConstantSize),
+			},
+		};
+		try vulkan.checkResultErr(c.vkCreatePipelineLayout(vulkan.device, &pipelineLayoutInfo, null, &self.pipelineLayout));
+		errdefer c.vkDestroyPipelineLayout(vulkan.device, self.pipelineLayout, null);
+
+		const pipelineInfo = c.VkComputePipelineCreateInfo{
+			.sType = c.VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+			.stage = shaderStage,
+			.layout = self.pipelineLayout,
+		};
+		try vulkan.checkResultErr(c.vkCreateComputePipelines(vulkan.device, null, 1, &pipelineInfo, null, &self.computePipeline));
+		self.vulkanCreationSuccessful = true;
 	}
 
 	pub fn deinit(self: ComputePipeline) void {
-		self.shader.deinit();
+		main.utils.leak.freeAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.computePipeline else @ptrFromInt(self.shader.id)});
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			self.shader.deinit();
+		}
+		if (self.vulkanCreationSuccessful) {
+			c.vkDestroyPipeline(vulkan.device, self.computePipeline, null);
+			c.vkDestroyPipelineLayout(vulkan.device, self.pipelineLayout, null);
+			c.vkDestroyDescriptorSetLayout(vulkan.device, self.descriptorSetLayout, null);
+		}
 	}
 
 	pub fn bind(self: ComputePipeline) void {
@@ -866,29 +982,10 @@ pub const ComputePipeline = struct { // MARK: ComputePipeline
 	}
 };
 
-var frameUnformDescriptorSetLayout: c.VkDescriptorSetLayout = undefined;
-
 pub fn init() void { // MARK: init()
 	if (c.glslang_initialize_process() == c.false) std.log.err("glslang_initialize_process failed", .{});
-
-	if (main.settings.launchConfig.vulkanTestingMode) {
-		const descriptorSetLayoutInfo = c.VkDescriptorSetLayoutCreateInfo{
-			.sType = c.VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-			.bindingCount = 1,
-			.pBindings = @ptrCast(&DescriptorSetLayoutBinding{
-				.binding = 0,
-				.count = 1,
-				.stageFlags = .{.fragment = true, .vertex = true, .compute = true},
-				.type = .uniformBuffer,
-			}),
-		};
-		vulkan.checkResultErr(c.vkCreateDescriptorSetLayout(vulkan.device, &descriptorSetLayoutInfo, null, &frameUnformDescriptorSetLayout)) catch @panic("Driver Bug");
-	}
 }
 
 pub fn deinit() void { // MARK: deinit()
 	c.glslang_finalize_process();
-	if (main.settings.launchConfig.vulkanTestingMode) {
-		c.vkDestroyDescriptorSetLayout(vulkan.device, frameUnformDescriptorSetLayout, null);
-	}
 }
