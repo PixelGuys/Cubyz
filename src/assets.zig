@@ -859,7 +859,7 @@ pub fn worldPresets() *const Assets.ZonHashMap {
 
 fn registerStructures(assets: *Assets) void {
 	blueprint.registerVoidBlock(blocks.parseBlock("cubyz:void"));
-	try sbb.registerBlueprints(&assets.blueprints);
-	try sbb.registerSBB(&assets.structureBuildingBlocks);
-	try main.server.terrain.structures.registerStructureTables(&assets.structureTables);
+	sbb.registerBlueprints(&assets.blueprints);
+	sbb.registerSBB(&assets.structureBuildingBlocks);
+	main.server.terrain.structures.registerStructureTables(&assets.structureTables);
 }

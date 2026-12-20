@@ -125,7 +125,7 @@ fn register(id: []const u8, zon: ZonElement) void {
 	std.log.debug("Registered structure table: '{s}'", .{id});
 }
 
-pub fn registerStructureTables(structures: *Assets.ZonHashMap) !void {
+pub fn registerStructureTables(structures: *Assets.ZonHashMap) void {
 	var iterator = structures.iterator();
 	while (iterator.next()) |entry| {
 		register(entry.key_ptr.*, entry.value_ptr.*);
