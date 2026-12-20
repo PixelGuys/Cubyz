@@ -111,7 +111,7 @@ pub fn init() void {
 			.pushConstantSize = @sizeOf(FakeReflectionUniforms),
 		},
 	);
-	worldFrameBuffer = .init(Window.width, Window.height, c.GL_RGBA16F, true, .nearest, .clampToEdge);
+	worldFrameBuffer = .init(Window.width, Window.height, c.VK_FORMAT_R16G16B16A16_SFLOAT, true, .nearest, .clampToEdge);
 	bloom.init();
 	mesh_selection.init();
 	menu_background.init();
@@ -136,8 +136,7 @@ pub fn deinit() void {
 }
 
 fn initReflectionCubeMap() void {
-	c.glViewport(0, 0, reflectionCubeMapSize, reflectionCubeMapSize);
-	var framebuffer: graphics.FrameBuffer = .init(0, 0, c.GL_RGBA8, false, .linear, .clampToEdge);
+	var framebuffer: graphics.FrameBuffer = .init(0, 0, c.VK_FORMAT_R8G8B8A8_UNORM, false, .linear, .clampToEdge);
 	defer framebuffer.deinit();
 	if (main.settings.launch_config.vulkanTestingMode) {
 		const oldColor = framebuffer.color;
@@ -147,6 +146,8 @@ fn initReflectionCubeMap() void {
 		const commandBuffer = vulkan.upload.commandBuffer();
 		var fakeFrame: vulkan.Frame = undefined;
 		fakeFrame.extent = .{.width = reflectionCubeMapSize, .height = reflectionCubeMapSize};
+		fakeFrame.minDepth = 0;
+		fakeFrame.maxDepth = 1;
 		commandBuffer.bindPipeline(&fakeFrame, fakeReflectionPipeline, null);
 		commandBuffer.bindVertexArray(graphics.draw.rectVao);
 
@@ -168,19 +169,21 @@ fn initReflectionCubeMap() void {
 
 			commandBuffer.endRendering();
 		}
-		framebuffer.prepareTexturesForBinding(commandBuffer);
-	}
-	framebuffer.bind();
-	fakeReflectionPipeline.bind(null);
-	c.glUniform1f(fakeReflectionUniforms.frequency, 1);
-	c.glUniform1f(fakeReflectionUniforms.reflectionMapSize, reflectionCubeMapSize);
-	for (0..6) |face| {
-		c.glUniform3fv(fakeReflectionUniforms.normalVector, 1, @ptrCast(&graphics.CubeMapTexture.faceNormal(face)));
-		c.glUniform3fv(fakeReflectionUniforms.upVector, 1, @ptrCast(&graphics.CubeMapTexture.faceUp(face)));
-		c.glUniform3fv(fakeReflectionUniforms.rightVector, 1, @ptrCast(&graphics.CubeMapTexture.faceRight(face)));
-		reflectionCubeMap.bindToFramebuffer(framebuffer, @intCast(face));
-		graphics.draw.rectVao.bind();
-		c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+		framebuffer.prepareTexturesForBinding(commandBuffer, .{});
+	} else {
+		c.glViewport(0, 0, reflectionCubeMapSize, reflectionCubeMapSize);
+		framebuffer.bind();
+		fakeReflectionPipeline.bind(null);
+		c.glUniform1f(fakeReflectionUniforms.frequency, 1);
+		c.glUniform1f(fakeReflectionUniforms.reflectionMapSize, reflectionCubeMapSize);
+		for (0..6) |face| {
+			c.glUniform3fv(fakeReflectionUniforms.normalVector, 1, @ptrCast(&graphics.CubeMapTexture.faceNormal(face)));
+			c.glUniform3fv(fakeReflectionUniforms.upVector, 1, @ptrCast(&graphics.CubeMapTexture.faceUp(face)));
+			c.glUniform3fv(fakeReflectionUniforms.rightVector, 1, @ptrCast(&graphics.CubeMapTexture.faceRight(face)));
+			reflectionCubeMap.bindToFramebuffer(framebuffer, @intCast(face));
+			graphics.draw.rectVao.bind();
+			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+		}
 	}
 }
 
@@ -200,8 +203,10 @@ pub fn updateViewport(width: u31, height: u31) void {
 	lastHeight = @trunc(@as(f32, @floatFromInt(height))*main.settings.resolutionScale);
 	game.projectionMatrix = Mat4f.perspective(std.math.degreesToRadians(lastFov), @as(f32, @floatFromInt(lastWidth))/@as(f32, @floatFromInt(lastHeight)), zNear, zFar);
 	worldFrameBuffer.deinit();
-	worldFrameBuffer = .init(lastWidth, lastHeight, c.GL_RGBA16F, true, .nearest, .clampToEdge);
-	worldFrameBuffer.unbind();
+	worldFrameBuffer = .init(lastWidth, lastHeight, c.VK_FORMAT_R16G16B16A16_SFLOAT, true, .nearest, .clampToEdge);
+	if (!main.settings.launch_config.vulkanTestingMode) {
+		worldFrameBuffer.unbind();
+	}
 }
 
 pub fn render(currentFrame: *vulkan.Frame, playerPosition: Vec3d, deltaTime: f64) void {
@@ -242,11 +247,17 @@ pub fn crosshairDirection(rotationMatrix: Mat4f, fovY: f32, width: u31, height: 
 }
 
 pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec3f, skyColor: Vec3f, playerPos: Vec3d) void { // MARK: renderWorld()
-	worldFrameBuffer.bind();
-	c.glViewport(0, 0, lastWidth, lastHeight);
-	gpu_performance_measuring.startQuery(.clear);
-	worldFrameBuffer.clear(Vec4f{skyColor[0], skyColor[1], skyColor[2], 1});
-	gpu_performance_measuring.stopQuery();
+	var guiExtent: c.VkExtent2D = undefined;
+	if (!main.settings.launch_config.vulkanTestingMode) {
+		worldFrameBuffer.bind();
+		c.glViewport(0, 0, lastWidth, lastHeight);
+		gpu_performance_measuring.startQuery(.clear);
+		worldFrameBuffer.clear(Vec4f{skyColor[0], skyColor[1], skyColor[2], 1});
+		gpu_performance_measuring.stopQuery();
+	} else {
+		guiExtent = currentFrame.extent;
+		currentFrame.extent = .{.width = lastWidth, .height = lastHeight};
+	}
 	game.camera.updateViewMatrix();
 
 	main.graphics.frame_uniforms.uploadNewFrame(.{
@@ -273,15 +284,17 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	skybox.render(currentFrame);
 	gpu_performance_measuring.stopQuery();
 
-	c.glActiveTexture(c.GL_TEXTURE0);
-	blocks.meshes.blockTextureArray.bind();
-	c.glActiveTexture(c.GL_TEXTURE1);
-	blocks.meshes.emissionTextureArray.bind();
-	c.glActiveTexture(c.GL_TEXTURE2);
-	blocks.meshes.reflectivityAndAbsorptionTextureArray.bind();
-	c.glActiveTexture(c.GL_TEXTURE5);
-	blocks.meshes.ditherTexture.bind();
-	reflectionCubeMap.bindTo(4);
+	if (!main.settings.launch_config.vulkanTestingMode) {
+		c.glActiveTexture(c.GL_TEXTURE0);
+		blocks.meshes.blockTextureArray.?.bind();
+		c.glActiveTexture(c.GL_TEXTURE1);
+		blocks.meshes.emissionTextureArray.?.bind();
+		c.glActiveTexture(c.GL_TEXTURE2);
+		blocks.meshes.reflectivityAndAbsorptionTextureArray.?.bind();
+		c.glActiveTexture(c.GL_TEXTURE5);
+		blocks.meshes.ditherTexture.bind();
+		reflectionCubeMap.bindTo(4);
+	}
 
 	chunk_meshing.quadsDrawn = 0;
 	chunk_meshing.transparentQuadsDrawn = 0;
@@ -300,13 +313,14 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	}
 	gpu_performance_measuring.stopQuery();
 	gpu_performance_measuring.startQuery(.chunk_rendering);
-	chunk_meshing.drawChunksIndirect(currentFrame, worldFrameBuffer.depth, &chunkLists, ambientLight, false);
+	chunk_meshing.drawChunksIndirect(currentFrame, &worldFrameBuffer, &chunkLists, ambientLight, false);
 	gpu_performance_measuring.stopQuery();
 
 	gpu_performance_measuring.startQuery(.entity_rendering);
 	main.systems.client.render(currentFrame, ambientLight, playerPos, main.lastDeltaTime.load(.monotonic));
 
-	itemdrop.item_drop_renderer.renderItemDrops(ambientLight, playerPos);
+	itemdrop.item_drop_renderer.beginRender();
+	itemdrop.item_drop_renderer.renderItemDrops(currentFrame, ambientLight, playerPos);
 	gpu_performance_measuring.stopQuery();
 
 	gpu_performance_measuring.startQuery(.block_entity_rendering);
@@ -317,19 +331,29 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	particles.particle_system.render(currentFrame, ambientLight);
 	gpu_performance_measuring.stopQuery();
 
-	// Rebind block textures back to their original slots
-	c.glActiveTexture(c.GL_TEXTURE0);
-	blocks.meshes.blockTextureArray.bind();
-	c.glActiveTexture(c.GL_TEXTURE1);
-	blocks.meshes.emissionTextureArray.bind();
+	if (!main.settings.launch_config.vulkanTestingMode) {
+		// Rebind block textures back to their original slots
+		c.glActiveTexture(c.GL_TEXTURE0);
+		blocks.meshes.blockTextureArray.?.bind();
+		c.glActiveTexture(c.GL_TEXTURE1);
+		blocks.meshes.emissionTextureArray.?.bind();
+	}
 
 	mesh_selection.render(currentFrame, playerPos);
 
 	// Render transparent chunk meshes:
-	worldFrameBuffer.bindDepthTexture(c.GL_TEXTURE5);
+	if (!main.settings.launch_config.vulkanTestingMode) {
+		worldFrameBuffer.bindDepthTexture(c.GL_TEXTURE5);
+	}
 
 	gpu_performance_measuring.startQuery(.transparent_rendering_preparation);
-	c.glTextureBarrier();
+	if (main.settings.launch_config.vulkanTestingMode) {
+		currentFrame.renderCommands.endRendering();
+		worldFrameBuffer.makeDepthReadOnly(currentFrame.renderCommands);
+		worldFrameBuffer.bindAndClear(currentFrame.renderCommands, .{.clearColor = .load, .clearDepth = .load, .transitionImageLayout = false});
+	} else {
+		c.glTextureBarrier();
+	}
 
 	{
 		for (&chunkLists) |*list| list.clearRetainingCapacity();
@@ -341,37 +365,54 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 		}
 		gpu_performance_measuring.stopQuery();
 		gpu_performance_measuring.startQuery(.transparent_rendering);
-		chunk_meshing.drawChunksIndirect(currentFrame, worldFrameBuffer.depth, &chunkLists, ambientLight, true);
+		chunk_meshing.drawChunksIndirect(currentFrame, &worldFrameBuffer, &chunkLists, ambientLight, true);
 		gpu_performance_measuring.stopQuery();
 	}
 
-	c.glDepthRange(0, 0.001);
-	itemdrop.item_drop_renderer.renderDisplayItems(ambientLight, playerPos);
-	c.glDepthRange(0.001, 1);
+	if (main.settings.launch_config.vulkanTestingMode) {
+		currentFrame.minDepth = 0;
+		currentFrame.maxDepth = 0.001;
+		currentFrame.renderCommands.endRendering();
+		worldFrameBuffer.makeDepthWritable(currentFrame.renderCommands);
+		worldFrameBuffer.bindAndClear(currentFrame.renderCommands, .{.clearColor = .load, .clearDepth = .load, .transitionImageLayout = false});
+	} else {
+		c.glDepthRange(0, 0.001);
+	}
+	itemdrop.item_drop_renderer.renderDisplayItems(currentFrame, ambientLight, playerPos);
+	itemdrop.item_drop_renderer.endRender();
+	if (main.settings.launch_config.vulkanTestingMode) {
+		currentFrame.minDepth = 0.001;
+		currentFrame.maxDepth = 1;
+	} else {
+		c.glDepthRange(0.001, 1);
+	}
 
 	chunk_meshing.endRender();
 
 	if (main.settings.launch_config.vulkanTestingMode) {
 		currentFrame.renderCommands.endRendering();
-		worldFrameBuffer.prepareTexturesForBinding(currentFrame.renderCommands);
+		worldFrameBuffer.prepareTexturesForBinding(currentFrame.renderCommands, .{});
+	} else {
+		worldFrameBuffer.bindTexture(c.GL_TEXTURE3);
 	}
-
-	worldFrameBuffer.bindTexture(c.GL_TEXTURE3);
 
 	const playerBlock = mesh_storage.getBlockFromAnyLodFromRenderThread(@floor(playerPos[0]), @floor(playerPos[1]), @floor(playerPos[2]));
 
-	if (settings.bloom and !settings.launch_config.vulkanTestingMode) { // TODO: Enable bloom in Vulkan
-		bloom.render(lastWidth, lastHeight, playerBlock, game.camera.viewMatrix);
+	var bloomImage: vulkan.Image = undefined;
+	if (settings.bloom) {
+		bloomImage = bloom.render(currentFrame, lastWidth, lastHeight, playerBlock, game.camera.viewMatrix);
 	} else {
 		bloom.bindReplacementImage();
+		bloomImage = bloom.emptyBuffer.vulkanImage;
 	}
 	gpu_performance_measuring.startQuery(.final_copy);
 	if (settings.launch_config.vulkanTestingMode) {
+		currentFrame.extent = guiExtent;
 		currentFrame.guiCommands.bindPipeline(currentFrame, deferredRenderPassPipeline, null);
 		currentFrame.guiCommands.bindDescriptors(deferredRenderPassPipeline, &.{
 			.{.image = .{.binding = 3, .image = worldFrameBuffer.color}},
 			.{.image = .{.binding = 4, .image = worldFrameBuffer.depth}},
-			.{.image = .{.binding = 5, .image = bloom.emptyBuffer.vulkanImage.?}},
+			.{.image = .{.binding = 5, .image = bloomImage}},
 		});
 		graphics.frame_uniforms.bindToPipeline(currentFrame.guiCommands, deferredRenderPassPipeline);
 		var uniforms: DeferredUniforms = undefined;
@@ -393,35 +434,36 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 		currentFrame.guiCommands.pushConstants(deferredRenderPassPipeline, &uniforms);
 		currentFrame.guiCommands.bindVertexArray(graphics.draw.rectVao);
 		currentFrame.guiCommands.draw(4, 0);
-	}
-	if (activeFrameBuffer == 0) c.glViewport(0, 0, main.Window.width, main.Window.height);
-	worldFrameBuffer.bindTexture(c.GL_TEXTURE3);
-	worldFrameBuffer.bindDepthTexture(c.GL_TEXTURE4);
-	worldFrameBuffer.unbind();
-	deferredRenderPassPipeline.bind(null);
-	if (!blocks.meshes.hasFog(playerBlock)) {
-		c.glUniform3fv(deferredUniforms.@"fog.color", 1, @ptrCast(&game.world.?.dayTime.fog.fogColor));
-		c.glUniform1f(deferredUniforms.@"fog.density", game.world.?.dayTime.fog.density);
-		c.glUniform1f(deferredUniforms.@"fog.fogLower", game.world.?.dayTime.fog.fogLower);
-		c.glUniform1f(deferredUniforms.@"fog.fogHigher", game.world.?.dayTime.fog.fogHigher);
 	} else {
-		const fogColor = blocks.meshes.fogColor(playerBlock);
-		c.glUniform3f(deferredUniforms.@"fog.color", @as(f32, @floatFromInt(fogColor >> 16 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 8 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 0 & 255))/255.0);
-		c.glUniform1f(deferredUniforms.@"fog.density", blocks.meshes.fogDensity(playerBlock));
-		c.glUniform1f(deferredUniforms.@"fog.fogLower", 1e10);
-		c.glUniform1f(deferredUniforms.@"fog.fogHigher", 1e10);
+		if (activeFrameBuffer == 0) c.glViewport(0, 0, main.Window.width, main.Window.height);
+		worldFrameBuffer.bindTexture(c.GL_TEXTURE3);
+		worldFrameBuffer.bindDepthTexture(c.GL_TEXTURE4);
+		worldFrameBuffer.unbind();
+		deferredRenderPassPipeline.bind(null);
+		if (!blocks.meshes.hasFog(playerBlock)) {
+			c.glUniform3fv(deferredUniforms.@"fog.color", 1, @ptrCast(&game.world.?.dayTime.fog.fogColor));
+			c.glUniform1f(deferredUniforms.@"fog.density", game.world.?.dayTime.fog.density);
+			c.glUniform1f(deferredUniforms.@"fog.fogLower", game.world.?.dayTime.fog.fogLower);
+			c.glUniform1f(deferredUniforms.@"fog.fogHigher", game.world.?.dayTime.fog.fogHigher);
+		} else {
+			const fogColor = blocks.meshes.fogColor(playerBlock);
+			c.glUniform3f(deferredUniforms.@"fog.color", @as(f32, @floatFromInt(fogColor >> 16 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 8 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 0 & 255))/255.0);
+			c.glUniform1f(deferredUniforms.@"fog.density", blocks.meshes.fogDensity(playerBlock));
+			c.glUniform1f(deferredUniforms.@"fog.fogLower", 1e10);
+			c.glUniform1f(deferredUniforms.@"fog.fogHigher", 1e10);
+		}
+		c.glUniformMatrix4fv(deferredUniforms.invViewMatrix, 1, c.GL_TRUE, @ptrCast(&game.camera.viewMatrix.transpose()));
+		c.glUniform1f(deferredUniforms.zNear, zNear);
+		c.glUniform1f(deferredUniforms.zFar, zFar);
+		c.glUniform2f(deferredUniforms.tanXY, 1.0/game.projectionMatrix.rows[0][0], -1.0/game.projectionMatrix.rows[1][2]);
+
+		c.glBindFramebuffer(c.GL_FRAMEBUFFER, activeFrameBuffer);
+
+		graphics.draw.rectVao.bind();
+		c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+
+		c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
 	}
-	c.glUniformMatrix4fv(deferredUniforms.invViewMatrix, 1, c.GL_TRUE, @ptrCast(&game.camera.viewMatrix.transpose()));
-	c.glUniform1f(deferredUniforms.zNear, zNear);
-	c.glUniform1f(deferredUniforms.zFar, zFar);
-	c.glUniform2f(deferredUniforms.tanXY, 1.0/game.projectionMatrix.rows[0][0], -1.0/game.projectionMatrix.rows[1][2]);
-
-	c.glBindFramebuffer(c.GL_FRAMEBUFFER, activeFrameBuffer);
-
-	graphics.draw.rectVao.bind();
-	c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
-
-	c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
 
 	if (!main.gui.hideGui) main.systems.client.renderHud(currentFrame, ambientLight, playerPos);
 	gpu_performance_measuring.stopQuery();
@@ -446,12 +488,18 @@ const bloom = struct { // MARK: bloom
 		@"fog.fogHigher": c_int,
 		invViewMatrix: c_int,
 	} = undefined;
+	const ColorExtractUniforms = extern struct {
+		invViewMatrix: [4][4]f32 align(16),
+		tanXY: [2]f32 align(8),
+		zNear: f32,
+		zFar: f32,
+		fog: graphics.Fog.GlslData,
+	};
 
 	pub fn init() void {
-		buffer1 = .init(0, 0, c.GL_R11F_G11F_B10F, false, .linear, .clampToEdge);
-		buffer2 = .init(0, 0, c.GL_R11F_G11F_B10F, false, .linear, .clampToEdge);
-		emptyBuffer = .init();
-		emptyBuffer.generate(graphics.Image.emptyImage);
+		buffer1 = .init(0, 0, c.VK_FORMAT_B10G11R11_UFLOAT_PACK32, false, .linear, .clampToEdge);
+		buffer2 = .init(0, 0, c.VK_FORMAT_B10G11R11_UFLOAT_PACK32, false, .linear, .clampToEdge);
+		emptyBuffer = .initFromImage(graphics.Image.emptyImage);
 		firstPassPipeline = graphics.Pipeline.init(
 			"assets/cubyz/shaders/bloom/first_pass.vert",
 			"assets/cubyz/shaders/bloom/first_pass.frag",
@@ -462,7 +510,8 @@ const bloom = struct { // MARK: bloom
 				.bindings = &.{.sampler(3, .{.fragment = true})},
 				.rasterState = .{.cullMode = .none},
 				.depthStencilState = .{.depthTest = false, .depthWrite = false},
-				.blendState = .{.attachments = &.{.noBlending}, .formats = &.{.{.custom = c.VK_FORMAT_R16G16B16A16_SFLOAT}}},
+				.blendState = .{.attachments = &.{.noBlending}, .formats = &.{.{.custom = c.VK_FORMAT_B10G11R11_UFLOAT_PACK32}}},
+				.inputAssemblyState = .{.topology = .triangleStrip},
 			},
 		);
 		secondPassPipeline = graphics.Pipeline.init(
@@ -475,7 +524,8 @@ const bloom = struct { // MARK: bloom
 				.bindings = &.{.sampler(3, .{.fragment = true})},
 				.rasterState = .{.cullMode = .none},
 				.depthStencilState = .{.depthTest = false, .depthWrite = false},
-				.blendState = .{.attachments = &.{.noBlending}, .formats = &.{.{.custom = c.VK_FORMAT_R16G16B16A16_SFLOAT}}},
+				.blendState = .{.attachments = &.{.noBlending}, .formats = &.{.{.custom = c.VK_FORMAT_B10G11R11_UFLOAT_PACK32}}},
+				.inputAssemblyState = .{.topology = .triangleStrip},
 			},
 		);
 		colorExtractAndDownsamplePipeline = graphics.Pipeline.init(
@@ -485,9 +535,15 @@ const bloom = struct { // MARK: bloom
 			&colorExtractUniforms,
 			graphics.draw.SimpleVertex2D,
 			.{
+				.bindings = &.{
+					.sampler(3, .{.fragment = true, .vertex = true}),
+					.sampler(4, .{.fragment = true}),
+				},
 				.rasterState = .{.cullMode = .none},
 				.depthStencilState = .{.depthTest = false, .depthWrite = false},
-				.blendState = .{.attachments = &.{.noBlending}, .formats = &.{.{.custom = c.VK_FORMAT_R16G16B16A16_SFLOAT}}},
+				.blendState = .{.attachments = &.{.noBlending}, .formats = &.{.{.custom = c.VK_FORMAT_B10G11R11_UFLOAT_PACK32}}},
+				.inputAssemblyState = .{.topology = .triangleStrip},
+				.pushConstantSize = @sizeOf(ColorExtractUniforms),
 			},
 		);
 	}
@@ -495,83 +551,154 @@ const bloom = struct { // MARK: bloom
 	pub fn deinit() void {
 		buffer1.deinit();
 		buffer2.deinit();
+		emptyBuffer.deinit();
 		firstPassPipeline.deinit();
 		secondPassPipeline.deinit();
 		colorExtractAndDownsamplePipeline.deinit();
 	}
 
-	fn extractImageDataAndDownsample(playerBlock: blocks.Block, viewMatrix: Mat4f) void {
-		colorExtractAndDownsamplePipeline.bind(null);
-		worldFrameBuffer.bindTexture(c.GL_TEXTURE3);
-		worldFrameBuffer.bindDepthTexture(c.GL_TEXTURE4);
-		buffer1.bind();
+	fn extractImageDataAndDownsample(currentFrame: *vulkan.Frame, playerBlock: blocks.Block, viewMatrix: Mat4f) void {
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			colorExtractAndDownsamplePipeline.bind(null);
+			if (!blocks.meshes.hasFog(playerBlock)) {
+				c.glUniform3fv(colorExtractUniforms.@"fog.color", 1, @ptrCast(&game.world.?.dayTime.fog.fogColor));
+				c.glUniform1f(colorExtractUniforms.@"fog.density", game.world.?.dayTime.fog.density);
+				c.glUniform1f(colorExtractUniforms.@"fog.fogLower", game.world.?.dayTime.fog.fogLower);
+				c.glUniform1f(colorExtractUniforms.@"fog.fogHigher", game.world.?.dayTime.fog.fogHigher);
+			} else {
+				const fogColor = blocks.meshes.fogColor(playerBlock);
+				c.glUniform3f(colorExtractUniforms.@"fog.color", @as(f32, @floatFromInt(fogColor >> 16 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 8 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 0 & 255))/255.0);
+				c.glUniform1f(colorExtractUniforms.@"fog.density", blocks.meshes.fogDensity(playerBlock));
+				c.glUniform1f(colorExtractUniforms.@"fog.fogLower", 1e10);
+				c.glUniform1f(colorExtractUniforms.@"fog.fogHigher", 1e10);
+			}
+			c.glUniformMatrix4fv(colorExtractUniforms.invViewMatrix, 1, c.GL_TRUE, @ptrCast(&viewMatrix.transpose()));
+			c.glUniform1f(colorExtractUniforms.zNear, zNear);
+			c.glUniform1f(colorExtractUniforms.zFar, zFar);
+			c.glUniform2f(colorExtractUniforms.tanXY, 1.0/game.projectionMatrix.rows[0][0], 1.0/game.projectionMatrix.rows[1][2]);
+		}
+		var uniforms: ColorExtractUniforms = undefined;
 		if (!blocks.meshes.hasFog(playerBlock)) {
-			c.glUniform3fv(colorExtractUniforms.@"fog.color", 1, @ptrCast(&game.world.?.dayTime.fog.fogColor));
-			c.glUniform1f(colorExtractUniforms.@"fog.density", game.world.?.dayTime.fog.density);
-			c.glUniform1f(colorExtractUniforms.@"fog.fogLower", game.world.?.dayTime.fog.fogLower);
-			c.glUniform1f(colorExtractUniforms.@"fog.fogHigher", game.world.?.dayTime.fog.fogHigher);
+			uniforms.fog = game.world.?.dayTime.fog.toGlsl();
 		} else {
 			const fogColor = blocks.meshes.fogColor(playerBlock);
-			c.glUniform3f(colorExtractUniforms.@"fog.color", @as(f32, @floatFromInt(fogColor >> 16 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 8 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 0 & 255))/255.0);
-			c.glUniform1f(colorExtractUniforms.@"fog.density", blocks.meshes.fogDensity(playerBlock));
-			c.glUniform1f(colorExtractUniforms.@"fog.fogLower", 1e10);
-			c.glUniform1f(colorExtractUniforms.@"fog.fogHigher", 1e10);
+			uniforms.fog = (graphics.Fog{
+				.fogColor = .{@as(f32, @floatFromInt(fogColor >> 16 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 8 & 255))/255.0, @as(f32, @floatFromInt(fogColor >> 0 & 255))/255.0},
+				.density = blocks.meshes.fogDensity(playerBlock),
+				.fogLower = 1e10,
+				.fogHigher = 1e10,
+				.skyColor = undefined,
+			}).toGlsl();
 		}
 
-		c.glUniformMatrix4fv(colorExtractUniforms.invViewMatrix, 1, c.GL_TRUE, @ptrCast(&viewMatrix.transpose()));
-		c.glUniform1f(colorExtractUniforms.zNear, zNear);
-		c.glUniform1f(colorExtractUniforms.zFar, zFar);
-		c.glUniform2f(colorExtractUniforms.tanXY, 1.0/game.projectionMatrix.rows[0][0], 1.0/game.projectionMatrix.rows[1][2]);
-		graphics.draw.rectVao.bind();
-		c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+		uniforms.invViewMatrix = viewMatrix.transpose().toGl();
+		uniforms.zNear = zNear;
+		uniforms.zFar = zFar;
+		uniforms.tanXY = .{1.0/game.projectionMatrix.rows[0][0], 1.0/game.projectionMatrix.rows[1][2]};
+
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.renderCommands.bindPipeline(currentFrame, colorExtractAndDownsamplePipeline, null);
+			currentFrame.renderCommands.bindDescriptors(colorExtractAndDownsamplePipeline, &.{
+				.{.image = .{.binding = 3, .image = worldFrameBuffer.color}},
+				.{.image = .{.binding = 4, .image = worldFrameBuffer.depth}},
+			});
+			currentFrame.renderCommands.pushConstants(colorExtractAndDownsamplePipeline, &uniforms);
+			graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, colorExtractAndDownsamplePipeline);
+			buffer1.bindAndClear(currentFrame.renderCommands, .{.clearColor = .dontCare, .clearDepth = .dontCare});
+			currentFrame.renderCommands.bindVertexArray(graphics.draw.rectVao);
+			currentFrame.renderCommands.draw(4, 0);
+			currentFrame.renderCommands.endRendering();
+			buffer1.prepareTexturesForBinding(currentFrame.renderCommands, .{});
+		} else {
+			worldFrameBuffer.bindTexture(c.GL_TEXTURE3);
+			worldFrameBuffer.bindDepthTexture(c.GL_TEXTURE4);
+			buffer1.bind();
+			graphics.draw.rectVao.bind();
+			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+		}
 	}
 
-	fn firstPass() void {
-		firstPassPipeline.bind(null);
-		buffer1.bindTexture(c.GL_TEXTURE3);
-		buffer2.bind();
-		graphics.draw.rectVao.bind();
-		c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+	fn firstPass(currentFrame: *vulkan.Frame) void {
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.renderCommands.bindPipeline(currentFrame, firstPassPipeline, null);
+			currentFrame.renderCommands.bindDescriptors(firstPassPipeline, &.{
+				.{.image = .{.binding = 3, .image = buffer1.color}},
+			});
+			buffer2.bindAndClear(currentFrame.renderCommands, .{.clearColor = .dontCare, .clearDepth = .dontCare});
+			currentFrame.renderCommands.bindVertexArray(graphics.draw.rectVao);
+			currentFrame.renderCommands.draw(4, 0);
+			currentFrame.renderCommands.endRendering();
+			buffer2.prepareTexturesForBinding(currentFrame.renderCommands, .{});
+		} else {
+			firstPassPipeline.bind(null);
+			buffer1.bindTexture(c.GL_TEXTURE3);
+			buffer2.bind();
+			graphics.draw.rectVao.bind();
+			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+		}
 	}
 
-	fn secondPass() void {
-		secondPassPipeline.bind(null);
-		buffer2.bindTexture(c.GL_TEXTURE3);
-		buffer1.bind();
-		graphics.draw.rectVao.bind();
-		c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+	fn secondPass(currentFrame: *vulkan.Frame) void {
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.renderCommands.bindPipeline(currentFrame, secondPassPipeline, null);
+			currentFrame.renderCommands.bindDescriptors(secondPassPipeline, &.{
+				.{.image = .{.binding = 3, .image = buffer2.color}},
+			});
+			buffer1.bindAndClear(currentFrame.renderCommands, .{.clearColor = .dontCare, .clearDepth = .dontCare});
+			currentFrame.renderCommands.bindVertexArray(graphics.draw.rectVao);
+			currentFrame.renderCommands.draw(4, 0);
+			currentFrame.renderCommands.endRendering();
+			buffer1.prepareTexturesForBinding(currentFrame.renderCommands, .{});
+		} else {
+			secondPassPipeline.bind(null);
+			buffer2.bindTexture(c.GL_TEXTURE3);
+			buffer1.bind();
+			graphics.draw.rectVao.bind();
+			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
+		}
 	}
 
-	fn render(currentWidth: u31, currentHeight: u31, playerBlock: blocks.Block, viewMatrix: Mat4f) void {
+	fn render(currentFrame: *vulkan.Frame, currentWidth: u31, currentHeight: u31, playerBlock: blocks.Block, viewMatrix: Mat4f) vulkan.Image {
 		if (width != currentWidth or height != currentHeight) {
 			width = currentWidth;
 			height = currentHeight;
 			buffer1.deinit();
-			buffer1 = .init(width/4, height/4, c.GL_R11F_G11F_B10F, false, .linear, .clampToEdge);
-			std.debug.assert(buffer1.validate());
+			buffer1 = .init(width/4, height/4, c.VK_FORMAT_B10G11R11_UFLOAT_PACK32, false, .linear, .clampToEdge);
+			if (!main.settings.launch_config.vulkanTestingMode) std.debug.assert(buffer1.validate());
 			buffer2.deinit();
-			buffer2 = .init(width/4, height/4, c.GL_R11F_G11F_B10F, false, .linear, .clampToEdge);
-			std.debug.assert(buffer2.validate());
+			buffer2 = .init(width/4, height/4, c.VK_FORMAT_B10G11R11_UFLOAT_PACK32, false, .linear, .clampToEdge);
+			if (!main.settings.launch_config.vulkanTestingMode) std.debug.assert(buffer2.validate());
 		}
 		gpu_performance_measuring.startQuery(.bloom_extract_downsample);
 
-		c.glViewport(0, 0, width/4, height/4);
-		extractImageDataAndDownsample(playerBlock, viewMatrix);
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.extent = .{.width = width/4, .height = height/4};
+		} else {
+			c.glViewport(0, 0, width/4, height/4);
+		}
+		extractImageDataAndDownsample(currentFrame, playerBlock, viewMatrix);
 		gpu_performance_measuring.stopQuery();
 		gpu_performance_measuring.startQuery(.bloom_first_pass);
-		firstPass();
+		firstPass(currentFrame);
 		gpu_performance_measuring.stopQuery();
 		gpu_performance_measuring.startQuery(.bloom_second_pass);
-		secondPass();
+		secondPass(currentFrame);
 
-		c.glViewport(0, 0, width, height);
-		buffer1.bindTexture(c.GL_TEXTURE5);
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.extent = .{.width = width, .height = height};
+		} else {
+			c.glViewport(0, 0, width, height);
+			buffer1.bindTexture(c.GL_TEXTURE5);
+		}
 
 		gpu_performance_measuring.stopQuery();
+		return buffer1.color;
 	}
 
 	fn bindReplacementImage() void {
-		emptyBuffer.bindTo(5);
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			emptyBuffer.bindTo(5);
+		}
 	}
 };
 
@@ -643,11 +770,17 @@ pub const menu_background = struct { // MARK: menu_background
 
 		const backgroundPath = chooseBackgroundImagePath(main.stackAllocator) catch |err| {
 			std.log.err("Couldn't open background path: {s}", .{@errorName(err)});
-			texture = .{.textureID = 0, .vulkanImage = null};
+			texture = .initFromImage(.emptyImage);
 			return;
 		};
 		defer main.stackAllocator.free(backgroundPath);
 		texture = graphics.Texture.initFromFile(backgroundPath);
+	}
+
+	pub fn deinit() void {
+		texture.deinit();
+		pipeline.deinit();
+		vao.deinit();
 	}
 
 	fn chooseBackgroundImagePath(allocator: main.heap.NeverFailingAllocator) ![]const u8 {
@@ -686,17 +819,11 @@ pub const menu_background = struct { // MARK: menu_background
 		return allocator.print("{s}/backgrounds/{s}", .{main.files.cubyzDirStr(), fileList.items[theChosenOne]});
 	}
 
-	pub fn deinit() void {
-		pipeline.deinit();
-		vao.deinit();
-	}
-
 	pub fn hasImage() bool {
 		return texture.textureID != 0;
 	}
 
 	pub fn render(currentFrame: *vulkan.Frame, deltaTime: f64) void {
-		c.glViewport(0, 0, main.Window.width, main.Window.height);
 		if (texture.textureID == 0) return;
 
 		// Use a simple rotation around the z axis, with a steadily increasing angle.
@@ -711,12 +838,13 @@ pub const menu_background = struct { // MARK: menu_background
 		if (main.settings.launch_config.vulkanTestingMode) {
 			currentFrame.guiCommands.bindPipeline(currentFrame, pipeline, graphics.draw.getScissor());
 			currentFrame.guiCommands.bindDescriptors(pipeline, &.{
-				.{.image = .{.binding = 0, .image = texture.vulkanImage.?}},
+				.{.image = .{.binding = 0, .image = texture.vulkanImage}},
 			});
 			graphics.frame_uniforms.bindToPipeline(currentFrame.guiCommands, pipeline);
 			currentFrame.guiCommands.bindVertexArray(vao);
 			currentFrame.guiCommands.drawIndexed(24, .{});
 		} else {
+			c.glViewport(0, 0, main.Window.width, main.Window.height);
 			pipeline.bind(null);
 
 			texture.bindTo(0);
@@ -728,8 +856,6 @@ pub const menu_background = struct { // MARK: menu_background
 
 	pub fn takeBackgroundImage() void {
 		const size: usize = 1024; // Use a power of 2 here, to reduce video memory waste.
-		const pixels: []u32 = main.stackAllocator.alloc(u32, size*size);
-		defer main.stackAllocator.free(pixels);
 
 		// Change the viewport and the matrices to render 4 cube faces:
 
@@ -741,12 +867,6 @@ pub const menu_background = struct { // MARK: menu_background
 		main.settings.resolutionScale = oldResolutionScale;
 		defer updateViewport(Window.width, Window.height);
 
-		var buffer: graphics.FrameBuffer = .init(size, size, c.GL_RGBA8, false, .nearest, .repeat);
-		defer buffer.deinit();
-
-		activeFrameBuffer = buffer.frameBuffer;
-		defer activeFrameBuffer = 0;
-
 		const oldRotation = game.camera.rotation;
 		defer game.camera.rotation = oldRotation;
 
@@ -757,27 +877,109 @@ pub const menu_background = struct { // MARK: menu_background
 		defer image.deinit(main.stackAllocator);
 
 		for (0..4) |i| {
-			c.glDepthFunc(c.GL_LESS);
-			c.glDepthMask(c.GL_TRUE);
-			c.glDisable(c.GL_SCISSOR_TEST);
 			game.camera.rotation = .{0, 0, angles[i]};
-			// Draw to frame buffer.
-			buffer.bind();
-			c.glClear(c.GL_DEPTH_BUFFER_BIT | c.GL_STENCIL_BUFFER_BIT | c.GL_COLOR_BUFFER_BIT);
-			main.renderer.render(undefined, game.player.getEyePosBlocking(), 0); // TODO: Pass vulkan.Frame here
-			// Copy the pixels directly from OpenGL
-			buffer.bind();
-			c.glReadPixels(0, 0, size, size, c.GL_RGBA, c.GL_UNSIGNED_BYTE, pixels.ptr);
+			if (main.settings.launch_config.vulkanTestingMode) {
+				var frame: vulkan.Frame = .init();
+				defer frame.deinit();
 
-			for (0..size) |y| {
-				for (0..size) |x| {
-					const index = x + y*size;
-					// Needs to flip the image in y-direction.
-					image.setRGB(x + size*i, size - 1 - y, @bitCast(pixels[index]));
+				const frameBufferImage: vulkan.Image = .init(.{size, size, 1}, .{
+					.usage = c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+					.format = c.VK_FORMAT_B8G8R8A8_UNORM,
+				});
+				defer frameBufferImage.deferredDeinit();
+
+				frame.extent = .{.width = size, .height = size};
+				frame.swapChainImage = frameBufferImage.handle;
+				frame.swapChainImageView = frameBufferImage.view;
+
+				frame.fence.waitAndReset();
+				frame.beginRender();
+				main.renderer.render(&frame, game.player.getEyePosBlocking(), 0);
+				// Copy the pixels directly from Vulkan
+				const tempBuffer: vulkan.Buffer = .init(4*size*size, .{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT, .hostAccessible = true, .alignment = 4});
+				defer tempBuffer.deferredDeinit();
+				frame.guiCommands.endRendering();
+				frame.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
+					.{
+						.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+						.srcStageMask = c.VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+						.srcAccessMask = c.VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | c.VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+						.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+						.dstAccessMask = c.VK_ACCESS_2_SHADER_READ_BIT,
+						.oldLayout = c.VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+						.newLayout = c.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+						.image = frameBufferImage.handle,
+						.subresourceRange = .{.aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = c.VK_REMAINING_ARRAY_LAYERS},
+					},
+				}});
+				frame.guiCommands.copyImageToBuffer(tempBuffer, frameBufferImage, c.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, &.{.{
+					.sType = c.VK_STRUCTURE_TYPE_BUFFER_IMAGE_COPY_2,
+					.bufferOffset = 0,
+					.imageSubresource = .{
+						.aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT,
+						.mipLevel = 0,
+						.baseArrayLayer = 0,
+						.layerCount = 1,
+					},
+					.imageOffset = .{},
+					.imageExtent = .{.width = size, .height = size, .depth = 1},
+				}});
+				frame.guiCommands.beginRendering(.{.renderArea = .{}});
+
+				frame.endRender(.{});
+
+				frame.fence.waitAndReset();
+
+				var gpuMemory: ?*anyopaque = undefined;
+				vulkan.checkResult(c.vmaMapMemory(vulkan.gpu_allocator.handle, tempBuffer.allocation, &gpuMemory));
+				defer c.vmaUnmapMemory(vulkan.gpu_allocator.handle, tempBuffer.allocation);
+				const pixels: []u32 = @as([*]u32, @ptrCast(@alignCast(gpuMemory)))[0 .. size*size];
+
+				for (0..size) |y| {
+					for (0..size) |x| {
+						const index = x + y*size;
+						// Needs to flip the image in y-direction.
+						image.setRGB(x + size*i, y, .{
+							.r = @truncate(pixels[index] >> 16),
+							.g = @truncate(pixels[index] >> 8),
+							.b = @truncate(pixels[index]),
+							.a = 255,
+						});
+					}
+				}
+			} else {
+				var buffer: graphics.FrameBuffer = .init(size, size, c.VK_FORMAT_B8G8R8A8_UNORM, false, .nearest, .repeat);
+				defer buffer.deinit();
+
+				activeFrameBuffer = buffer.frameBuffer;
+				defer activeFrameBuffer = 0;
+
+				c.glDepthFunc(c.GL_LESS);
+				c.glDepthMask(c.GL_TRUE);
+				c.glDisable(c.GL_SCISSOR_TEST);
+				// Draw to frame buffer.
+				buffer.bind();
+				c.glClear(c.GL_DEPTH_BUFFER_BIT | c.GL_STENCIL_BUFFER_BIT | c.GL_COLOR_BUFFER_BIT);
+				main.renderer.render(undefined, game.player.getEyePosBlocking(), 0);
+
+				// Copy the pixels directly from OpenGL
+				const pixels: []u32 = main.stackAllocator.alloc(u32, size*size);
+				defer main.stackAllocator.free(pixels);
+				buffer.bind();
+				c.glReadPixels(0, 0, size, size, c.GL_RGBA, c.GL_UNSIGNED_BYTE, pixels.ptr);
+
+				for (0..size) |y| {
+					for (0..size) |x| {
+						const index = x + y*size;
+						// Needs to flip the image in y-direction.
+						image.setRGB(x + size*i, size - 1 - y, @bitCast(pixels[index]));
+					}
 				}
 			}
 		}
-		c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
+		}
 
 		const fileName = main.stackAllocator.print("{s}/backgrounds/{s}_{}.png", .{main.files.cubyzDirStr(), game.world.?.name, game.world.?.gameTime.load(.monotonic)});
 		defer main.stackAllocator.free(fileName);
@@ -919,13 +1121,17 @@ pub const skybox = struct { // MARK: skybox
 
 		starSsbo = graphics.SSBO.initStatic(f32, &starData);
 
-		c.glGenVertexArrays(1, &starVao);
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			c.glGenVertexArrays(1, &starVao);
+		}
 	}
 
 	pub fn deinit() void {
 		starPipeline.deinit();
 		starSsbo.deinit();
-		c.glDeleteVertexArrays(1, &starVao);
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			c.glDeleteVertexArrays(1, &starVao);
+		}
 	}
 
 	pub fn render(currentFrame: *vulkan.Frame) void {
@@ -1235,7 +1441,7 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 			const relPos: Vec3f = @floatCast(lastPos - @as(Vec3d, @floatFromInt(selectedPos)));
 
 			main.sync.client.mutex.lock();
-			if (!game.player.isCreative()) {
+			if (game.player.getGamemode() != .creative) {
 				var damage: f32 = main.game.player.defaultBlockDamage;
 				const isProceduralItem = stack.item == .proceduralItem;
 				if (isProceduralItem) {

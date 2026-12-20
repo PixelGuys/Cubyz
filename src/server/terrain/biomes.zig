@@ -314,12 +314,10 @@ pub const Biome = struct { // MARK: Biome
 			.surfaceThickness = zon.getChild("surfaceThickness").getArray([2]u31, .{32, 128}),
 			.surfaceLimits = zon.getChild("surfaceLimits").getArray([2]i32, .{std.math.maxInt(i32), std.math.minInt(i32)}),
 		};
-		if (self.isCave) {
-			for (self.tags) |tag| {
-				if (std.mem.endsWith(u8, tag.getName(), "_layer")) break;
-			} else {
-				std.log.err("Cave biome {s} is missing a '_layer' tag to assign it to a cave layer.", .{id});
-			}
+		for (self.tags) |tag| {
+			if (std.mem.endsWith(u8, tag.getName(), "_layer")) break;
+		} else {
+			std.log.err("Biome {s} is missing a '_layer' tag to assign it to a layer.", .{id});
 		}
 		if (minRadius > maxRadius) {
 			std.log.err("Biome {s} has invalid radius range ({d}, {d})", .{self.id, minRadius, maxRadius});
@@ -362,14 +360,11 @@ pub const Biome = struct { // MARK: Biome
 		self.structure = BlockStructure.init(main.worldArena, zon.getChild("ground_structure"));
 
 		const structures = zon.getChild("structures");
-		var vegetation: main.List(SimpleStructureModel) = .empty;
-		var totalChance: f32 = 0;
-		defer vegetation.deinit(main.stackAllocator);
+		var vegetation: main.ListManaged(SimpleStructureModel) = .init(main.stackAllocator);
+		defer vegetation.deinit();
 		// Add structures from the biome's internal structure table
 		for (structures.toSlice()) |elem| {
-			const model = SimpleStructureModel.initModel(elem) orelse continue;
-			vegetation.append(main.stackAllocator, model);
-			totalChance += model.chance;
+			SimpleStructureModel.initModels(elem, &vegetation) orelse {};
 		}
 		const structureTables = main.server.terrain.structures.getSlice();
 		nextTable: for (structureTables) |table| {
@@ -378,9 +373,12 @@ pub const Biome = struct { // MARK: Biome
 			}
 
 			for (table.structures) |model| {
-				vegetation.append(main.stackAllocator, model);
-				totalChance += model.chance;
+				vegetation.append(model);
 			}
+		}
+		var totalChance: f32 = 0;
+		for (vegetation.items) |model| {
+			totalChance += model.chance;
 		}
 		if (totalChance > 1) {
 			for (vegetation.items) |*model| {

@@ -61,6 +61,14 @@ pub var commandUniforms: struct {
 	onlyDrawPreviouslyInvisible: c_int,
 	lodDistance: c_int,
 } = undefined;
+pub const CommandUniforms = extern struct {
+	chunkIDIndex: c_uint,
+	commandIndexStart: c_uint,
+	size: c_uint,
+	isTransparent: c_int,
+	onlyDrawPreviouslyInvisible: c_int,
+	lodDistance: f32,
+};
 pub var occlusionTestPipeline: graphics.Pipeline = undefined;
 pub var vao: graphics.VertexArray = undefined;
 pub var faceBuffers: [settings.highestSupportedLod + 1]graphics.LargeBuffer(FaceData) = undefined;
@@ -132,7 +140,14 @@ pub fn init() void {
 			.pushConstantSize = @sizeOf(Uniforms),
 		},
 	);
-	commandPipeline = graphics.ComputePipeline.init("assets/cubyz/shaders/chunks/fillIndirectBuffer.comp", "", &commandUniforms, .{});
+	commandPipeline = graphics.ComputePipeline.init("assets/cubyz/shaders/chunks/fillIndirectBuffer.comp", "", &commandUniforms, .{
+		.bindings = &.{
+			.ssbo(6, .{.compute = true}),
+			.ssbo(8, .{.compute = true}),
+			.ssbo(9, .{.compute = true}),
+		},
+		.pushConstantSize = @sizeOf(CommandUniforms),
+	});
 	occlusionTestPipeline = graphics.Pipeline.init(
 		"assets/cubyz/shaders/chunks/occlusionTestVertex.vert",
 		"assets/cubyz/shaders/chunks/occlusionTestFragment.frag",
@@ -140,7 +155,10 @@ pub fn init() void {
 		null,
 		graphics.VertexArray.EmptyVertex,
 		.{
-			.bindings = &.{.ssbo(6, .{.vertex = true, .fragment = true}), .ssbo(9, .{.vertex = true})},
+			.bindings = &.{
+				.ssbo(6, .{.vertex = true, .fragment = true}),
+				.ssbo(9, .{.vertex = true}),
+			},
 			.rasterState = .{},
 			.depthStencilState = .{.depthTest = true, .depthWrite = false},
 			.blendState = .{.attachments = &.{.{
@@ -165,12 +183,12 @@ pub fn init() void {
 	vao = .init(graphics.VertexArray.EmptyVertex, &.{}, &rawData);
 
 	for (0..settings.highestSupportedLod + 1) |i| {
-		faceBuffers[i].init(main.globalAllocator, 1 << 20, 3);
-		lightBuffers[i].init(main.globalAllocator, 1 << 20, 10);
+		faceBuffers[i].init(main.globalAllocator, 1 << 20, 3, .{});
+		lightBuffers[i].init(main.globalAllocator, 1 << 20, 10, .{});
 	}
-	chunkBuffer.init(main.globalAllocator, 1 << 20, 6);
-	commandBuffer.init(main.globalAllocator, 1 << 20, 8);
-	chunkIDBuffer.init(main.globalAllocator, 1 << 20, 9);
+	chunkBuffer.init(main.globalAllocator, 1 << 20, 6, .{});
+	commandBuffer.init(main.globalAllocator, 1 << 10, 8, .{.extraUsageFlags = c.VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT});
+	chunkIDBuffer.init(main.globalAllocator, 1 << 20, 9, .{});
 }
 
 pub fn deinit() void {
@@ -209,22 +227,21 @@ pub fn endRender() void {
 }
 
 fn bindCommonUniforms(vulkanUniforms: *Uniforms, locations: *UniformStruct, ambient: Vec3f, contrast: f32) void {
-	c.glUniform1f(locations.reflectionMapSize, renderer.reflectionCubeMapSize);
 	vulkanUniforms.reflectionMapSize = renderer.reflectionCubeMapSize;
-
-	c.glUniform1f(locations.contrast, contrast);
 	vulkanUniforms.contrast = contrast;
-
-	c.glUniform1f(locations.lodDistance, main.settings.@"lod0.5Distance");
 	vulkanUniforms.lodDistance = main.settings.@"lod0.5Distance";
-
-	c.glUniform3f(locations.ambientLight, ambient[0], ambient[1], ambient[2]);
 	vulkanUniforms.ambientLight = ambient;
-
-	c.glUniform1f(locations.zNear, renderer.zNear);
-	c.glUniform1f(locations.zFar, renderer.zFar);
 	vulkanUniforms.zNear = renderer.zNear;
 	vulkanUniforms.zFar = renderer.zFar;
+
+	if (!main.settings.launch_config.vulkanTestingMode) {
+		c.glUniform1f(locations.reflectionMapSize, renderer.reflectionCubeMapSize);
+		c.glUniform1f(locations.contrast, contrast);
+		c.glUniform1f(locations.lodDistance, main.settings.@"lod0.5Distance");
+		c.glUniform3f(locations.ambientLight, ambient[0], ambient[1], ambient[2]);
+		c.glUniform1f(locations.zNear, renderer.zNear);
+		c.glUniform1f(locations.zFar, renderer.zFar);
+	}
 }
 
 fn bindVulkan(selectedPipeline: graphics.Pipeline, commands: graphics.CommandBuffer, currentFrame: *graphics.vulkan.Frame, frameUbo: ?graphics.frame_uniforms.StaticUbo, vulkanUniforms: *Uniforms, lod: usize) void {
@@ -232,10 +249,10 @@ fn bindVulkan(selectedPipeline: graphics.Pipeline, commands: graphics.CommandBuf
 	commands.pushConstants(selectedPipeline, vulkanUniforms);
 	commands.bindVertexArray(vao);
 	commands.bindDescriptors(selectedPipeline, &.{
-		.{.image = .{.binding = 0, .image = main.blocks.meshes.blockTextureArray.vulkanImage.?}},
-		.{.image = .{.binding = 1, .image = main.blocks.meshes.emissionTextureArray.vulkanImage.?}},
-		.{.image = .{.binding = 2, .image = main.blocks.meshes.reflectivityAndAbsorptionTextureArray.vulkanImage.?}},
-		.{.image = .{.binding = 5, .image = main.blocks.meshes.ditherTexture.vulkanImage.?}},
+		.{.image = .{.binding = 0, .image = main.blocks.meshes.blockTextureArray.?.vulkanImage}},
+		.{.image = .{.binding = 1, .image = main.blocks.meshes.emissionTextureArray.?.vulkanImage}},
+		.{.image = .{.binding = 2, .image = main.blocks.meshes.reflectivityAndAbsorptionTextureArray.?.vulkanImage}},
+		.{.image = .{.binding = 5, .image = main.blocks.meshes.ditherTexture.vulkanImage}},
 		.{.image = .{.binding = 11, .image = main.renderer.reflectionCubeMap.vulkanImage}},
 		.{.ssbo = .{.binding = 3, .ssbo = faceBuffers[lod].ssbo}},
 		.{.ssbo = .{.binding = 4, .ssbo = main.models.quadSsbo.?}},
@@ -252,31 +269,34 @@ fn bindVulkan(selectedPipeline: graphics.Pipeline, commands: graphics.CommandBuf
 }
 
 pub fn bindShaderAndUniforms(commands: graphics.CommandBuffer, currentFrame: *graphics.vulkan.Frame, frameUbo: ?graphics.frame_uniforms.StaticUbo, ambient: Vec3f, contrast: f32, lod: usize) void {
-	pipeline.bind(null);
+	if (!main.settings.launch_config.vulkanTestingMode) {
+		pipeline.bind(null);
+		vao.bind();
+	}
 
 	var vulkanUniforms: Uniforms = undefined;
 	bindCommonUniforms(&vulkanUniforms, &uniforms, ambient, contrast);
 
-	vao.bind();
 	if (main.settings.launch_config.vulkanTestingMode) {
 		bindVulkan(pipeline, commands, currentFrame, frameUbo, &vulkanUniforms, lod);
 	}
 }
 
 pub fn bindTransparentShaderAndUniforms(commands: graphics.CommandBuffer, currentFrame: *graphics.vulkan.Frame, frameUbo: ?graphics.frame_uniforms.StaticUbo, depthTexture: graphics.vulkan.Image, ambient: Vec3f, contrast: f32, lod: usize) void {
-	transparentPipeline.bind(null);
+	if (!main.settings.launch_config.vulkanTestingMode) {
+		transparentPipeline.bind(null);
+		c.glUniform3fv(transparentUniforms.@"fog.color", 1, @ptrCast(&game.world.?.dayTime.fog.fogColor));
+		c.glUniform1f(transparentUniforms.@"fog.density", game.world.?.dayTime.fog.density);
+		c.glUniform1f(transparentUniforms.@"fog.fogLower", game.world.?.dayTime.fog.fogLower);
+		c.glUniform1f(transparentUniforms.@"fog.fogHigher", game.world.?.dayTime.fog.fogHigher);
+		vao.bind();
+	}
 
 	var vulkanUniforms: Uniforms = undefined;
-
-	c.glUniform3fv(transparentUniforms.@"fog.color", 1, @ptrCast(&game.world.?.dayTime.fog.fogColor));
-	c.glUniform1f(transparentUniforms.@"fog.density", game.world.?.dayTime.fog.density);
-	c.glUniform1f(transparentUniforms.@"fog.fogLower", game.world.?.dayTime.fog.fogLower);
-	c.glUniform1f(transparentUniforms.@"fog.fogHigher", game.world.?.dayTime.fog.fogHigher);
 	vulkanUniforms.fog = game.world.?.dayTime.fog.toGlsl();
 
 	bindCommonUniforms(&vulkanUniforms, &transparentUniforms, ambient, contrast);
 
-	vao.bind();
 	if (main.settings.launch_config.vulkanTestingMode) {
 		bindVulkan(transparentPipeline, commands, currentFrame, frameUbo, &vulkanUniforms, lod);
 		commands.bindDescriptors(transparentPipeline, &.{
@@ -290,15 +310,17 @@ fn bindBuffers(lod: usize) void {
 	lightBuffers[lod].ssbo.bind(lightBuffers[lod].binding);
 }
 
-pub fn drawChunksIndirect(currentFrame: *graphics.vulkan.Frame, depthTexture: graphics.vulkan.Image, chunkIds: *const [main.settings.highestSupportedLod + 1]main.ListManaged(u32), ambient: Vec3f, transparent: bool) void {
+pub fn drawChunksIndirect(currentFrame: *graphics.vulkan.Frame, currentFrameBuffer: *graphics.FrameBuffer, chunkIds: *const [main.settings.highestSupportedLod + 1]main.ListManaged(u32), ambient: Vec3f, transparent: bool) void {
 	for (0..chunkIds.len) |i| {
 		const lod = if (transparent) main.settings.highestSupportedLod - i else i;
-		bindBuffers(lod);
-		drawChunksOfLod(currentFrame, depthTexture, chunkIds[lod].items, ambient, transparent, lod);
+		if (!main.settings.launch_config.vulkanTestingMode) {
+			bindBuffers(lod);
+		}
+		drawChunksOfLod(currentFrame, currentFrameBuffer, chunkIds[lod].items, ambient, transparent, lod);
 	}
 }
 
-fn drawChunksOfLod(currentFrame: *graphics.vulkan.Frame, depthTexture: graphics.vulkan.Image, chunkIDs: []const u32, ambient: Vec3f, transparent: bool, lod: usize) void {
+fn drawChunksOfLod(currentFrame: *graphics.vulkan.Frame, currentFrameBuffer: *graphics.FrameBuffer, chunkIDs: []const u32, ambient: Vec3f, transparent: bool, lod: usize) void {
 	if (chunkIDs.len == 0) return;
 	const drawCallsEstimate: u31 = @intCast(if (transparent) chunkIDs.len else chunkIDs.len*8);
 	var chunkIDAllocation: main.graphics.SubAllocation = .{.start = 0, .len = 0};
@@ -306,45 +328,136 @@ fn drawChunksOfLod(currentFrame: *graphics.vulkan.Frame, depthTexture: graphics.
 	defer chunkIDBuffer.free(chunkIDAllocation);
 	const allocation = commandBuffer.rawAlloc(drawCallsEstimate);
 	defer commandBuffer.free(allocation);
-	commandPipeline.bind();
-	c.glUniform1f(commandUniforms.lodDistance, main.settings.@"lod0.5Distance");
-	c.glUniform1ui(commandUniforms.chunkIDIndex, chunkIDAllocation.start);
-	c.glUniform1ui(commandUniforms.commandIndexStart, allocation.start);
-	c.glUniform1ui(commandUniforms.size, @intCast(chunkIDs.len));
-	c.glUniform1i(commandUniforms.isTransparent, @intFromBool(transparent));
+	var vulkanUniforms: CommandUniforms = .{
+		.chunkIDIndex = chunkIDAllocation.start,
+		.commandIndexStart = allocation.start,
+		.size = @intCast(chunkIDs.len),
+		.lodDistance = main.settings.@"lod0.5Distance",
+		.isTransparent = if (transparent) c.VK_TRUE else c.VK_FALSE,
+		.onlyDrawPreviouslyInvisible = undefined,
+	};
 	if (!transparent) {
-		c.glUniform1i(commandUniforms.onlyDrawPreviouslyInvisible, 0);
-		c.glDispatchCompute(@intCast(@divCeil(chunkIDs.len, 64)), 1, 1);
-		c.glMemoryBarrier(c.GL_SHADER_STORAGE_BARRIER_BIT | c.GL_COMMAND_BARRIER_BIT);
+		vulkanUniforms.onlyDrawPreviouslyInvisible = c.VK_FALSE;
 
-		if (transparent) {
-			bindTransparentShaderAndUniforms(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined, currentFrame, null, depthTexture, ambient, main.settings.blockContrast, lod);
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.renderCommands.endRendering();
+			defer currentFrameBuffer.bindAndClear(currentFrame.renderCommands, .{.clearColor = .load, .clearDepth = .load, .transitionImageLayout = false});
+
+			currentFrame.renderCommands.bindComputePipeline(commandPipeline);
+			currentFrame.renderCommands.pushConstants(commandPipeline, &vulkanUniforms);
+			currentFrame.renderCommands.bindDescriptors(commandPipeline, &.{
+				.{.ssbo = .{.binding = 6, .ssbo = chunkBuffer.ssbo}},
+				.{.ssbo = .{.binding = 8, .ssbo = commandBuffer.ssbo}},
+				.{.ssbo = .{.binding = 9, .ssbo = chunkIDBuffer.ssbo}},
+			});
+			graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, commandPipeline);
+			currentFrame.renderCommands.dispatchCompute(@intCast(@divCeil(chunkIDs.len, 64)), 1, 1);
+			currentFrame.renderCommands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+				.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+				.srcStageMask = c.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+				.srcAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+				.dstStageMask = c.VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+				.dstAccessMask = c.VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT,
+				.buffer = commandBuffer.ssbo.buffer.?.handle,
+				.offset = 0,
+				.size = c.VK_WHOLE_SIZE,
+			}}});
 		} else {
-			bindShaderAndUniforms(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined, currentFrame, null, ambient, main.settings.blockContrast, lod);
+			commandPipeline.bind();
+			c.glUniform1i(commandUniforms.onlyDrawPreviouslyInvisible, 0);
+			c.glUniform1f(commandUniforms.lodDistance, main.settings.@"lod0.5Distance");
+			c.glUniform1ui(commandUniforms.chunkIDIndex, chunkIDAllocation.start);
+			c.glUniform1ui(commandUniforms.commandIndexStart, allocation.start);
+			c.glUniform1ui(commandUniforms.size, @intCast(chunkIDs.len));
+			c.glUniform1i(commandUniforms.isTransparent, @intFromBool(transparent));
+			c.glDispatchCompute(@intCast(@divCeil(chunkIDs.len, 64)), 1, 1);
+			c.glMemoryBarrier(c.GL_SHADER_STORAGE_BARRIER_BIT | c.GL_COMMAND_BARRIER_BIT);
 		}
-		c.glBindBuffer(c.GL_DRAW_INDIRECT_BUFFER, commandBuffer.ssbo.bufferID);
-		c.glMultiDrawElementsIndirect(c.GL_TRIANGLES, c.GL_UNSIGNED_INT, @ptrFromInt(allocation.start*@sizeOf(IndirectData)), drawCallsEstimate, 0);
+
+		bindShaderAndUniforms(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined, currentFrame, null, ambient, main.settings.blockContrast, lod);
+		if (main.settings.launch_config.vulkanTestingMode) {
+			currentFrame.renderCommands.drawIndexedIndirect(commandBuffer.ssbo.buffer.?, @as(usize, allocation.start)*@sizeOf(IndirectData), drawCallsEstimate, @sizeOf(IndirectData));
+		} else {
+			c.glBindBuffer(c.GL_DRAW_INDIRECT_BUFFER, commandBuffer.ssbo.bufferID);
+			c.glMultiDrawElementsIndirect(c.GL_TRIANGLES, c.GL_UNSIGNED_INT, @ptrFromInt(allocation.start*@sizeOf(IndirectData)), drawCallsEstimate, 0);
+		}
 	}
 
 	// Occlusion tests:
-	occlusionTestPipeline.bind(null);
-	vao.bind();
-	c.glDrawElementsBaseVertex(c.GL_TRIANGLES, @intCast(6*6*chunkIDs.len), c.GL_UNSIGNED_INT, null, chunkIDAllocation.start*24);
-	c.glMemoryBarrier(c.GL_SHADER_STORAGE_BARRIER_BIT);
+	if (main.settings.launch_config.vulkanTestingMode) {
+		currentFrame.renderCommands.bindPipeline(currentFrame, occlusionTestPipeline, null);
+		currentFrame.renderCommands.bindDescriptors(occlusionTestPipeline, &.{
+			.{.ssbo = .{.binding = 6, .ssbo = chunkBuffer.ssbo}},
+			.{.ssbo = .{.binding = 9, .ssbo = chunkIDBuffer.ssbo}},
+		});
+		main.graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, occlusionTestPipeline);
+		currentFrame.renderCommands.bindVertexArray(vao);
+		currentFrame.renderCommands.drawIndexed(@intCast(6*6*chunkIDs.len), .{.firstVertex = chunkIDAllocation.start*24});
+		currentFrame.renderCommands.endRendering();
+		currentFrame.renderCommands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+			.srcStageMask = c.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+			.srcAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+			.dstStageMask = c.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+			.dstAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
+			.buffer = chunkBuffer.ssbo.buffer.?.handle,
+			.offset = 0,
+			.size = c.VK_WHOLE_SIZE,
+		}}});
+	} else {
+		occlusionTestPipeline.bind(null);
+		vao.bind();
+		c.glDrawElementsBaseVertex(c.GL_TRIANGLES, @intCast(6*6*chunkIDs.len), c.GL_UNSIGNED_INT, null, chunkIDAllocation.start*24);
+		c.glMemoryBarrier(c.GL_SHADER_STORAGE_BARRIER_BIT);
+	}
 
 	// Draw again:
-	commandPipeline.bind();
-	c.glUniform1i(commandUniforms.onlyDrawPreviouslyInvisible, 1);
-	c.glDispatchCompute(@intCast(@divCeil(chunkIDs.len, 64)), 1, 1);
-	c.glMemoryBarrier(c.GL_SHADER_STORAGE_BARRIER_BIT | c.GL_COMMAND_BARRIER_BIT);
+	vulkanUniforms.onlyDrawPreviouslyInvisible = c.VK_TRUE;
+	if (main.settings.launch_config.vulkanTestingMode) {
+		currentFrame.renderCommands.bindComputePipeline(commandPipeline);
+		currentFrame.renderCommands.pushConstants(commandPipeline, &vulkanUniforms);
+		currentFrame.renderCommands.bindDescriptors(commandPipeline, &.{
+			.{.ssbo = .{.binding = 6, .ssbo = chunkBuffer.ssbo}},
+			.{.ssbo = .{.binding = 8, .ssbo = commandBuffer.ssbo}},
+			.{.ssbo = .{.binding = 9, .ssbo = chunkIDBuffer.ssbo}},
+		});
+		graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, commandPipeline);
+		currentFrame.renderCommands.dispatchCompute(@intCast(@divCeil(chunkIDs.len, 64)), 1, 1);
+		currentFrame.renderCommands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+			.srcStageMask = c.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+			.srcAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+			.dstStageMask = c.VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+			.dstAccessMask = c.VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT,
+			.buffer = commandBuffer.ssbo.buffer.?.handle,
+			.offset = 0,
+			.size = c.VK_WHOLE_SIZE,
+		}}});
+
+		currentFrameBuffer.bindAndClear(currentFrame.renderCommands, .{.clearColor = .load, .clearDepth = .load, .transitionImageLayout = false});
+	} else {
+		commandPipeline.bind();
+		c.glUniform1i(commandUniforms.onlyDrawPreviouslyInvisible, 1);
+		c.glUniform1f(commandUniforms.lodDistance, main.settings.@"lod0.5Distance");
+		c.glUniform1ui(commandUniforms.chunkIDIndex, chunkIDAllocation.start);
+		c.glUniform1ui(commandUniforms.commandIndexStart, allocation.start);
+		c.glUniform1ui(commandUniforms.size, @intCast(chunkIDs.len));
+		c.glUniform1i(commandUniforms.isTransparent, @intFromBool(transparent));
+		c.glDispatchCompute(@intCast(@divCeil(chunkIDs.len, 64)), 1, 1);
+		c.glMemoryBarrier(c.GL_SHADER_STORAGE_BARRIER_BIT | c.GL_COMMAND_BARRIER_BIT);
+	}
 
 	if (transparent) {
-		bindTransparentShaderAndUniforms(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined, currentFrame, null, depthTexture, ambient, main.settings.blockContrast, lod);
+		bindTransparentShaderAndUniforms(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined, currentFrame, null, currentFrameBuffer.depth, ambient, main.settings.blockContrast, lod);
 	} else {
 		bindShaderAndUniforms(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined, currentFrame, null, ambient, main.settings.blockContrast, lod);
 	}
-	c.glBindBuffer(c.GL_DRAW_INDIRECT_BUFFER, commandBuffer.ssbo.bufferID);
-	c.glMultiDrawElementsIndirect(c.GL_TRIANGLES, c.GL_UNSIGNED_INT, @ptrFromInt(allocation.start*@sizeOf(IndirectData)), drawCallsEstimate, 0);
+	if (main.settings.launch_config.vulkanTestingMode) {
+		currentFrame.renderCommands.drawIndexedIndirect(commandBuffer.ssbo.buffer.?, @as(usize, allocation.start)*@sizeOf(IndirectData), drawCallsEstimate, @sizeOf(IndirectData));
+	} else {
+		c.glBindBuffer(c.GL_DRAW_INDIRECT_BUFFER, commandBuffer.ssbo.bufferID);
+		c.glMultiDrawElementsIndirect(c.GL_TRIANGLES, c.GL_UNSIGNED_INT, @ptrFromInt(allocation.start*@sizeOf(IndirectData)), drawCallsEstimate, 0);
+	}
 }
 
 pub const FaceData = extern struct {
@@ -475,7 +588,7 @@ const PrimitiveMesh = struct { // MARK: PrimitiveMesh
 		}
 
 		const fullBuffer = faceBuffers[self.lod].allocateAndMapRange(len, &self.bufferAllocation);
-		defer faceBuffers[self.lod].unmapRange(fullBuffer);
+		defer faceBuffers[self.lod].unmapRange(fullBuffer, self.bufferAllocation);
 		// Sort the faces by normal to allow for backface culling on the GPU:
 		var i: u32 = 0;
 		var iStart = i;

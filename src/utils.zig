@@ -8,6 +8,7 @@ const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
 pub const list = @import("utils/list.zig");
 pub const file_monitor = @import("utils/file_monitor.zig");
+pub const leak = @import("utils/leak.zig");
 const virtual_mem = @import("utils/virtual_mem.zig");
 pub const VirtualList = virtual_mem.VirtualList;
 
@@ -839,7 +840,7 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 				@panic("ThreadPool Creation Failed.");
 			};
 			var buf: [std.Thread.max_name_len]u8 = undefined;
-			thread.setName(main.io, std.fmt.bufPrint(&buf, "Worker {}", .{i + 1}) catch "Worker n") catch |err| std.log.err("Couldn't rename thread: {s}", .{@errorName(err)});
+			thread.setName(main.io, std.fmt.bufPrint(&buf, "Worker {}", .{i + 1}) catch "Worker n") catch |err| std.log.warn("Couldn't rename thread: {s}", .{@errorName(err)});
 		}
 		return self;
 	}
@@ -888,7 +889,8 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 			if (task.vtable == vtable) {
 				task.vtable.clean(task.self);
 				self.loadList.removeIndex(i);
-				self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch {};
+				self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch unreachable;
+				_ = self.trueQueueSize.fetchSub(1, .monotonic);
 			} else {
 				i += 1;
 			}
@@ -903,7 +905,7 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 
 	pub fn unschedulePlayers(self: *ThreadPool) void {
 		while (self.playerJobQueue.popFront()) |_| {
-			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch {};
+			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch unreachable;
 			_ = self.trueQueueSize.fetchSub(1, .monotonic);
 		}
 	}
@@ -914,11 +916,8 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 		}
 		blk: {
 			const player = self.playerJobQueue.popFront() orelse break :blk;
-			const user = main.server.getUserByIndex(player) orelse break :blk;
-			const result, const hasMoreTasks = user.getTaskFromJobQueue() orelse {
-				_ = self.trueQueueSize.fetchSub(1, .monotonic);
-				break :blk;
-			};
+			const user = main.server.getUserByIndex(player) orelse return null;
+			const result, const hasMoreTasks = user.getTaskFromJobQueue() orelse return null;
 			switch (hasMoreTasks) {
 				.empty => {},
 				.hasMoreTasks => {
@@ -929,7 +928,7 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 			}
 			return result;
 		}
-		return null;
+		unreachable;
 	}
 
 	fn run(self: *ThreadPool, id: usize) void {
@@ -950,6 +949,7 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 			}
 
 			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .fromMilliseconds(10), .clock = .awake}}) catch continue :outer;
+			defer _ = self.trueQueueSize.fetchSub(1, .monotonic);
 
 			{
 				const task = self.getNextTask() orelse continue :outer;
@@ -959,7 +959,6 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 				const endTime = main.timestamp();
 				self.performance.add(task.vtable.taskType, @intCast(@divTrunc(startTime.durationTo(endTime).toNanoseconds(), 1000)));
 				self.currentTasks[id].store(null, .monotonic);
-				_ = self.trueQueueSize.fetchSub(1, .monotonic);
 			}
 
 			if (id == 0 and lastUpdate.durationTo(main.timestamp()).nanoseconds > refreshTime.nanoseconds) {
@@ -973,8 +972,12 @@ pub const ThreadPool = struct { // MARK: ThreadPool
 		const startTime = main.timestamp();
 		var temporaryTaskList: main.List(Task) = .empty;
 		defer temporaryTaskList.deinit(main.stackAllocator);
-		while (self.loadList.extractAny()) |task| {
-			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch {};
+		while (true) {
+			self.taskCountSemaphore.waitTimeout(main.io, .{.duration = .{.raw = .zero, .clock = .awake}}) catch break;
+			const task = self.loadList.extractAny() orelse {
+				self.taskCountSemaphore.post(main.io);
+				break;
+			};
 			if (!task.vtable.isStillNeeded(task.self)) {
 				task.vtable.clean(task.self);
 				_ = self.trueQueueSize.fetchSub(1, .monotonic);
@@ -1401,16 +1404,6 @@ pub fn Cache(comptime T: type, comptime numberOfBuckets: u32, comptime bucketSiz
 				}
 			}
 		}
-
-		fn foreach(self: @This(), comptime function: fn (*T) void) void {
-			self.mutex.lock();
-			defer self.mutex.unlock();
-			for (self.items) |*nullItem| {
-				if (nullItem) |item| {
-					function(item);
-				}
-			}
-		}
 	};
 
 	return struct {
@@ -1436,12 +1429,6 @@ pub fn Cache(comptime T: type, comptime numberOfBuckets: u32, comptime bucketSiz
 		pub fn clear(self: *@This()) void {
 			for (&self.buckets) |*bucket| {
 				bucket.clear();
-			}
-		}
-
-		pub fn foreach(self: *@This(), comptime function: fn (*T) void) void {
-			for (&self.buckets) |*bucket| {
-				bucket.foreach(function);
 			}
 		}
 
@@ -1765,6 +1752,10 @@ pub const BinaryWriter = struct { // MARK: BinaryWriter
 
 	pub fn deinit(self: *BinaryWriter) void {
 		self.data.deinit();
+	}
+
+	pub fn clearRetainingCapcity(self: *BinaryWriter) void {
+		self.data.clearRetainingCapacity();
 	}
 
 	pub fn writeVec(self: *BinaryWriter, T: type, value: T) void {

@@ -4,6 +4,9 @@
 		.dry,
 		.barren,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 
 	.music = "cubyz:mischol/desert_firefly",
 

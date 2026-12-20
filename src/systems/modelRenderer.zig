@@ -68,7 +68,7 @@ pub const client = struct { // MARK: client
 			},
 		);
 
-		nodeBuffer.init(main.globalAllocator, 1 << 20, 15);
+		nodeBuffer.init(main.globalAllocator, 1 << 20, 15, .{});
 	}
 	pub fn deinit() void {
 		pipeline.deinit();
@@ -155,7 +155,9 @@ pub const client = struct { // MARK: client
 			main.systems.systems.modelRenderer.client.nodeBuffer.uploadData(component.matrices, &component.bufferAllocation);
 		}
 
-		pipeline.bind(null);
+		if (!settings.launch_config.vulkanTestingMode) {
+			pipeline.bind(null);
+		}
 
 		main.systems.systems.modelRenderer.client.nodeBuffer.beginRender();
 
@@ -168,7 +170,7 @@ pub const client = struct { // MARK: client
 			if (settings.launch_config.vulkanTestingMode) {
 				currentFrame.renderCommands.bindPipeline(currentFrame, pipeline, null);
 				currentFrame.renderCommands.bindDescriptors(pipeline, &.{
-					.{.image = .{.binding = 0, .image = entModel.defaultTexture.?.vulkanImage.?}},
+					.{.image = .{.binding = 0, .image = entModel.defaultTexture.?.vulkanImage}},
 					.{.ssbo = .{.binding = 15, .ssbo = nodeBuffer.ssbo}},
 				});
 				graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, pipeline);

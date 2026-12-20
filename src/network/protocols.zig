@@ -231,7 +231,6 @@ pub const handshake = struct { // MARK: handshake
 		defer zonObject.deinit(main.stackAllocator);
 		zonObject.put("player", conn.user.?.player().save(main.stackAllocator, .playerHimself));
 		zonObject.put("player_id", @backingInt(conn.user.?.id));
-		zonObject.put("gamemode", @backingInt(conn.user.?.gamemode.raw));
 		zonObject.put("blockPalette", main.server.world.?.blockPalette.storeToZon(main.stackAllocator));
 		zonObject.put("itemPalette", main.server.world.?.itemPalette.storeToZon(main.stackAllocator));
 		zonObject.put("toolPalette", main.server.world.?.proceduralItemPalette.storeToZon(main.stackAllocator));
@@ -603,7 +602,6 @@ pub const generic_update = struct { // MARK: generic_update
 	pub const id: u8 = 9;
 
 	const UpdateType = enum(u8) {
-		gamemode = 0,
 		teleport = 1,
 		worldEditPos = 2,
 		time = 3,
@@ -624,9 +622,6 @@ pub const generic_update = struct { // MARK: generic_update
 
 	pub fn clientReceive(conn: *Connection, reader: *utils.BinaryReader) !void {
 		switch (try reader.readEnum(UpdateType)) {
-			.gamemode => {
-				main.sync.setGamemode(null, try reader.readEnum(main.game.Gamemode));
-			},
 			.teleport => {
 				game.player.setPosBlocking(try reader.readVec(Vec3d));
 			},
@@ -708,7 +703,7 @@ pub const generic_update = struct { // MARK: generic_update
 
 	pub fn serverReceive(conn: *Connection, reader: *utils.BinaryReader) !void {
 		switch (try reader.readEnum(UpdateType)) {
-			.gamemode, .teleport, .time, .biome, .particles, .clear => return error.InvalidSide,
+			.teleport, .time, .biome, .particles, .clear => return error.InvalidSide,
 			.worldEditPos => {
 				const typ = try reader.readEnum(WorldEditPosition);
 				const pos: ?Vec3i = switch (typ) {
@@ -725,10 +720,6 @@ pub const generic_update = struct { // MARK: generic_update
 				}
 			},
 		}
-	}
-
-	pub fn sendGamemode(conn: *Connection, gamemode: main.game.Gamemode) void {
-		conn.send(.secure, id, &.{@backingInt(UpdateType.gamemode), @backingInt(gamemode)});
 	}
 
 	pub fn sendTPCoordinates(conn: *Connection, pos: Vec3d) void {
@@ -1062,50 +1053,5 @@ pub const block_entity_update = struct { // MARK: block_entity_update
 		const blockEntity = block.blockEntity() orelse return;
 
 		sendServerDataUpdateToClientsInternal(pos, &ch.super, block, blockEntity);
-	}
-};
-
-pub const entity_component_update = struct { // MARK: entity_component_update
-	pub const id: u8 = 15;
-
-	const ActionType = enum(u8) {
-		unload = 0,
-		load = 1,
-	};
-
-	pub fn clientReceive(_: *Connection, reader: *utils.BinaryReader) !void {
-		const entityId: main.entity.Entity = @fromBackingInt(try reader.readVarInt(u32));
-		const componentId = try reader.readVarInt(u32);
-		const actionType: ActionType = try reader.readEnum(ActionType);
-
-		if (actionType == .load) {
-			const componentVersion = try reader.readVarInt(u32);
-			try main.entity.loadComponent(.client, componentId, entityId, reader.remaining, componentVersion);
-		} else if (actionType == .unload) {
-			try main.entity.unloadComponent(.client, componentId, entityId);
-		}
-	}
-	pub fn unload(conn: *Connection, entityId: main.entity.Entity, componentId: u32) void {
-		var writer = utils.BinaryWriter.init(main.stackAllocator);
-		defer writer.deinit();
-
-		writer.writeVarInt(u32, @backingInt(entityId));
-		writer.writeVarInt(u32, componentId);
-		writer.writeEnum(ActionType, ActionType.unload);
-
-		conn.send(.secure, id, writer.data.items);
-	}
-	pub fn load(conn: *Connection, entityId: main.entity.Entity, componentId: u32, version: u32, componentData: []const u8) void {
-		var writer = utils.BinaryWriter.init(main.stackAllocator);
-		defer writer.deinit();
-
-		writer.writeVarInt(u32, @backingInt(entityId));
-		writer.writeVarInt(u32, componentId);
-		writer.writeEnum(ActionType, ActionType.load);
-		// specific to `load`
-		writer.writeVarInt(u32, version);
-		writer.writeSlice(componentData);
-
-		conn.send(.secure, id, writer.data.items);
 	}
 };

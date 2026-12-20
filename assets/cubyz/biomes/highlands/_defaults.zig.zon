@@ -1,4 +1,7 @@
 .{
+	.tags = .{
+		.surface_layer,
+	},
 	.soilCreep = 1.5,
 	.music = "cubyz:mischol/simmer",
 }

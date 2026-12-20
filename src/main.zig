@@ -105,7 +105,7 @@ fn ungrabMouse(_: Window.Key.Modifiers) void {
 }
 fn openCreativeInventory(mods: Window.Key.Modifiers) void {
 	if (game.world == null) return;
-	if (!game.player.isCreative()) return;
+	if (game.player.getGamemode() != .creative) return;
 	ungrabMouse(mods);
 	gui.openWindow("creative_inventory");
 }
@@ -302,6 +302,7 @@ pub fn exitToMenu() void {
 }
 
 pub fn main(args: std.process.Init.Minimal) void { // MARK: main()
+	defer _ = utils.leak.checkForLeaks();
 	defer heap.allocators.deinit();
 	defer heap.garbage_collection.assertAllThreadsStopped();
 	initThreadLocals();
@@ -434,7 +435,10 @@ pub fn clientMain() void { // MARK: clientMain()
 	} else {
 		// Speed up the dev process by entering the world directly.
 		gui.windowlist.save_selection.mode = .singleplayer;
-		gui.windowlist.save_selection.openWorld(settings.launch_config.autoEnterWorld);
+		gui.windowlist.save_selection.openWorld(settings.launch_config.autoEnterWorld) catch {
+			std.log.err("Failed to open world, continuing through main menu instead.", .{});
+			gui.openWindow("main");
+		};
 	}
 
 	Window.glfw_callbacks.framebufferSize(undefined, Window.width, Window.height);
@@ -447,24 +451,21 @@ pub fn clientMain() void { // MARK: clientMain()
 		const isHidden = c.glfwGetWindowAttrib(Window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
 		var currentFrame: *graphics.vulkan.Frame = undefined;
 		if (!isHidden) {
-			c.glfwSwapBuffers(Window.window);
-			// Clear may also wait on vsync, so it's done before handling events:
-			gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear);
-			c.glDepthFunc(c.GL_LESS);
-			c.glDepthMask(c.GL_TRUE);
-			c.glDisable(c.GL_SCISSOR_TEST);
-			c.glClearColor(0.5, 1, 1, 1);
-			c.glClear(c.GL_DEPTH_BUFFER_BIT | c.GL_STENCIL_BUFFER_BIT | c.GL_COLOR_BUFFER_BIT);
-			gui.windowlist.gpu_performance_measuring.stopQuery();
-
 			if (settings.launch_config.vulkanTestingMode) {
 				currentFrame = graphics.vulkan.beginRender();
+			} else {
+				c.glfwSwapBuffers(Window.window);
+				// Clear may also wait on vsync, so it's done before handling events:
+				gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear);
+				c.glDepthFunc(c.GL_LESS);
+				c.glDepthMask(c.GL_TRUE);
+				c.glDisable(c.GL_SCISSOR_TEST);
+				c.glClearColor(0.5, 1, 1, 1);
+				c.glClear(c.GL_DEPTH_BUFFER_BIT | c.GL_STENCIL_BUFFER_BIT | c.GL_COLOR_BUFFER_BIT);
+				gui.windowlist.gpu_performance_measuring.stopQuery();
 			}
 		} else {
 			io.sleep(.fromMilliseconds(16), .awake) catch {};
-			if (settings.launch_config.vulkanTestingMode) {
-				currentFrame = graphics.vulkan.beginRender();
-			}
 		}
 
 		const endRendering = timestamp();
@@ -487,6 +488,17 @@ pub fn clientMain() void { // MARK: clientMain()
 		lastBeginRendering = begin;
 
 		Window.handleEvents(deltaTime);
+
+		if (shouldExitToMenu.load(.monotonic)) {
+			shouldExitToMenu.store(false, .monotonic);
+			Window.setMouseGrabbed(false);
+			if (game.world) |world| {
+				world.deinit();
+				game.world = null;
+			}
+			gui.openWindow("main");
+			audio.setMusic("cubyz:totaldemented/cubyz_remastered");
+		}
 
 		file_monitor.handleEvents();
 
@@ -511,18 +523,9 @@ pub fn clientMain() void { // MARK: clientMain()
 				graphics.vulkan.endRender();
 			}
 		}
-
-		if (shouldExitToMenu.load(.monotonic)) {
-			shouldExitToMenu.store(false, .monotonic);
-			Window.setMouseGrabbed(false);
-			if (game.world) |world| {
-				world.deinit();
-				game.world = null;
-			}
-			gui.openWindow("main");
-			audio.setMusic("cubyz:totaldemented/cubyz_remastered");
-		}
 	}
+
+	graphics.vulkan.waitForDeviceToFinish();
 
 	if (game.world) |world| {
 		world.deinit();

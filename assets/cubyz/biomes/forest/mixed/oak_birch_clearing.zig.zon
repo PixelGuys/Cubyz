@@ -6,6 +6,7 @@
 	.maxHeight = 40,
 	.climate = .{},
 	.tags = .{
+		.surface_layer,
 		.oak,
 	},
 	.minRadius = 20,

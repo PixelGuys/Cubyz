@@ -10,18 +10,6 @@ handle: c.VkCommandBuffer,
 
 const CommandBuffer = @This();
 
-pub fn init(pool: vulkan.CommandPool) CommandBuffer {
-	var self: CommandBuffer = undefined;
-	const allocInfo = c.VkCommandBufferAllocateInfo{
-		.sType = c.VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-		.commandPool = pool.handle,
-		.level = c.VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-		.commandBufferCount = 1,
-	};
-	vulkan.checkResult(c.vkAllocateCommandBuffers(vulkan.device, &allocInfo, &self.handle));
-	return self;
-}
-
 pub fn beginRecording(self: CommandBuffer, flags: c.VkCommandBufferUsageFlags) void {
 	const beginInfo = c.VkCommandBufferBeginInfo{
 		.sType = c.VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -166,8 +154,8 @@ pub fn bindPipeline(self: CommandBuffer, currentFrame: *vulkan.Frame, pipeline: 
 		.y = 0,
 		.width = @floatFromInt(currentFrame.extent.width),
 		.height = @floatFromInt(currentFrame.extent.height),
-		.minDepth = 0,
-		.maxDepth = 1,
+		.minDepth = currentFrame.minDepth,
+		.maxDepth = currentFrame.maxDepth,
 	});
 	if (scissor) |s| {
 		self.setScissor(s);
@@ -293,6 +281,14 @@ pub fn draw(self: CommandBuffer, vertexCount: u32, firstVertex: u32) void {
 	c.vkCmdDraw(self.handle, vertexCount, 1, firstVertex, 0);
 }
 
+pub fn drawIndexedIndirect(self: CommandBuffer, buffer: vulkan.Buffer, byteOffset: usize, drawCount: u32, stride: u32) void {
+	c.vkCmdDrawIndexedIndirect(self.handle, buffer.handle, byteOffset, drawCount, stride);
+}
+
+pub fn drawIndirect(self: CommandBuffer, buffer: vulkan.Buffer, offset: usize, drawCount: u32, stride: u32) void {
+	c.vkCmdDrawIndirect(self.handle, buffer.handle, offset, drawCount, stride);
+}
+
 pub fn dispatchCompute(self: CommandBuffer, groupCountX: u32, groupCountY: u32, groupCountZ: u32) void {
 	c.vkCmdDispatch(self.handle, groupCountX, groupCountY, groupCountZ);
 }
@@ -311,6 +307,18 @@ pub fn copyBuffer(self: CommandBuffer, dest: vulkan.Buffer, destOffset: usize, s
 		},
 	};
 	c.vkCmdCopyBuffer2(self.handle, &info);
+}
+
+pub fn copyImageToBuffer(self: CommandBuffer, dest: vulkan.Buffer, source: vulkan.Image, sourceLayout: c.VkImageLayout, regions: []const c.VkBufferImageCopy2) void {
+	const info: c.VkCopyImageToBufferInfo2 = .{
+		.sType = c.VK_STRUCTURE_TYPE_COPY_IMAGE_TO_BUFFER_INFO_2,
+		.srcImage = source.handle,
+		.srcImageLayout = sourceLayout,
+		.dstBuffer = dest.handle,
+		.regionCount = @intCast(regions.len),
+		.pRegions = regions.ptr,
+	};
+	c.vkCmdCopyImageToBuffer2(self.handle, &info);
 }
 
 pub fn copyBufferToImage(self: CommandBuffer, dest: vulkan.Image, destLayout: c.VkImageLayout, source: vulkan.Buffer, regions: []const c.VkBufferImageCopy2) void {

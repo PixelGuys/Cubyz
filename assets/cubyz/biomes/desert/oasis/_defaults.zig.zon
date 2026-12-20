@@ -2,6 +2,9 @@
 	.climate = .{
 		.hot,
 	},
+	.tags = .{
+		.surface_layer,
+	},
 	.music = "cubyz:mischol/desert_firefly",
 	.chance = 0,
 	.fogDensity = 1.5,
