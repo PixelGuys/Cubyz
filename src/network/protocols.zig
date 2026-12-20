@@ -433,11 +433,9 @@ pub const player_position = struct { // MARK: player_position
 		writer.writeInt(u64, @bitCast(playerVel[1]));
 		writer.writeInt(u64, @bitCast(playerVel[2]));
 
-		const direction = main.renderer.crosshairDirection(game.camera.viewMatrix, main.renderer.lastFov, main.renderer.lastWidth, main.renderer.lastHeight);
-
-		writer.writeInt(u32, @bitCast(direction[0]));
-		writer.writeInt(u32, @bitCast(direction[1]));
-		writer.writeInt(u32, @bitCast(direction[2]));
+		writer.writeInt(u32, @bitCast(game.camera.rotation[0]));
+		writer.writeInt(u32, @bitCast(game.camera.rotation[1]));
+		writer.writeInt(u32, @bitCast(game.camera.rotation[2]));
 		writer.writeInt(u16, time);
 		conn.send(.lossy, id, writer.data.items);
 	}
