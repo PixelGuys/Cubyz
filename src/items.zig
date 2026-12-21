@@ -187,6 +187,7 @@ const Modifier = struct {
 		printTooltip: *const fn (outString: *main.ListManaged(u8), data: Data) void,
 		loadData: *const fn (zon: ZonElement) Data,
 		priority: f32,
+		observeTag: ?*const fn (data: Data) main.Tag,
 
 		const defaults = struct {
 			pub fn changeProceduralItemParameters(_: *ProceduralItem, _: Data) void {}
@@ -203,6 +204,10 @@ const Modifier = struct {
 				.printTooltip = @ptrCast(&ModifierStruct.printTooltip),
 				.loadData = @ptrCast(&ModifierStruct.loadData),
 				.priority = ModifierStruct.priority,
+				.observeTag = if (@hasDecl(ModifierStruct, "observeTag"))
+            		 @ptrCast(&ModifierStruct.observeTag)
+        		else
+            		null,
 			};
 		}
 	};
@@ -226,6 +231,12 @@ const Modifier = struct {
 
 	pub fn printTooltip(self: Modifier, outString: *main.ListManaged(u8)) void {
 		self.vTable.printTooltip(outString, self.data);
+	}
+	pub fn observeTag(self: Modifier) ?main.Tag {
+		if (self.vTable.observeTag) |observe| {
+    		return	observe(self.data);
+		}
+		return null;
 	}
 };
 
@@ -935,11 +946,17 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 				return lhs.vTable.priority < rhs.vTable.priority;
 			}
 		}.lessThan);
+
 		proceduralItem.modifiers = main.globalAllocator.dupe(Modifier, tempModifiers.items);
+		var tempTags: main.List(main.Tag) = .empty;
 		for (tempModifiers.items) |mod| {
 			mod.changeProceduralItemParameters(proceduralItem);
+			if (mod.observeTag()) |tag|{
+				tempTags.append(main.stackAllocator, tag);
+			}
 		}
-
+		proceduralItem.tags = main.globalAllocator.dupe(main.Tag, tempTags.items);
+		//observeTag
 		proceduralItem.setProperty(.damage, @round(10*proceduralItem.getProperty(.damage))/10);
 		proceduralItem.setProperty(.swingSpeed, @round(10*proceduralItem.getProperty(.swingSpeed))/10);
 		proceduralItem.setProperty(.maxDurability, @round(proceduralItem.getProperty(.maxDurability)));
@@ -1115,6 +1132,7 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 	centerOfMass: Vec2f,
 	/// Moment of inertia relative to the center of mass.
 	inertiaCenterOfMass: f32,
+	tags: []main.Tag, // tags created by modifiers :p
 
 	pub fn init() *ProceduralItem {
 		const self = main.globalAllocator.create(ProceduralItem);
@@ -1152,6 +1170,7 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 			.inertiaHandle = self.inertiaHandle,
 			.centerOfMass = self.centerOfMass,
 			.inertiaCenterOfMass = self.inertiaCenterOfMass,
+			.tags = self.tags
 		};
 		@memcpy(result.image.imageData, self.image.imageData);
 		return result;
@@ -1323,12 +1342,24 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 			}
 			_ = self.tooltip.pop();
 		}
+
+		if (self.tags.len != 0) {
+			self.tooltip.appendSlice("§#808080\n");
+			for (self.tags, 0..) |tag, i| {
+				if (i != 0) self.tooltip.append(' ');
+				self.tooltip.append('.');
+				self.tooltip.appendSlice(tag.getName());
+			}
+		}
 		return self.tooltip.items;
 	}
 
 	pub fn hasTag(self: *ProceduralItem, tag: Tag) bool {
 		for (self.type.tags()) |proceduralItemTag| {
 			if (proceduralItemTag == tag) return true;
+		}
+		for (self.tags) |itemTag|{
+			if (itemTag == tag) return true;
 		}
 		return false;
 	}
