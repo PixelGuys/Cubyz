@@ -12,7 +12,7 @@ Cubyz has a bunch of interesting/unique features such as:
 Cubyz is written in <img src="https://github.com/PixelGuys/Cubyz/assets/43880493/04dc89ca-3ef2-4167-9e1a-e23f25feb67c" width="20" height="20">
 [Zig](https://ziglang.org/), a rather small language with some cool features and a focus on readability.
 
-Windows and Linux are supported. Mac is not supported, as it does not have OpenGL 4.3.
+Windows, Linux, and Mac are all supported, as the game runs on Vulkan.
 
 Check out the [Discord server](https://discord.gg/XtqCRRG) for more information and announcements.
 
