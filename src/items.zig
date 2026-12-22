@@ -204,10 +204,7 @@ const Modifier = struct {
 				.printTooltip = @ptrCast(&ModifierStruct.printTooltip),
 				.loadData = @ptrCast(&ModifierStruct.loadData),
 				.priority = ModifierStruct.priority,
-				.observeTag = if (@hasDecl(ModifierStruct, "observeTag"))
-					@ptrCast(&ModifierStruct.observeTag)
-				else
-					null,
+				.observeTag = if (@hasDecl(ModifierStruct, "observeTag")) @ptrCast(&ModifierStruct.observeTag) else null,
 			};
 		}
 	};
@@ -934,11 +931,8 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 			const material = (proceduralItem.craftingGrid[i] orelse continue).material() orelse continue;
 			outer: for (material.modifiers) |newMod| {
 				if (!newMod.restriction.satisfied(proceduralItem, @intCast(i%5), @intCast(i/5))) continue;
-				const targetedModifiers = &if (newMod.observeTag()) |_|
-					tempTagModifiers
-				else
-					tempModifiers;
-				//this feels overly complicated. But I do want to reuse the restictions code
+				const targetedModifiers = &if (newMod.observeTag()) |_| tempTagModifiers else tempModifiers;
+				// this feels overly complicated. But I do want to reuse the restictions code
 				for (targetedModifiers.items) |*oldMod| {
 					if (oldMod.vTable == newMod.vTable) {
 						oldMod.* = oldMod.combineModifiers(newMod) orelse continue;
@@ -964,7 +958,6 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 			mod.changeProceduralItemParameters(proceduralItem);
 		}
 		proceduralItem.tags = main.globalAllocator.dupe(main.Tag, tempTags.items);
-		//observeTag
 		proceduralItem.setProperty(.damage, @round(10*proceduralItem.getProperty(.damage))/10);
 		proceduralItem.setProperty(.swingSpeed, @round(10*proceduralItem.getProperty(.swingSpeed))/10);
 		proceduralItem.setProperty(.maxDurability, @round(proceduralItem.getProperty(.maxDurability)));

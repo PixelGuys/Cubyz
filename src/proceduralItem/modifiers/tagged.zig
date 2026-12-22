@@ -21,5 +21,5 @@ pub fn observeTag(data: Data) main.Tag {
 }
 
 pub fn printTooltip(outString: *main.ListManaged(u8), data: Data) void {
-	outString.print("#0066ff**Adds tag:**#808080 {s}", .{data.tag.getName()}); //just print out the tag of the item!
+	outString.print("#0066ff**Adds tag:**#808080 {s}", .{data.tag.getName()});
 }
