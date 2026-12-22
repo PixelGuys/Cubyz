@@ -6,21 +6,21 @@ const vec = main.vec;
 const Vec3i = vec.Vec3i;
 const ZonElement = main.ZonElement;
 
-windowName: []const u8,
+pub const Data = struct { windowName: []const u8 };
 
-pub fn init(zon: ZonElement, _: main.callbacks.Creator) ?*@This() {
-	const result = main.worldArena.create(@This());
+pub fn init(zon: ZonElement, _: main.callbacks.Creator) ?*Data {
+	const result = main.worldArena.create(Data);
 	result.* = .{
 		.windowName = main.worldArena.dupe(u8, zon.get([]const u8, "name") orelse {
-			std.log.err("Missing field \"name\" for open_window event.", .{});
+			std.log.err("Missing field \"name\" for OpenWindow event.", .{});
 			return null;
 		}),
 	};
 	return result;
 }
 
-pub fn run(self: *@This(), _: main.callbacks.ClientBlockCallback.Params) main.callbacks.Result {
+pub fn run(self: *Data, _: main.callbacks.ClientBlockCallback.Params) main.callbacks.Result {
 	main.gui.openWindow(self.windowName);
-	main.Window.setMouseGrabbed(false);
+	main.window.setMouseGrabbed(false);
 	return .handled;
 }
