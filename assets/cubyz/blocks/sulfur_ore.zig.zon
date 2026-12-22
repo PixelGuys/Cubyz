@@ -11,6 +11,17 @@
 			.hardnessDamage = 1.0,
 			.swingSpeed = 3.7,
 			.textureRoughness = 0.1,
+			.modifiers = .{
+				.{
+					.id = "tagged",
+					.tag = "smelting",
+					.restriction = .{
+						.id = .encased,
+						.tag = .metal,
+						.amount = 2,
+					}
+				}
+			}
 		},
 	},
 	.ore = .{
