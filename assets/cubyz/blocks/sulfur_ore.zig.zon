@@ -15,7 +15,7 @@
 				.{
 					.id = "tagged",
 					.tag = "smelting",
-					.desc = "#ff9900**Good at**#808080 Smelts metal ores",
+					.desc = "#ff9900**Smelts metal ores**#808080",
 					.restriction = .{
 						.id = .encased,
 						.tag = .metal,
