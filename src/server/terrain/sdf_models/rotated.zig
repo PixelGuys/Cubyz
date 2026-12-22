@@ -14,10 +14,12 @@ pub const id = "cubyz:rotated";
 
 const Axis = enum { x, y, z };
 
-child: sdf.SdfModel,
-axis: Axis,
-minAngle: f32,
-maxAngle: f32,
+pub const Data = struct {
+	child: sdf.SdfModel,
+	axis: Axis,
+	minAngle: f32,
+	maxAngle: f32,
+};
 
 const Instance = struct {
 	child: SdfInstance,
@@ -28,16 +30,16 @@ const Instance = struct {
 
 pub fn initAndGetExtend(zon: ZonElement) sdf.SdfModel.InitResult {
 	const child = sdf.SdfModel.initModel(zon.getChild("child")) orelse return null;
-	const self = main.worldArena.create(@This());
-	self.child = child.model;
-	self.axis = zon.get(Axis, "axis") orelse {
+	const data = main.worldArena.create(Data);
+	data.child = child.model;
+	data.axis = zon.get(Axis, "axis") orelse {
 		std.log.err("Missing parameter axis for cubyz:rotated SDF.", .{});
 		return null;
 	};
-	self.minAngle = std.math.degreesToRadians(zon.get(f32, "minAngle") orelse 0);
-	self.maxAngle = std.math.degreesToRadians(zon.get(f32, "maxAngle") orelse 360);
+	data.minAngle = std.math.degreesToRadians(zon.get(f32, "minAngle") orelse 0);
+	data.maxAngle = std.math.degreesToRadians(zon.get(f32, "maxAngle") orelse 360);
 
-	const axisVector: Vec3f = switch (self.axis) {
+	const axisVector: Vec3f = switch (data.axis) {
 		.x => .{1, 0, 0},
 		.y => .{0, 1, 0},
 		.z => .{0, 0, 1},
@@ -45,7 +47,7 @@ pub fn initAndGetExtend(zon: ZonElement) sdf.SdfModel.InitResult {
 	const offAxisVectors = Vec3f{1, 1, 1} - axisVector;
 	const maxDiagonal: Vec3f = @splat(vec.length(@max(@as(Vec3f, @floatFromInt(child.maxExtend.min))*offAxisVectors, @as(Vec3f, @floatFromInt(child.maxExtend.max))*offAxisVectors)));
 
-	return .{.model = self, .maxExtend = .{
+	return .{.model = data, .maxExtend = .{
 		.min = @as(Vec3i, @floor(-maxDiagonal*offAxisVectors + @as(Vec3f, @floatFromInt(child.maxExtend.min))*axisVector)),
 		.max = @as(Vec3i, @ceil(maxDiagonal*offAxisVectors + @as(Vec3f, @floatFromInt(child.maxExtend.max))*axisVector)),
 	}};
@@ -77,11 +79,11 @@ fn rotate(axis: Axis, sin: f32, cos: f32, in: Vec3f) Vec3f {
 	}
 }
 
-pub fn instantiate(self: *@This(), arena: NeverFailingAllocator, seed: *u64) SdfInstance {
-	const angle = self.minAngle + (self.maxAngle - self.minAngle)*main.random.nextFloat(seed);
+pub fn instantiate(data: *Data, arena: NeverFailingAllocator, seed: *u64) SdfInstance {
+	const angle = data.minAngle + (data.maxAngle - data.minAngle)*main.random.nextFloat(seed);
 	const sin = @sin(angle);
 	const cos = @cos(angle);
-	const child = self.child.instantiate(arena, seed);
+	const child = data.child.instantiate(arena, seed);
 	var minBounds: Vec3i = @splat(1e9);
 	var maxBounds: Vec3i = @splat(-1e9);
 	for (0..2) |xi| {
@@ -90,7 +92,7 @@ pub fn instantiate(self: *@This(), arena: NeverFailingAllocator, seed: *u64) Sdf
 			const y = if (yi == 0) child.minBounds[1] else child.maxBounds[1];
 			for (0..2) |zi| {
 				const z = if (zi == 0) child.minBounds[2] else child.maxBounds[2];
-				const rotatedCorner = rotate(self.axis, -sin, cos, @floatFromInt(Vec3i{x, y, z}));
+				const rotatedCorner = rotate(data.axis, -sin, cos, @floatFromInt(Vec3i{x, y, z}));
 				minBounds = @min(minBounds, @as(Vec3i, @floor(rotatedCorner)));
 				maxBounds = @max(maxBounds, @as(Vec3i, @ceil(rotatedCorner)));
 			}
@@ -100,7 +102,7 @@ pub fn instantiate(self: *@This(), arena: NeverFailingAllocator, seed: *u64) Sdf
 	const instance = arena.create(Instance);
 	instance.* = .{
 		.child = child,
-		.axis = self.axis,
+		.axis = data.axis,
 		.sin = sin,
 		.cos = cos,
 	};
@@ -113,7 +115,7 @@ pub fn instantiate(self: *@This(), arena: NeverFailingAllocator, seed: *u64) Sdf
 	};
 }
 
-pub fn generate(self: *Instance, samplePos: Vec3f) f32 {
-	const rotatedPos = rotate(self.axis, self.sin, self.cos, samplePos);
-	return self.child.generateFn(self.child.data, rotatedPos);
+pub fn generate(data: *Instance, samplePos: Vec3f) f32 {
+	const rotatedPos = rotate(data.axis, data.sin, data.cos, samplePos);
+	return data.child.generateFn(data.child.data, rotatedPos);
 }
