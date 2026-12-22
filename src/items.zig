@@ -945,6 +945,7 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 		for (tempTagModifiers.items) |tag_modifier| {
 			if (tag_modifier.observeTag()) |tag| {
 				tempTags.append(main.stackAllocator, tag);
+				tempModifiers.append(main.stackAllocator, tag_modifier);
 			}
 		}
 		std.sort.insertion(Modifier, tempModifiers.items, {}, struct {
