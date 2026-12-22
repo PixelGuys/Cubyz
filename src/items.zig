@@ -1344,15 +1344,6 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 			}
 			_ = self.tooltip.pop();
 		}
-
-		if (self.tags.len != 0) {
-			self.tooltip.appendSlice("§#808080\n");
-			for (self.tags, 0..) |tag, i| {
-				if (i != 0) self.tooltip.append(' ');
-				self.tooltip.append('.');
-				self.tooltip.appendSlice(tag.getName());
-			}
-		}
 		return self.tooltip.items;
 	}
 
