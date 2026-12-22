@@ -1,7 +1,7 @@
-pub const Cluster = @import("Cluster.zig");
-pub const Cylinder = @import("Cylinder.zig");
-pub const PartialSphere = @import("PartialSphere.zig");
-pub const RectangularCuboid = @import("RectangularCuboid.zig");
-pub const Rotated = @import("Rotated.zig");
-pub const Sphere = @import("Sphere.zig");
-pub const Torus = @import("Torus.zig");
+pub const cluster = @import("cluster.zig");
+pub const cylinder = @import("cylinder.zig");
+pub const partial_sphere = @import("partial_sphere.zig");
+pub const rectangular_cuboid = @import("rectangular_cuboid.zig");
+pub const rotated = @import("rotated.zig");
+pub const sphere = @import("sphere.zig");
+pub const torus = @import("torus.zig");
