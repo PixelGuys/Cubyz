@@ -12,28 +12,30 @@ const ZonElement = main.ZonElement;
 
 pub const id = "cubyz:sphere";
 
-minRadius: f32,
-maxRadius: f32,
+pub const Data = struct {
+	minRadius: f32,
+	maxRadius: f32,
+};
 
 const Instance = struct {
 	radius: f32,
 };
 
 pub fn initAndGetExtend(zon: ZonElement) sdf.SdfModel.InitResult {
-	const self = main.worldArena.create(@This());
-	self.minRadius = zon.get(f32, "minRadius") orelse 16;
-	self.maxRadius = zon.get(f32, "maxRadius") orelse self.minRadius;
+	const data = main.worldArena.create(Data);
+	data.minRadius = zon.get(f32, "minRadius") orelse 16;
+	data.maxRadius = zon.get(f32, "maxRadius") orelse data.minRadius;
 
-	return .{.model = self, .maxExtend = .{
-		.min = @splat(@floor(-self.maxRadius)),
-		.max = @splat(@ceil(self.maxRadius)),
+	return .{.model = data, .maxExtend = .{
+		.min = @splat(@floor(-data.maxRadius)),
+		.max = @splat(@ceil(data.maxRadius)),
 	}};
 }
 
-pub fn instantiate(self: *@This(), arena: NeverFailingAllocator, seed: *u64) SdfInstance {
+pub fn instantiate(data: *Data, arena: NeverFailingAllocator, seed: *u64) SdfInstance {
 	const instance = arena.create(Instance);
 	instance.* = .{
-		.radius = self.minRadius + (self.maxRadius - self.minRadius)*main.random.nextFloat(seed),
+		.radius = data.minRadius + (data.maxRadius - data.minRadius)*main.random.nextFloat(seed),
 	};
 	return .{
 		.data = instance,
@@ -44,6 +46,6 @@ pub fn instantiate(self: *@This(), arena: NeverFailingAllocator, seed: *u64) Sdf
 	};
 }
 
-pub fn generate(self: *Instance, samplePos: Vec3f) f32 {
-	return vec.length(samplePos) - self.radius;
+pub fn generate(data: *Instance, samplePos: Vec3f) f32 {
+	return vec.length(samplePos) - data.radius;
 }
