@@ -80,7 +80,7 @@ pub const BlockGenerator = struct {
 /// TODO: Generator settings (from the world creation menu).
 pub const TerrainGenerationProfile = struct {
 	mapFragmentGenerator: surface_map.MapGenerator = undefined,
-	climateGenerator: climate_map.ClimateMapGenerator= undefined,
+	climateGenerator: climate_map.ClimateMapGenerator = undefined,
 	caveBiomeGenerators: []const cave_biome_map.CaveBiomeGenerator = undefined,
 	caveGenerators: []const cave_map.CaveGenerator = undefined,
 	structureMapGenerators: []const structure_map.StructureMapGenerator = undefined,
