@@ -3,7 +3,7 @@ const std = @import("std");
 const main = @import("main");
 const ProceduralItem = main.items.ProceduralItem;
 
-pub const Data = packed struct(u128) {tag: main.Tag, pad: u96 = undefined };
+pub const Data = packed struct(u128) { tag: main.Tag, pad: u96 = undefined };
 
 pub const priority = 1;
 
@@ -16,7 +16,7 @@ pub fn combineModifiers(data1: Data, data2: Data) ?Data {
 	return data1;
 }
 
-pub fn observeTag(data: Data) main.Tag{
+pub fn observeTag(data: Data) main.Tag {
 	return data.tag;
 }
 

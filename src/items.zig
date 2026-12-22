@@ -205,9 +205,9 @@ const Modifier = struct {
 				.loadData = @ptrCast(&ModifierStruct.loadData),
 				.priority = ModifierStruct.priority,
 				.observeTag = if (@hasDecl(ModifierStruct, "observeTag"))
-            		 @ptrCast(&ModifierStruct.observeTag)
-        		else
-            		null,
+					@ptrCast(&ModifierStruct.observeTag)
+				else
+					null,
 			};
 		}
 	};
@@ -234,7 +234,7 @@ const Modifier = struct {
 	}
 	pub fn observeTag(self: Modifier) ?main.Tag {
 		if (self.vTable.observeTag) |observe| {
-    		return	observe(self.data);
+			return observe(self.data);
 		}
 		return null;
 	}
@@ -906,6 +906,8 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 	pub fn evaluateProceduralItem(proceduralItem: *ProceduralItem) void {
 		proceduralItem.properties = @splat(0);
 		var tempModifiers: main.List(Modifier) = .empty;
+		var tempTagModifiers: main.List(Modifier) = .empty;
+		var tempTags: main.List(main.Tag) = .empty;
 		defer tempModifiers.deinit(main.stackAllocator);
 		for (proceduralItem.type.properties()) |property| {
 			if (property.destination == null) continue;
@@ -932,13 +934,23 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 			const material = (proceduralItem.craftingGrid[i] orelse continue).material() orelse continue;
 			outer: for (material.modifiers) |newMod| {
 				if (!newMod.restriction.satisfied(proceduralItem, @intCast(i%5), @intCast(i/5))) continue;
-				for (tempModifiers.items) |*oldMod| {
+				const targetedModifiers = &if (newMod.observeTag()) |_|
+					tempTagModifiers
+				else
+					tempModifiers;
+				//this feels overly complicated. But I do want to reuse the restictions code
+				for (targetedModifiers.items) |*oldMod| {
 					if (oldMod.vTable == newMod.vTable) {
 						oldMod.* = oldMod.combineModifiers(newMod) orelse continue;
 						continue :outer;
 					}
 				}
-				tempModifiers.append(main.stackAllocator, newMod);
+				targetedModifiers.append(main.stackAllocator, newMod);
+			}
+		}
+		for (tempTagModifiers.items) |tag_modifier| {
+			if (tag_modifier.observeTag()) |tag| {
+				tempTags.append(main.stackAllocator, tag);
 			}
 		}
 		std.sort.insertion(Modifier, tempModifiers.items, {}, struct {
@@ -948,12 +960,8 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 		}.lessThan);
 
 		proceduralItem.modifiers = main.globalAllocator.dupe(Modifier, tempModifiers.items);
-		var tempTags: main.List(main.Tag) = .empty;
 		for (tempModifiers.items) |mod| {
 			mod.changeProceduralItemParameters(proceduralItem);
-			if (mod.observeTag()) |tag|{
-				tempTags.append(main.stackAllocator, tag);
-			}
 		}
 		proceduralItem.tags = main.globalAllocator.dupe(main.Tag, tempTags.items);
 		//observeTag
@@ -1155,23 +1163,7 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 
 	pub fn clone(self: *const ProceduralItem) *ProceduralItem {
 		const result = main.globalAllocator.create(ProceduralItem);
-		result.* = .{
-			.craftingGrid = self.craftingGrid,
-			.materialGrid = self.materialGrid,
-			.modifiers = main.globalAllocator.dupe(Modifier, self.modifiers),
-			.tooltip = .init(main.globalAllocator),
-			.image = graphics.Image.init(main.globalAllocator, self.image.width, self.image.height),
-			.texture = null,
-			.seed = self.seed,
-			.type = self.type,
-			.properties = self.properties,
-			.durability = self.durability,
-			.handlePosition = self.handlePosition,
-			.inertiaHandle = self.inertiaHandle,
-			.centerOfMass = self.centerOfMass,
-			.inertiaCenterOfMass = self.inertiaCenterOfMass,
-			.tags = self.tags
-		};
+		result.* = .{.craftingGrid = self.craftingGrid, .materialGrid = self.materialGrid, .modifiers = main.globalAllocator.dupe(Modifier, self.modifiers), .tooltip = .init(main.globalAllocator), .image = graphics.Image.init(main.globalAllocator, self.image.width, self.image.height), .texture = null, .seed = self.seed, .type = self.type, .properties = self.properties, .durability = self.durability, .handlePosition = self.handlePosition, .inertiaHandle = self.inertiaHandle, .centerOfMass = self.centerOfMass, .inertiaCenterOfMass = self.inertiaCenterOfMass, .tags = self.tags};
 		@memcpy(result.image.imageData, self.image.imageData);
 		return result;
 	}
@@ -1358,7 +1350,7 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 		for (self.type.tags()) |proceduralItemTag| {
 			if (proceduralItemTag == tag) return true;
 		}
-		for (self.tags) |itemTag|{
+		for (self.tags) |itemTag| {
 			if (itemTag == tag) return true;
 		}
 		return false;
