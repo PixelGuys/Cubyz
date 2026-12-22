@@ -12,7 +12,7 @@ pub fn init(zon: ZonElement, _: main.callbacks.Creator) ?*Data {
 	const result = main.worldArena.create(Data);
 	result.* = .{
 		.windowName = main.worldArena.dupe(u8, zon.get([]const u8, "name") orelse {
-			std.log.err("Missing field \"name\" for OpenWindow event.", .{});
+			std.log.err("Missing field \"name\" for open_window event.", .{});
 			return null;
 		}),
 	};

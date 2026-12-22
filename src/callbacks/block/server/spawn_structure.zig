@@ -17,12 +17,12 @@ pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*Data {
 	const sbbZon = zon.getChild("sbb");
 
 	const vtableModel = SbbGen.loadModel(sbbZon) orelse {
-		std.log.err("Error occurred while loading structure for SpawnStructure event", .{});
+		std.log.err("Error occurred while loading structure for spawn_structure event", .{});
 		return null;
 	};
 	result.sbb = vtableModel;
 	const averageSpawnSeconds = sbbZon.get(f32, "averageSpawnSeconds") orelse {
-		std.log.err("Missing field \"averageSpawnSeconds\" for SpawnStructure event", .{});
+		std.log.err("Missing field \"averageSpawnSeconds\" for spawn_structure event", .{});
 		return null;
 	};
 
@@ -31,7 +31,7 @@ pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*Data {
 
 	result.spawnChancePerBlockTick = averageSecondsPerBlockTick/averageSpawnSeconds;
 	if (result.spawnChancePerBlockTick > 1) {
-		std.log.err("Spawn time is limited by default tickspeed for SpawnStructure event. Increase averageSpawnSeconds to the minimum of {}", .{averageSecondsPerBlockTick});
+		std.log.err("Spawn time is limited by default tickspeed for spawn_structure event. Increase averageSpawnSeconds to the minimum of {}", .{averageSecondsPerBlockTick});
 	}
 
 	return result;

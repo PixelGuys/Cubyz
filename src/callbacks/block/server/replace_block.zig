@@ -8,7 +8,7 @@ pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*Data {
 	const result = main.worldArena.create(Data);
 	result.* = .{
 		.block = main.blocks.parseBlock(zon.get([]const u8, "block") orelse {
-			std.log.err("Missing field \"block\" for ReplaceBlock event", .{});
+			std.log.err("Missing field \"block\" for replace_block event", .{});
 			return null;
 		}),
 	};

@@ -11,11 +11,11 @@ pub fn init(zon: main.ZonElement, creator: main.callbacks.Creator) ?*Data {
 	};
 	const result = main.worldArena.create(Data);
 	const blockId = zon.get([]const u8, "block") orelse {
-		std.log.err("Missing field \"block\" for ReplaceBlockType event", .{});
+		std.log.err("Missing field \"block\" for replace_block_type event", .{});
 		return null;
 	};
 	const blockType = main.blocks.getBlockById(blockId) catch {
-		std.log.err("Block with id '{s}' not found for ReplaceBlockType event", .{blockId});
+		std.log.err("Block with id '{s}' not found for replace_block_type event", .{blockId});
 		return null;
 	};
 	const block: Block = .{
@@ -23,7 +23,7 @@ pub fn init(zon: main.ZonElement, creator: main.callbacks.Creator) ?*Data {
 		.data = 0,
 	};
 	if (replacedBlock.mode() != block.mode()) {
-		std.log.err("The replaced and replacing blocks' rotation modes don't match in ReplaceBlockType event", .{});
+		std.log.err("The replaced and replacing blocks' rotation modes don't match in replace_block_type event", .{});
 		return null;
 	}
 	result.* = .{
