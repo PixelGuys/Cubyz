@@ -1156,7 +1156,23 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 
 	pub fn clone(self: *const ProceduralItem) *ProceduralItem {
 		const result = main.globalAllocator.create(ProceduralItem);
-		result.* = .{.craftingGrid = self.craftingGrid, .materialGrid = self.materialGrid, .modifiers = main.globalAllocator.dupe(Modifier, self.modifiers), .tooltip = .init(main.globalAllocator), .image = graphics.Image.init(main.globalAllocator, self.image.width, self.image.height), .texture = null, .seed = self.seed, .type = self.type, .properties = self.properties, .durability = self.durability, .handlePosition = self.handlePosition, .inertiaHandle = self.inertiaHandle, .centerOfMass = self.centerOfMass, .inertiaCenterOfMass = self.inertiaCenterOfMass, .tags = self.tags};
+		result.* = .{
+			.craftingGrid = self.craftingGrid,
+			.materialGrid = self.materialGrid,
+			.modifiers = main.globalAllocator.dupe(Modifier, self.modifiers),
+			.tooltip = .init(main.globalAllocator),
+			.image = graphics.Image.init(main.globalAllocator, self.image.width, self.image.height),
+			.texture = null,
+			.seed = self.seed,
+			.type = self.type,
+			.properties = self.properties,
+			.durability = self.durability,
+			.handlePosition = self.handlePosition,
+			.inertiaHandle = self.inertiaHandle,
+			.centerOfMass = self.centerOfMass,
+			.inertiaCenterOfMass = self.inertiaCenterOfMass,
+			.tags = self.tags,
+		};
 		@memcpy(result.image.imageData, self.image.imageData);
 		return result;
 	}
