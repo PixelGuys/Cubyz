@@ -14,13 +14,13 @@ const terrain = @import("terrain.zig");
 const GeneratorState = terrain.GeneratorState;
 const TerrainGenerationProfile = terrain.TerrainGenerationProfile;
 
-pub const structure_map_generators = @import("structuremapgen/_list.zig");
+pub const structure_map_generators = @import("structure_map_gen/_list.zig");
 
 const StructureInternal = struct {
-	generateFn: *const fn (self: *const anyopaque, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView) void,
+	generateFn: *const fn (self: *const anyopaque, chunk: *ServerChunk, caveMap: terrain.cave_map.CaveMapView, biomeMap: terrain.cave_biome_map.CaveBiomeMapView) void,
 	data: *const anyopaque,
 
-	pub fn generate(self: StructureInternal, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView) void {
+	pub fn generate(self: StructureInternal, chunk: *ServerChunk, caveMap: terrain.cave_map.CaveMapView, biomeMap: terrain.cave_biome_map.CaveBiomeMapView) void {
 		self.generateFn(self.data, chunk, caveMap, biomeMap);
 	}
 };
@@ -99,7 +99,7 @@ pub const StructureMapFragment = struct {
 		return @intCast(((x >> main.chunk.chunkShift + self.voxelShift)*chunkedSize + (y >> main.chunk.chunkShift + self.voxelShift))*chunkedSize + (z >> main.chunk.chunkShift + self.voxelShift));
 	}
 
-	pub fn generateStructuresInChunk(self: *const StructureMapFragment, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView) void {
+	pub fn generateStructuresInChunk(self: *const StructureMapFragment, chunk: *ServerChunk, caveMap: terrain.cave_map.CaveMapView, biomeMap: terrain.cave_biome_map.CaveBiomeMapView) void {
 		const index = self.getIndex(chunk.super.pos.wx - self.pos.wx, chunk.super.pos.wy - self.pos.wy, chunk.super.pos.wz - self.pos.wz);
 		for (self.data[index]) |structure| {
 			structure.generate(chunk, caveMap, biomeMap);
@@ -129,7 +129,7 @@ pub const StructureMapGenerator = struct {
 	generate: *const fn (map: *StructureMapFragment, seed: u64) void,
 	/// Used to prioritize certain generators over others.
 	priority: i32,
-	/// To avoid duplicate seeds in similar generation algorithms, the SurfaceGenerator xors the world-seed with the generator specific seed.
+	/// To avoid duplicate seeds in similar generation algorithms, the surface_generator xors the world-seed with the generator specific seed.
 	generatorSeed: u64,
 	defaultState: GeneratorState,
 

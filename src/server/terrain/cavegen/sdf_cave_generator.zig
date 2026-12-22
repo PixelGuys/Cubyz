@@ -6,9 +6,9 @@ const Array3D = main.utils.Array3D;
 const random = main.random;
 const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
-const CaveMapFragment = terrain.CaveMap.CaveMapFragment;
-const CaveBiomeMapView = terrain.CaveBiomeMap.CaveBiomeMapView;
-const FractalNoise3D = terrain.noise.FractalNoise3D;
+const CaveMapFragment = terrain.cave_map.CaveMapFragment;
+const CaveBiomeMapView = terrain.cave_biome_map.CaveBiomeMapView;
+const fractal_noise_3d = terrain.noise.fractal_noise_3d;
 const vec = main.vec;
 const Vec3d = vec.Vec3d;
 const Vec3f = vec.Vec3f;
@@ -42,7 +42,7 @@ fn generateSdf(map: *const CaveMapFragment, biomeMap: *const CaveBiomeMapView, a
 	@memset(subtractiveOutput.mem, 1000);
 	@memset(additiveOutput.mem, 1000);
 	const mapPos: Vec3i = .{map.pos.wx, map.pos.wy, map.pos.wz};
-	const margin: Vec3i = @splat(256 + perimeter + terrain.CaveBiomeMap.CaveBiomeMapFragment.caveBiomeSize);
+	const margin: Vec3i = @splat(256 + perimeter + terrain.cave_biome_map.cave_biome_mapFragment.caveBiomeSize);
 	const biomePoints = biomeMap.getCaveBiomesInRange(main.stackAllocator, mapPos -% margin, mapPos +% margin +% Vec3i{CaveMapFragment.width*map.pos.voxelSize, CaveMapFragment.width*map.pos.voxelSize, CaveMapFragment.height*map.pos.voxelSize});
 	defer main.stackAllocator.free(biomePoints);
 
@@ -108,7 +108,7 @@ fn generateMap(map: *CaveMapFragment, output: Array3D(f32), biomeNoiseStrength: 
 	const outerSizeShift = std.math.log2_int(u31, outerSize);
 	const outerSizeFloat: f32 = @floatFromInt(outerSize);
 
-	const noise = FractalNoise3D.generateAligned(main.stackAllocator, map.pos.wx, map.pos.wy, map.pos.wz, outerSize, CaveMapFragment.width*map.pos.voxelSize/outerSize + 1, CaveMapFragment.width*map.pos.voxelSize/outerSize + 1, CaveMapFragment.height*map.pos.voxelSize/outerSize + 1, worldSeed ^ 4329561871 ^ 112*@backingInt(mode), noiseScale);
+	const noise = fractal_noise_3d.generateAligned(main.stackAllocator, map.pos.wx, map.pos.wy, map.pos.wz, outerSize, CaveMapFragment.width*map.pos.voxelSize/outerSize + 1, CaveMapFragment.width*map.pos.voxelSize/outerSize + 1, CaveMapFragment.height*map.pos.voxelSize/outerSize + 1, worldSeed ^ 4329561871 ^ 112*@backingInt(mode), noiseScale);
 	defer noise.deinit(main.stackAllocator);
 
 	for (noise.mem, output.mem, biomeNoiseStrength.mem) |*val, sdfVal, noiseStrength| {

@@ -825,7 +825,7 @@ pub const light_map_request = struct { // MARK: light_map_request
 			const wx = try reader.readInt(i32);
 			const wy = try reader.readInt(i32);
 			const voxelSizeShift = try reader.readInt(u5);
-			const request = main.server.terrain.SurfaceMap.MapFragmentPosition{
+			const request = main.server.terrain.surface_map.MapFragmentPosition{
 				.wx = wx,
 				.wy = wy,
 				.voxelSize = @as(u31, 1) << voxelSizeShift,
@@ -836,7 +836,7 @@ pub const light_map_request = struct { // MARK: light_map_request
 			}
 		}
 	}
-	pub fn sendRequest(conn: *Connection, requests: []main.server.terrain.SurfaceMap.MapFragmentPosition) void {
+	pub fn sendRequest(conn: *Connection, requests: []main.server.terrain.surface_map.MapFragmentPosition) void {
 		if (requests.len == 0) return;
 		var writer = utils.BinaryWriter.initCapacity(main.stackAllocator, 9*requests.len);
 		defer writer.deinit();
@@ -878,26 +878,26 @@ pub const light_map_transmission = struct { // MARK: light_map_transmission
 		pub fn run(self: *LightMapTask) void {
 			defer self.clean();
 
-			const pos = main.server.terrain.SurfaceMap.MapFragmentPosition{
+			const pos = main.server.terrain.surface_map.MapFragmentPosition{
 				.wx = self.wx,
 				.wy = self.wy,
 				.voxelSize = @as(u31, 1) << self.voxelSizeShift,
 				.voxelSizeShift = self.voxelSizeShift,
 			};
-			const _inflatedData = main.stackAllocator.alloc(u8, main.server.terrain.LightMap.LightMapFragment.mapSize*main.server.terrain.LightMap.LightMapFragment.mapSize*2);
+			const _inflatedData = main.stackAllocator.alloc(u8, main.server.terrain.light_map.LightMapFragment.mapSize*main.server.terrain.light_map.LightMapFragment.mapSize*2);
 			defer main.stackAllocator.free(_inflatedData);
 			const _inflatedLen = utils.compression.inflateTo(_inflatedData, self.data) catch |err| {
 				std.log.err("Got error {s} while decompressing lightmap data at position {} with data {any}", .{@errorName(err), pos, self.data});
 				main.game.world.?.conn.disconnect();
 				return;
 			};
-			if (_inflatedLen != main.server.terrain.LightMap.LightMapFragment.mapSize*main.server.terrain.LightMap.LightMapFragment.mapSize*2) {
+			if (_inflatedLen != main.server.terrain.light_map.LightMapFragment.mapSize*main.server.terrain.light_map.LightMapFragment.mapSize*2) {
 				std.log.err("Transmission of light map has invalid size: {}. Input data: {any}, After inflate: {any}", .{_inflatedLen, self.data, _inflatedData[0.._inflatedLen]});
 				main.game.world.?.conn.disconnect();
 				return;
 			}
 			var ligthMapReader = utils.BinaryReader.init(_inflatedData);
-			const map = main.globalAllocator.create(main.server.terrain.LightMap.LightMapFragment);
+			const map = main.globalAllocator.create(main.server.terrain.light_map.LightMapFragment);
 			map.init(pos.wx, pos.wy, pos.voxelSize);
 			for (&map.startHeight) |*val| {
 				val.* = ligthMapReader.readInt(i16) catch |err| {
@@ -926,7 +926,7 @@ pub const light_map_transmission = struct { // MARK: light_map_transmission
 		};
 		main.threadPool.addTask(task, &LightMapTask.vtable);
 	}
-	pub fn sendLightMap(conn: *Connection, map: *main.server.terrain.LightMap.LightMapFragment) void {
+	pub fn sendlight_map(conn: *Connection, map: *main.server.terrain.light_map.LightMapFragment) void {
 		var ligthMapWriter = utils.BinaryWriter.initCapacity(main.stackAllocator, @sizeOf(@TypeOf(map.startHeight)));
 		defer ligthMapWriter.deinit();
 		for (&map.startHeight) |val| {

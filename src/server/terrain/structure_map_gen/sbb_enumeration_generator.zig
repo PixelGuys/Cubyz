@@ -6,15 +6,15 @@ const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
 const biomes = terrain.biomes;
 const noise = terrain.noise;
-const StructureMapFragment = terrain.StructureMap.StructureMapFragment;
-const SurfaceMap = terrain.SurfaceMap;
-const MapFragment = SurfaceMap.MapFragment;
-const CaveMapView = terrain.CaveMap.CaveMapView;
-const CaveBiomeMapView = terrain.CaveBiomeMap.CaveBiomeMapView;
+const StructureMapFragment = terrain.structure_map.StructureMapFragment;
+const surface_map = terrain.surface_map;
+const MapFragment = surface_map.MapFragment;
+const CaveMapView = terrain.cave_map.CaveMapView;
+const CaveBiomeMapView = terrain.cave_biome_map.CaveBiomeMapView;
 const SbbGen = @import("../simple_structures/SbbGen.zig");
 const ServerChunk = main.chunk.ServerChunk;
-const SimpleStructureGen = @import("SimpleStructureGen.zig");
-const SimpleStructure = SimpleStructureGen.SimpleStructure;
+const simple_structure_gen = @import("simple_structure_gen.zig");
+const SimpleStructure = simple_structure_gen.SimpleStructure;
 const StructureBuildingBlock = terrain.sbb.StructureBuildingBlock;
 const vec = main.vec;
 const Vec3d = vec.Vec3d;
@@ -195,7 +195,7 @@ const SignGenerator = struct {
 	wz: i32,
 	id: []const u8,
 
-	pub fn generate(self: *const SignGenerator, chunk: *ServerChunk, _: terrain.CaveMap.CaveMapView, _: terrain.CaveBiomeMap.CaveBiomeMapView) void {
+	pub fn generate(self: *const SignGenerator, chunk: *ServerChunk, _: terrain.cave_map.CaveMapView, _: terrain.cave_biome_map.CaveBiomeMapView) void {
 		if (chunk.super.pos.voxelSize != 1) return;
 		const relX = self.wx - chunk.super.pos.wx;
 		const relY = self.wy - chunk.super.pos.wy;

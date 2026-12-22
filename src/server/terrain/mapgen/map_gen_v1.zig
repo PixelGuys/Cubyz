@@ -5,11 +5,11 @@ const Array2D = main.utils.Array2D;
 const random = main.random;
 const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
-const MapFragment = terrain.SurfaceMap.MapFragment;
+const MapFragment = terrain.surface_map.MapFragment;
 const noise = terrain.noise;
-const FractalNoise = noise.FractalNoise;
-const RandomlyWeightedFractalNoise = noise.RandomlyWeightedFractalNoise;
-const PerlinNoise = noise.PerlinNoise;
+const fractal_noise = noise.fractal_noise;
+const randomly_weighted_fractal_noise = noise.randomly_weighted_fractal_noise;
+const perlin_noise = noise.perlin_noise;
 const vec = main.vec;
 const Vec2f = vec.Vec2f;
 const Vec2i = vec.Vec2i;
@@ -105,7 +105,7 @@ pub fn generateMapFragment(map: *MapFragment, worldSeed: u64) void {
 	const biomeSize = MapFragment.biomeSize;
 	const offset = 32;
 	std.debug.assert(offset%2 == 0);
-	const biomePositions = terrain.ClimateMap.getBiomeMap(main.stackAllocator, map.pos.wx -% offset*biomeSize, map.pos.wy -% offset*biomeSize, mapSize + 2*offset*biomeSize, mapSize + 2*offset*biomeSize);
+	const biomePositions = terrain.climate_map.getBiomeMap(main.stackAllocator, map.pos.wx -% offset*biomeSize, map.pos.wy -% offset*biomeSize, mapSize + 2*offset*biomeSize, mapSize + 2*offset*biomeSize);
 	defer biomePositions.deinit(main.stackAllocator);
 	var seed = random.initSeed2D(worldSeed, .{map.pos.wx, map.pos.wy});
 	random.scrambleSeed(&seed);
@@ -116,22 +116,22 @@ pub fn generateMapFragment(map: *MapFragment, worldSeed: u64) void {
 	defer xOffsetMap.deinit(main.stackAllocator);
 	const yOffsetMap = Array2D(f32).init(main.stackAllocator, scaledSize, scaledSize);
 	defer yOffsetMap.deinit(main.stackAllocator);
-	FractalNoise.generateSparseFractalTerrain(map.pos.wx, map.pos.wy, offsetScale, worldSeed ^ 675396758496549, xOffsetMap, map.pos.voxelSize);
-	FractalNoise.generateSparseFractalTerrain(map.pos.wx, map.pos.wy, offsetScale, worldSeed ^ 543864367373859, yOffsetMap, map.pos.voxelSize);
+	fractal_noise.generateSparseFractalTerrain(map.pos.wx, map.pos.wy, offsetScale, worldSeed ^ 675396758496549, xOffsetMap, map.pos.voxelSize);
+	fractal_noise.generateSparseFractalTerrain(map.pos.wx, map.pos.wy, offsetScale, worldSeed ^ 543864367373859, yOffsetMap, map.pos.voxelSize);
 
 	// A ridgid noise map to generate interesting mountains.
 	const mountainMap = Array2D(f32).init(main.stackAllocator, scaledSize, scaledSize);
 	defer mountainMap.deinit(main.stackAllocator);
-	RandomlyWeightedFractalNoise.generateSparseFractalTerrain(map.pos.wx, map.pos.wy, 256, worldSeed ^ 6758947592930535, mountainMap, map.pos.voxelSize);
+	randomly_weighted_fractal_noise.generateSparseFractalTerrain(map.pos.wx, map.pos.wy, 256, worldSeed ^ 6758947592930535, mountainMap, map.pos.voxelSize);
 
 	// A smooth map for smaller hills.
-	const hillMap = PerlinNoise.generateSmoothNoise(main.stackAllocator, map.pos.wx, map.pos.wy, mapSize, mapSize, 128, 32, worldSeed ^ 157839765839495820, map.pos.voxelSize, 0.5);
+	const hillMap = perlin_noise.generateSmoothNoise(main.stackAllocator, map.pos.wx, map.pos.wy, mapSize, mapSize, 128, 32, worldSeed ^ 157839765839495820, map.pos.voxelSize, 0.5);
 	defer hillMap.deinit(main.stackAllocator);
 
 	// A fractal map to generate high-detail roughness.
 	const roughMap = Array2D(f32).init(main.stackAllocator, scaledSize, scaledSize);
 	defer roughMap.deinit(main.stackAllocator);
-	FractalNoise.generateSparseFractalTerrain(map.pos.wx, map.pos.wy, 64, worldSeed ^ 954936678493, roughMap, map.pos.voxelSize);
+	fractal_noise.generateSparseFractalTerrain(map.pos.wx, map.pos.wy, 64, worldSeed ^ 954936678493, roughMap, map.pos.voxelSize);
 
 	var x: u31 = 0;
 	while (x < map.heightMap.len) : (x += 1) {

@@ -4,8 +4,8 @@ const main = @import("main");
 const random = main.random;
 const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
-const CaveMap = terrain.CaveMap;
-const CaveBiomeMap = terrain.CaveBiomeMap;
+const cave_map = terrain.cave_map;
+const cave_biome_map = terrain.cave_biome_map;
 const vec = main.vec;
 const Vec3d = vec.Vec3d;
 const Vec3f = vec.Vec3f;
@@ -37,7 +37,7 @@ pub fn init(parameters: ZonElement) void {
 	}
 }
 
-pub fn generate(worldSeed: u64, chunk: *main.chunk.ServerChunk, caveMap: CaveMap.CaveMapView, biomeMap: CaveBiomeMap.CaveBiomeMapView) void {
+pub fn generate(worldSeed: u64, chunk: *main.chunk.ServerChunk, caveMap: cave_map.CaveMapView, biomeMap: cave_biome_map.CaveBiomeMapView) void {
 	if (chunk.super.pos.voxelSize > 2) return;
 	const size = chunk.super.width;
 	// Generate caves from all nearby chunks:
@@ -118,7 +118,7 @@ fn considerCrystal(x: i32, y: i32, z: i32, chunk: *main.chunk.ServerChunk, seed:
 	}
 }
 
-fn considerCoordinates(x: i32, y: i32, z: i32, chunk: *main.chunk.ServerChunk, caveMap: CaveMap.CaveMapView, biomeMap: CaveBiomeMap.CaveBiomeMapView, seed: *u64) void {
+fn considerCoordinates(x: i32, y: i32, z: i32, chunk: *main.chunk.ServerChunk, caveMap: cave_map.CaveMapView, biomeMap: cave_biome_map.CaveBiomeMapView, seed: *u64) void {
 	const oldSeed = seed.*;
 	const crystalSpawns = biomeMap.getBiomeAndSeed(x +% main.chunk.chunkSize/2 -% chunk.super.pos.wx, y +% main.chunk.chunkSize/2 -% chunk.super.pos.wy, z +% main.chunk.chunkSize/2 -% chunk.super.pos.wz, true, seed).crystals;
 	random.scrambleSeed(seed);

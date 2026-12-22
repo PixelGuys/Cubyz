@@ -1,1 +1,1 @@
-pub const MapGenV1 = @import("MapGenV1.zig");
+pub const map_gen_v1 = @import("map_gen_v1.zig");

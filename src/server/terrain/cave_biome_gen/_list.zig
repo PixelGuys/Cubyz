@@ -1,1 +1,1 @@
-pub const RandomBiomeDistribution = @import("RandomBiomeDistribution.zig");
+pub const random_biome_distribution = @import("random_biome_distribution.zig");

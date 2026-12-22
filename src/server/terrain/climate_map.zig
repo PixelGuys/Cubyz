@@ -8,7 +8,7 @@ const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
 const TerrainGenerationProfile = terrain.TerrainGenerationProfile;
 const Biome = terrain.biomes.Biome;
-const MapFragment = terrain.SurfaceMap.MapFragment;
+const MapFragment = terrain.surface_map.MapFragment;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
 pub const climate_generators = @import("climategen/_list.zig");

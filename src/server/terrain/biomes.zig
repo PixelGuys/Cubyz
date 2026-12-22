@@ -322,8 +322,8 @@ pub const Biome = struct { // MARK: Biome
 		if (minRadius > maxRadius) {
 			std.log.err("Biome {s} has invalid radius range ({d}, {d})", .{self.id, minRadius, maxRadius});
 		}
-		if (minRadius < terrain.SurfaceMap.MapFragment.biomeSize/2) {
-			std.log.err("Biome {s} has radius {d}, smaller than grid resolution. It should be at least {d}", .{self.id, minRadius, terrain.SurfaceMap.MapFragment.biomeSize/2});
+		if (minRadius < terrain.surface_map.MapFragment.biomeSize/2) {
+			std.log.err("Biome {s} has radius {d}, smaller than grid resolution. It should be at least {d}", .{self.id, minRadius, terrain.surface_map.MapFragment.biomeSize/2});
 		}
 		if (self.minHeight > self.maxHeight) {
 			std.log.err("Biome {s} has invalid height range ({}, {})", .{self.id, self.minHeight, self.maxHeight});
@@ -334,7 +334,7 @@ pub const Biome = struct { // MARK: Biome
 			result.value_ptr.append(main.globalAllocator, .{
 				.biomeId = self.id,
 				.chance = parent.get(f32, "chance") orelse 1,
-				.parentEdgeDistance = parent.get(f32, "parentEdgeDistance") orelse terrain.SurfaceMap.MapFragment.biomeSize,
+				.parentEdgeDistance = parent.get(f32, "parentEdgeDistance") orelse terrain.surface_map.MapFragment.biomeSize,
 			});
 		}
 
@@ -534,8 +534,8 @@ pub const TreeNode = union(enum) { // MARK: TreeNode
 		chanceUpper /= totalChance;
 
 		self.* = .{.branch = .{
-			.lowerBorder = terrain.noise.ValueNoise.percentile(chanceLower),
-			.upperBorder = terrain.noise.ValueNoise.percentile(chanceLower + chanceMiddle),
+			.lowerBorder = terrain.noise.value_noise.percentile(chanceLower),
+			.upperBorder = terrain.noise.value_noise.percentile(chanceLower + chanceMiddle),
 			.children = undefined,
 		}};
 
@@ -580,7 +580,7 @@ pub const TreeNode = union(enum) { // MARK: TreeNode
 			},
 			.branch => |branch| {
 				const wavelength = main.server.world.?.chunkManager.terrainGenerationProfile.climateWavelengths[depth];
-				const value = terrain.noise.ValueNoise.samplePoint2D(@as(f32, @floatFromInt(x))/wavelength, @as(f32, @floatFromInt(y))/wavelength, main.random.nextInt(u32, seed));
+				const value = terrain.noise.value_noise.samplePoint2D(@as(f32, @floatFromInt(x))/wavelength, @as(f32, @floatFromInt(y))/wavelength, main.random.nextInt(u32, seed));
 				var index: u2 = 0;
 				if (value >= branch.lowerBorder) {
 					if (value >= branch.upperBorder) {

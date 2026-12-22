@@ -4,8 +4,8 @@ const main = @import("main");
 const random = main.random;
 const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
-const CaveMap = terrain.CaveMap;
-const CaveBiomeMap = terrain.CaveBiomeMap;
+const cave_map = terrain.cave_map;
+const cave_biome_map = terrain.cave_biome_map;
 const vec = main.vec;
 const Vec3d = vec.Vec3d;
 const Vec3f = vec.Vec3f;
@@ -30,7 +30,7 @@ pub fn init(parameters: ZonElement) void {
 }
 
 // Works basically similar to cave generation, but considers a lot less chunks and has a few other differences.
-pub fn generate(worldSeed: u64, chunk: *main.chunk.ServerChunk, caveMap: CaveMap.CaveMapView, biomeMap: CaveBiomeMap.CaveBiomeMapView) void {
+pub fn generate(worldSeed: u64, chunk: *main.chunk.ServerChunk, caveMap: cave_map.CaveMapView, biomeMap: cave_biome_map.CaveBiomeMapView) void {
 	_ = caveMap;
 	_ = biomeMap;
 	if (chunk.super.pos.voxelSize != 1) return;

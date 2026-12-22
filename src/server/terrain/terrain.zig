@@ -9,19 +9,19 @@ pub const noise = @import("noise/noise.zig");
 pub const structures = @import("structures.zig");
 const Biome = biomes.Biome;
 
-pub const ClimateMap = @import("ClimateMap.zig");
+pub const climate_map = @import("climate_map.zig");
 
-pub const SurfaceMap = @import("SurfaceMap.zig");
+pub const surface_map = @import("surface_map.zig");
 
-pub const LightMap = @import("LightMap.zig");
+pub const light_map = @import("light_map.zig");
 
-pub const CaveBiomeMap = @import("CaveBiomeMap.zig");
+pub const cave_biome_map = @import("cave_biome_map.zig");
 
-pub const CaveMap = @import("CaveMap.zig");
+pub const cave_map = @import("cave_map.zig");
 
 pub const cave_layers = @import("cave_layers.zig");
 
-pub const StructureMap = @import("StructureMap.zig");
+pub const structure_map = @import("structure_map.zig");
 
 pub const sbb = @import("sbb.zig");
 
@@ -34,10 +34,10 @@ pub const GeneratorState = enum { enabled, disabled };
 /// A generator for setting the actual Blocks in each Chunk.
 pub const BlockGenerator = struct {
 	init: *const fn (parameters: ZonElement) void,
-	generate: *const fn (seed: u64, chunk: *main.chunk.ServerChunk, caveMap: CaveMap.CaveMapView, biomeMap: CaveBiomeMap.CaveBiomeMapView) void,
+	generate: *const fn (seed: u64, chunk: *main.chunk.ServerChunk, caveMap: cave_map.CaveMapView, biomeMap: cave_biome_map.CaveBiomeMapView) void,
 	/// Used to prioritize certain generators over others.
 	priority: i32,
-	/// To avoid duplicate seeds in similar generation algorithms, the SurfaceGenerator xors the world-seed with the generator specific seed.
+	/// To avoid duplicate seeds in similar generation algorithms, the surface_generator xors the world-seed with the generator specific seed.
 	generatorSeed: u64,
 	defaultState: GeneratorState,
 
@@ -79,11 +79,11 @@ pub const BlockGenerator = struct {
 /// TODO: Generator/Biome blackslisting (from the world creation menu).
 /// TODO: Generator settings (from the world creation menu).
 pub const TerrainGenerationProfile = struct {
-	mapFragmentGenerator: SurfaceMap.MapGenerator = undefined,
-	climateGenerator: ClimateMap.ClimateMapGenerator = undefined,
-	caveBiomeGenerators: []const CaveBiomeMap.CaveBiomeGenerator = undefined,
-	caveGenerators: []const CaveMap.CaveGenerator = undefined,
-	structureMapGenerators: []const StructureMap.StructureMapGenerator = undefined,
+	mapFragmentGenerator: surface_map.MapGenerator = undefined,
+	climateGenerator: climate_map.ClimateMapGenerator= undefined,
+	caveBiomeGenerators: []const cave_biome_map.CaveBiomeGenerator = undefined,
+	caveGenerators: []const cave_map.CaveGenerator = undefined,
+	structureMapGenerators: []const structure_map.StructureMapGenerator = undefined,
 	generators: []const BlockGenerator = undefined,
 	climateWavelengths: [5]f32 = undefined,
 	seed: u64,
@@ -93,21 +93,21 @@ pub const TerrainGenerationProfile = struct {
 			.seed = seed,
 		};
 		var generator = settings.getChild("mapGenerator");
-		self.mapFragmentGenerator = try SurfaceMap.MapGenerator.getGeneratorById(generator.get([]const u8, "id") orelse "cubyz:mapgen_v1");
+		self.mapFragmentGenerator = try surface_map.MapGenerator.getGeneratorById(generator.get([]const u8, "id") orelse "cubyz:mapgen_v1");
 		self.mapFragmentGenerator.init(generator);
 
 		generator = settings.getChild("climateGenerator");
-		self.climateGenerator = try ClimateMap.ClimateMapGenerator.getGeneratorById(generator.get([]const u8, "id") orelse "cubyz:polar_circles");
+		self.climateGenerator = try climate_map.ClimateMapGenerator.getGeneratorById(generator.get([]const u8, "id") orelse "cubyz:polar_circles");
 		self.climateGenerator.init(generator);
 
 		generator = settings.getChild("caveBiomeGenerators");
-		self.caveBiomeGenerators = CaveBiomeMap.CaveBiomeGenerator.getAndInitGenerators(main.worldArena, generator);
+		self.caveBiomeGenerators = cave_biome_map.CaveBiomeGenerator.getAndInitGenerators(main.worldArena, generator);
 
 		generator = settings.getChild("caveGenerators");
-		self.caveGenerators = CaveMap.CaveGenerator.getAndInitGenerators(main.worldArena, generator);
+		self.caveGenerators = cave_map.CaveGenerator.getAndInitGenerators(main.worldArena, generator);
 
 		generator = settings.getChild("structureMapGenerators");
-		self.structureMapGenerators = StructureMap.StructureMapGenerator.getAndInitGenerators(main.worldArena, generator);
+		self.structureMapGenerators = structure_map.StructureMapGenerator.getAndInitGenerators(main.worldArena, generator);
 
 		generator = settings.getChild("generators");
 		self.generators = BlockGenerator.getAndInitGenerators(main.worldArena, generator);
@@ -125,23 +125,23 @@ pub const TerrainGenerationProfile = struct {
 
 pub fn globalInit() void {
 	const t1 = main.timestamp();
-	noise.BlueNoise.load();
+	noise.blue_noise.load();
 	std.log.info("Blue noise took {} ms to load", .{t1.durationTo(main.timestamp()).toMilliseconds()});
 }
 
 pub fn init(profile: TerrainGenerationProfile) void {
-	CaveBiomeMap.init(profile);
-	CaveMap.init(profile);
-	StructureMap.init(profile);
-	ClimateMap.init(profile);
-	SurfaceMap.init(profile);
+	cave_biome_map.init(profile);
+	cave_map.init(profile);
+	structure_map.init(profile);
+	climate_map.init(profile);
+	surface_map.init(profile);
 }
 
 pub fn deinit() void {
-	CaveBiomeMap.deinit();
-	CaveMap.deinit();
-	StructureMap.deinit();
-	ClimateMap.deinit();
-	SurfaceMap.deinit();
-	LightMap.deinit();
+	cave_biome_map.deinit();
+	cave_map.deinit();
+	structure_map.deinit();
+	climate_map.deinit();
+	surface_map.deinit();
+	light_map.deinit();
 }

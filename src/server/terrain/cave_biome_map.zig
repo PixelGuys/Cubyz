@@ -13,9 +13,9 @@ const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 const terrain = @import("terrain.zig");
 const GeneratorState = terrain.GeneratorState;
 const TerrainGenerationProfile = terrain.TerrainGenerationProfile;
-const MapFragment = terrain.SurfaceMap.MapFragment;
+const MapFragment = terrain.surface_map.MapFragment;
 const Biome = terrain.biomes.Biome;
-const SurfaceMap = terrain.SurfaceMap;
+const surface_map = terrain.surface_map;
 
 const cave_biome_generators = @import("cave_biome_gen/_list.zig");
 
@@ -158,10 +158,10 @@ pub const CaveBiomeMapView = struct { // MARK: CaveBiomeMapView
 		var result: CaveBiomeMapView = .{
 			.fragments = Array3D(*CaveBiomeMapFragment).init(allocator, caveBiomeFragmentWidth, caveBiomeFragmentWidth, caveBiomeFragmentWidth),
 			.surfaceFragments = [_]*MapFragment{
-				SurfaceMap.getOrGenerateFragment(center[0] -% SurfaceMap.MapFragment.mapSize/2*pos.voxelSize, center[1] -% SurfaceMap.MapFragment.mapSize/2*pos.voxelSize, pos.voxelSize),
-				SurfaceMap.getOrGenerateFragment(center[0] -% SurfaceMap.MapFragment.mapSize/2*pos.voxelSize, center[1] +% SurfaceMap.MapFragment.mapSize/2*pos.voxelSize, pos.voxelSize),
-				SurfaceMap.getOrGenerateFragment(center[0] +% SurfaceMap.MapFragment.mapSize/2*pos.voxelSize, center[1] -% SurfaceMap.MapFragment.mapSize/2*pos.voxelSize, pos.voxelSize),
-				SurfaceMap.getOrGenerateFragment(center[0] +% SurfaceMap.MapFragment.mapSize/2*pos.voxelSize, center[1] +% SurfaceMap.MapFragment.mapSize/2*pos.voxelSize, pos.voxelSize),
+				surface_map.getOrGenerateFragment(center[0] -% surface_map.MapFragment.mapSize/2*pos.voxelSize, center[1] -% surface_map.MapFragment.mapSize/2*pos.voxelSize, pos.voxelSize),
+				surface_map.getOrGenerateFragment(center[0] -% surface_map.MapFragment.mapSize/2*pos.voxelSize, center[1] +% surface_map.MapFragment.mapSize/2*pos.voxelSize, pos.voxelSize),
+				surface_map.getOrGenerateFragment(center[0] +% surface_map.MapFragment.mapSize/2*pos.voxelSize, center[1] -% surface_map.MapFragment.mapSize/2*pos.voxelSize, pos.voxelSize),
+				surface_map.getOrGenerateFragment(center[0] +% surface_map.MapFragment.mapSize/2*pos.voxelSize, center[1] +% surface_map.MapFragment.mapSize/2*pos.voxelSize, pos.voxelSize),
 			},
 			.pos = pos,
 			.width = width,

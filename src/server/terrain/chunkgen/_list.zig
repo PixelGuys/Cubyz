@@ -1,4 +1,4 @@
-pub const CrystalGenerator = @import("CrystalGenerator.zig");
-pub const OreGenerator = @import("OreGenerator.zig");
-pub const TerrainGenerator = @import("TerrainGenerator.zig");
-pub const StructureGenerator = @import("StructureGenerator.zig");
+pub const crystal_generator = @import("crystal_generator.zig");
+pub const ore_generator = @import("ore_generator.zig");
+pub const terrain_generator = @import("terrain_generator.zig");
+pub const structure_generator = @import("structure_generator.zig");

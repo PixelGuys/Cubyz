@@ -257,7 +257,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 	};
 
 	const LightMapLoadTask = struct { // MARK: LightMapLoadTask
-		pos: terrain.SurfaceMap.MapFragmentPosition,
+		pos: terrain.surface_map.MapFragmentPosition,
 		source: ?main.server.PlayerIndex,
 
 		const vtable = utils.ThreadPool.VTable{
@@ -268,7 +268,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 			.taskType = .misc,
 		};
 
-		pub fn schedule(pos: terrain.SurfaceMap.MapFragmentPosition, source: ?*User) void {
+		pub fn schedule(pos: terrain.surface_map.MapFragmentPosition, source: ?*User) void {
 			const task = main.globalAllocator.create(LightMapLoadTask);
 			task.* = LightMapLoadTask{
 				.pos = pos,
@@ -284,7 +284,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 		pub fn getPriority(self: *LightMapLoadTask) f32 {
 			if (self.source) |playerIndex| {
 				const user = server.getUserByIndex(playerIndex) orelse return 0;
-				return self.pos.getPriority(user.player().pos, terrain.LightMap.LightMapFragment.mapSize) + 100;
+				return self.pos.getPriority(user.player().pos, terrain.light_map.LightMapFragment.mapSize) + 100;
 			} else {
 				return std.math.floatMax(f32);
 			}
@@ -297,15 +297,15 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 
 		pub fn run(self: *LightMapLoadTask) void {
 			defer self.clean();
-			const map = terrain.LightMap.getOrGenerateFragment(self.pos.wx, self.pos.wy, self.pos.voxelSize);
+			const map = terrain.light_map.getOrGenerateFragment(self.pos.wx, self.pos.wy, self.pos.voxelSize);
 			if (self.source) |source| {
 				const user = server.getUserByIndex(source) orelse return;
-				if (user.connected.load(.monotonic)) main.network.protocols.light_map_transmission.sendLightMap(user.conn, map);
+				if (user.connected.load(.monotonic)) main.network.protocols.light_map_transmission.sendlight_map(user.conn, map);
 			} else {
 				const userList = server.getUserList(main.stackAllocator);
 				defer main.stackAllocator.free(userList);
 				for (userList) |user| {
-					main.network.protocols.light_map_transmission.sendLightMap(user.conn, map);
+					main.network.protocols.light_map_transmission.sendlight_map(user.conn, map);
 				}
 			}
 		}
@@ -337,7 +337,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 		storage.deinit();
 	}
 
-	pub fn queueLightMap(self: ChunkManager, pos: terrain.SurfaceMap.MapFragmentPosition, source: ?*User) void {
+	pub fn queuelight_map(self: ChunkManager, pos: terrain.surface_map.MapFragmentPosition, source: ?*User) void {
 		_ = self;
 		LightMapLoadTask.schedule(pos, source);
 	}
@@ -393,9 +393,9 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 			return ch;
 		}
 		ch.generated = true;
-		const caveMap = terrain.CaveMap.CaveMapView.init(main.stackAllocator, ch.super.pos, ch.super.width, 32);
+		const caveMap = terrain.cave_map.CaveMapView.init(main.stackAllocator, ch.super.pos, ch.super.width, 32);
 		defer caveMap.deinit(main.stackAllocator);
-		const biomeMap = terrain.CaveBiomeMap.CaveBiomeMapView.init(main.stackAllocator, ch.super.pos, ch.super.width, 32);
+		const biomeMap = terrain.cave_biome_map.CaveBiomeMapView.init(main.stackAllocator, ch.super.pos, ch.super.width, 32);
 		defer biomeMap.deinit();
 		for (server.world.?.chunkManager.terrainGenerationProfile.generators) |generator| {
 			generator.generate(server.world.?.settings.seed ^ generator.generatorSeed, ch, caveMap, biomeMap);
@@ -436,7 +436,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 	itemPalette: *main.assets.Palette = undefined,
 	proceduralItemPalette: *main.assets.Palette = undefined,
 	biomePalette: *main.assets.Palette = undefined,
-	entityModelPalette: *main.assets.Palette = undefined,
+	entity_modelPalette: *main.assets.Palette = undefined,
 	entityComponentPalette: *main.assets.Palette = undefined,
 	chunkManager: ChunkManager = undefined,
 
@@ -510,8 +510,8 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.biomePalette = try loadPalette(arena, path, "biome_palette", null);
 		errdefer self.biomePalette.deinit();
 
-		self.entityModelPalette = try loadPalette(arena, path, "entity_model_palette", "cubyz:missing");
-		errdefer self.entityModelPalette.deinit();
+		self.entity_modelPalette = try loadPalette(arena, path, "entity_model_palette", "cubyz:missing");
+		errdefer self.entity_modelPalette.deinit();
 
 		self.entityComponentPalette = try loadPalette(arena, path, "entity_component_palette", null);
 		errdefer self.entityComponentPalette.deinit();
@@ -520,21 +520,21 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		try self.loadWorldConfig(arena, dir, worldData);
 		try players.loadPlayerLoginInfo(dir, self.path, worldData.get(usize, "localPlayer") orelse 0);
 
-		try main.assets.loadWorldAssets(arena.print("{s}/saves/{s}/assets/", .{files.cubyzDirStr(), path}), self.blockPalette, self.itemPalette, self.proceduralItemPalette, self.biomePalette, self.entityModelPalette, self.entityComponentPalette);
+		try main.assets.loadWorldAssets(arena.print("{s}/saves/{s}/assets/", .{files.cubyzDirStr(), path}), self.blockPalette, self.itemPalette, self.proceduralItemPalette, self.biomePalette, self.entity_modelPalette, self.entityComponentPalette);
 		errdefer main.assets.unloadAssets();
 		// Store the block palette now that everything is loaded.
 		try dir.writeZon("palette.zig.zon", self.blockPalette.storeToZon(arena));
 		try dir.writeZon("item_palette.zig.zon", self.itemPalette.storeToZon(arena));
 		try dir.writeZon("tool_palette.zig.zon", self.proceduralItemPalette.storeToZon(arena));
 		try dir.writeZon("biome_palette.zig.zon", self.biomePalette.storeToZon(arena));
-		try dir.writeZon("entity_model_palette.zig.zon", self.entityModelPalette.storeToZon(arena));
+		try dir.writeZon("entity_model_palette.zig.zon", self.entity_modelPalette.storeToZon(arena));
 		try dir.writeZon("entity_component_palette.zig.zon", self.entityComponentPalette.storeToZon(arena));
 
 		self.chunkManager = try ChunkManager.init(self, worldData.getChild("generatorSettings"));
 		errdefer self.chunkManager.deinit();
 
 		try permission.loadGroups(try dir.openIterableDir("permission"), self.path);
-		std.debug.assert(main.entityModel.getById("cubyz:missing") != null);
+		std.debug.assert(main.entity_model.getById("cubyz:missing") != null);
 
 		return self;
 	}
@@ -574,7 +574,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.itemPalette.deinit();
 		self.proceduralItemPalette.deinit();
 		self.biomePalette.deinit();
-		self.entityModelPalette.deinit();
+		self.entity_modelPalette.deinit();
 		self.entityComponentPalette.deinit();
 		permission.deinit();
 		main.globalAllocator.free(self.path);
@@ -750,9 +750,9 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		std.log.info("Biomes have changed. Regenerating LODs... (this might take some time)", .{});
 		const mapsPath = main.stackAllocator.print("saves/{s}/maps", .{self.path});
 		defer main.stackAllocator.free(mapsPath);
-		const hasSurfaceMaps = main.files.cubyzDir().hasDir(mapsPath);
-		if (hasSurfaceMaps) {
-			try terrain.SurfaceMap.regenerateLOD(self.path);
+		const hassurface_maps = main.files.cubyzDir().hasDir(mapsPath);
+		if (hassurface_maps) {
+			try terrain.surface_map.regenerateLOD(self.path);
 		}
 		std.log.info("Regenerating chunk LODs...", .{});
 		// Delete old LODs:
@@ -801,7 +801,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 		// Load all the stored chunks and update their next LODs.
 		for (chunkPositions.items) |pos| {
-			RegenerateLODTask.schedule(pos, !hasSurfaceMaps);
+			RegenerateLODTask.schedule(pos, !hassurface_maps);
 		}
 
 		self.mutex.lock();
@@ -839,7 +839,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			foundPosition: {
 				// Explore chunks in a spiral from the center:
 				const radius = 65536;
-				const mapSize = terrain.ClimateMap.ClimateMapFragment.mapSize;
+				const mapSize = terrain.climate_map.ClimateMapFragment.mapSize;
 				const spiralLen = 2*radius/mapSize*2*radius/mapSize;
 				var wx: i32 = 0;
 				var wy: i32 = 0;
@@ -847,11 +847,11 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 				var dir: main.chunk.Neighbor = .dirNegX;
 				var stepsRemaining: usize = 1;
 				for (0..spiralLen) |_| {
-					const map = main.server.terrain.ClimateMap.getOrGenerateFragment(wx, wy);
+					const map = main.server.terrain.climate_map.getOrGenerateFragment(wx, wy);
 					for (0..map.map.len) |_| {
 						const x = main.random.nextIntBounded(u31, &seed, map.map.len);
 						const y = main.random.nextIntBounded(u31, &seed, map.map.len);
-						const biomeSize = main.server.terrain.SurfaceMap.MapFragment.biomeSize;
+						const biomeSize = main.server.terrain.surface_map.MapFragment.biomeSize;
 						std.log.info("Trying roughly ({}, {})", .{wx + x*biomeSize, wy + y*biomeSize});
 						const sample = map.map[x][y];
 						if (sample.biome.isValidPlayerSpawn) {
@@ -885,7 +885,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 					}
 				}
 				std.log.err("Found no valid spawn location", .{});
-				const map = terrain.SurfaceMap.getOrGenerateFragment(self.spawn[0], self.spawn[1], 1);
+				const map = terrain.surface_map.getOrGenerateFragment(self.spawn[0], self.spawn[1], 1);
 				self.spawn[2] = map.getHeight(self.spawn[0], self.spawn[1]) + 1;
 			}
 		}
@@ -1049,7 +1049,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 	}
 
 	fn isValidSpawnLocation(self: *ServerWorld, wx: i32, wy: i32) bool {
-		const map = terrain.SurfaceMap.getOrGenerateFragment(wx, wy, 1);
+		const map = terrain.surface_map.getOrGenerateFragment(wx, wy, 1);
 		if (!map.getBiome(wx, wy).isValidPlayerSpawn) return false;
 		const height = map.getHeight(wx, wy);
 
@@ -1157,8 +1157,8 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.chunkManager.queueChunk(pos, source);
 	}
 
-	pub fn queueLightMap(self: *ServerWorld, pos: terrain.SurfaceMap.MapFragmentPosition, source: *User) void {
-		self.chunkManager.queueLightMap(pos, source);
+	pub fn queuelight_map(self: *ServerWorld, pos: terrain.surface_map.MapFragmentPosition, source: *User) void {
+		self.chunkManager.queuelight_map(pos, source);
 	}
 
 	pub fn getSimulationChunkAndIncreaseRefCount(_: *ServerWorld, x: i32, y: i32, z: i32) ?*SimulationChunk {
@@ -1177,7 +1177,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 	}
 
 	pub fn getBiome(_: *const ServerWorld, wx: i32, wy: i32, wz: i32) *const terrain.biomes.Biome {
-		const map = terrain.CaveBiomeMap.CaveBiomeMapView.init(main.stackAllocator, .{.wx = wx, .wy = wy, .wz = wz, .voxelSize = 1}, 1, 0);
+		const map = terrain.cave_biome_map.CaveBiomeMapView.init(main.stackAllocator, .{.wx = wx, .wy = wy, .wz = wz, .voxelSize = 1}, 1, 0);
 		defer map.deinit();
 		return map.getBiome(wx - map.pos.wx, wy - map.pos.wy, wz - map.pos.wz);
 	}

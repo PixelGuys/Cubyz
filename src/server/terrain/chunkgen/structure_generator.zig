@@ -4,8 +4,8 @@ const main = @import("main");
 const random = main.random;
 const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
-const CaveMap = terrain.CaveMap;
-const CaveBiomeMap = terrain.CaveBiomeMap;
+const cave_map = terrain.cave_map;
+const cave_biome_map = terrain.cave_biome_map;
 const noise = terrain.noise;
 const Biome = terrain.biomes.Biome;
 const vec = main.vec;
@@ -25,7 +25,7 @@ pub fn init(parameters: ZonElement) void {
 	_ = parameters;
 }
 
-pub fn generate(_: u64, chunk: *main.chunk.ServerChunk, caveMap: CaveMap.CaveMapView, biomeMap: CaveBiomeMap.CaveBiomeMapView) void {
-	const structureMap = terrain.StructureMap.getOrGenerateFragment(chunk.super.pos.wx, chunk.super.pos.wy, chunk.super.pos.wz, chunk.super.pos.voxelSize);
+pub fn generate(_: u64, chunk: *main.chunk.ServerChunk, caveMap: cave_map.CaveMapView, biomeMap: cave_biome_map.CaveBiomeMapView) void {
+	const structureMap = terrain.structure_map.getOrGenerateFragment(chunk.super.pos.wx, chunk.super.pos.wy, chunk.super.pos.wz, chunk.super.pos.voxelSize);
 	structureMap.generateStructuresInChunk(chunk, caveMap, biomeMap);
 }

@@ -90,7 +90,7 @@ pub const CaveGenerator = struct { // MARK: CaveGenerator
 	generate: *const fn (map: *CaveMapFragment, seed: u64) void,
 	/// Used to prioritize certain generators over others.
 	priority: i32,
-	/// To avoid duplicate seeds in similar generation algorithms, the SurfaceGenerator xors the world-seed with the generator specific seed.
+	/// To avoid duplicate seeds in similar generation algorithms, the surface_generator xors the world-seed with the generator specific seed.
 	generatorSeed: u64,
 	defaultState: GeneratorState,
 

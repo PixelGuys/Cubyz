@@ -811,7 +811,7 @@ pub fn unloadAssets() void { // MARK: unloadAssets()
 	main.particles.particle_manager.reset();
 	main.rotation.reset();
 	main.Tag.resetTags();
-	main.entityModel.reset();
+	main.entity_model.reset();
 
 	// Remove paths from asset hot reloading:
 	var dir = main.files.cwd().openIterableDir("assets") catch |err| {

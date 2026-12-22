@@ -4,8 +4,8 @@ const main = @import("main");
 const random = main.random;
 const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
-const CaveMap = terrain.CaveMap;
-const CaveBiomeMap = terrain.CaveBiomeMap;
+const cave_map = terrain.cave_map;
+const cave_biome_map = terrain.cave_biome_map;
 const Biome = terrain.biomes.Biome;
 const vec = main.vec;
 const Vec3d = vec.Vec3d;
@@ -29,7 +29,7 @@ pub fn init(parameters: ZonElement) void {
 	stone = main.blocks.parseBlock("cubyz:slate/smooth");
 }
 
-pub fn generate(worldSeed: u64, chunk: *main.chunk.ServerChunk, caveMap: CaveMap.CaveMapView, biomeMap: CaveBiomeMap.CaveBiomeMapView) void {
+pub fn generate(worldSeed: u64, chunk: *main.chunk.ServerChunk, caveMap: cave_map.CaveMapView, biomeMap: cave_biome_map.CaveBiomeMapView) void {
 	if (chunk.super.pos.voxelSize >= 8) {
 		var maxHeight: i32 = 0;
 		var minHeight: i32 = std.math.maxInt(i32);

@@ -7,11 +7,11 @@ const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
 const biomes = terrain.biomes;
 const noise = terrain.noise;
-const StructureMapFragment = terrain.StructureMap.StructureMapFragment;
-const SurfaceMap = terrain.SurfaceMap;
-const MapFragment = SurfaceMap.MapFragment;
-const CaveMapView = terrain.CaveMap.CaveMapView;
-const CaveBiomeMapView = terrain.CaveBiomeMap.CaveBiomeMapView;
+const StructureMapFragment = terrain.structure_map.StructureMapFragment;
+const surface_map = terrain.surface_map;
+const MapFragment = surface_map.MapFragment;
+const CaveMapView = terrain.cave_map.CaveMapView;
+const CaveBiomeMapView = terrain.cave_biome_map.CaveBiomeMapView;
 const ServerChunk = main.chunk.ServerChunk;
 const vec = main.vec;
 const Vec3d = vec.Vec3d;
@@ -30,7 +30,7 @@ pub fn init(parameters: ZonElement) void {
 	_ = parameters;
 }
 
-fn adjustToCaveMap(biomeMap: CaveBiomeMapView, caveMap: CaveMapView, wx: i32, wy: i32, wz: i32, model: *const biomes.SimpleStructureModel, seed: *u64) ?struct { relZ: i32, isCeiling: bool } {
+fn adjustTocave_map(biomeMap: CaveBiomeMapView, caveMap: CaveMapView, wx: i32, wy: i32, wz: i32, model: *const biomes.SimpleStructureModel, seed: *u64) ?struct { relZ: i32, isCeiling: bool } {
 	const relX = wx - caveMap.pos.wx;
 	const relY = wy - caveMap.pos.wy;
 	var relZ = wz - caveMap.pos.wz;
@@ -97,7 +97,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 	const margin = 16;
 	const marginZ = 32;
 	if (map.pos.voxelSize <= 4) {
-		const blueNoise = noise.BlueNoise.getRegionData(main.stackAllocator, map.pos.wx -% margin, map.pos.wy -% margin, size + 2*margin, size + 2*margin);
+		const blueNoise = noise.blue_noise.getRegionData(main.stackAllocator, map.pos.wx -% margin, map.pos.wy -% margin, size + 2*margin, size + 2*margin);
 		defer main.stackAllocator.free(blueNoise);
 		var z: i32 = -32;
 		while (z < size + 32) : (z += 32) {
@@ -113,7 +113,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 				var randomValue = random.nextFloat(&seed);
 				for (biome.vegetationModels) |*model| { // TODO: Could probably use an alias table here.
 					if (randomValue < model.chance) {
-						const heightFinalized = adjustToCaveMap(biomeMap, caveMap, wpx, wpy, map.pos.wz +% relZ, model, &seed) orelse break;
+						const heightFinalized = adjustTocave_map(biomeMap, caveMap, wpx, wpy, map.pos.wz +% relZ, model, &seed) orelse break;
 						const data = map.allocator.create(SimpleStructure);
 						data.* = .{
 							.wx = wpx,
@@ -160,7 +160,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 					// Increase chance if there are less spawn points considered. Messes up positions, but at that distance density matters more.
 					adaptedChance = 1 - std.math.pow(f32, 1 - adaptedChance, @as(f32, @floatFromInt(map.pos.voxelSize*map.pos.voxelSize)));
 					if (randomValue < adaptedChance) {
-						const heightFinalized = adjustToCaveMap(biomeMap, caveMap, wpx, wpy, map.pos.wz +% relZ, model, &seed) orelse break;
+						const heightFinalized = adjustTocave_map(biomeMap, caveMap, wpx, wpy, map.pos.wz +% relZ, model, &seed) orelse break;
 						const data = map.allocator.create(SimpleStructure);
 						data.* = .{
 							.wx = wpx,
@@ -196,7 +196,7 @@ pub const SimpleStructure = struct {
 	wz: i32,
 	isCeiling: bool,
 
-	pub fn generate(self: *const SimpleStructure, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView) void {
+	pub fn generate(self: *const SimpleStructure, chunk: *ServerChunk, caveMap: terrain.cave_map.CaveMapView, biomeMap: terrain.cave_biome_map.CaveBiomeMapView) void {
 		var seed = self.seed;
 		const relX = self.wx - chunk.super.pos.wx;
 		const relY = self.wy - chunk.super.pos.wy;

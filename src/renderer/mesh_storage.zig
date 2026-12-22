@@ -8,7 +8,7 @@ const game = main.game;
 const network = main.network;
 const settings = main.settings;
 const utils = main.utils;
-const LightMap = main.server.terrain.LightMap;
+const light_map = main.server.terrain.light_map;
 const vec = main.vec;
 const Vec2f = vec.Vec2f;
 const Vec3i = vec.Vec3i;
@@ -33,11 +33,11 @@ const ChunkMeshNode = struct {
 const storageSize = 64;
 const storageMask = storageSize - 1;
 var storageLists: [settings.highestSupportedLod + 1]*[storageSize*storageSize*storageSize]ChunkMeshNode = undefined;
-var mapStorageLists: [settings.highestSupportedLod + 1]*[storageSize*storageSize]Atomic(?*LightMap.LightMapFragment) = undefined;
+var mapStorageLists: [settings.highestSupportedLod + 1]*[storageSize*storageSize]Atomic(?*light_map.LightMapFragment) = undefined;
 var meshList: main.List(*chunk_meshing.ChunkMesh) = .empty;
 var priorityMeshUpdateList: main.utils.ConcurrentQueue(chunk.ChunkPosition) = undefined;
 pub var updatableList: main.List(chunk.ChunkPosition) = .empty;
-var mapUpdatableList: main.utils.ConcurrentQueue(*LightMap.LightMapFragment) = undefined;
+var mapUpdatableList: main.utils.ConcurrentQueue(*light_map.LightMapFragment) = undefined;
 var lastPx: i32 = 0;
 var lastPy: i32 = 0;
 var lastPz: i32 = 0;
@@ -77,7 +77,7 @@ pub fn init() void { // MARK: init()
 		}
 	}
 	for (&mapStorageLists) |*mapStorageList| {
-		mapStorageList.* = main.globalAllocator.create([storageSize*storageSize]Atomic(?*LightMap.LightMapFragment));
+		mapStorageList.* = main.globalAllocator.create([storageSize*storageSize]Atomic(?*light_map.LightMapFragment));
 		@memset(mapStorageList.*, .init(null));
 	}
 	priorityMeshUpdateList = .init(main.globalAllocator, 16);
@@ -146,10 +146,10 @@ fn updateHigherLodNodeFinishedMeshing(pos_: chunk.ChunkPosition, finishedMeshing
 	}
 }
 
-fn getMapPiecePointer(x: i32, y: i32, voxelSize: u31) *Atomic(?*LightMap.LightMapFragment) {
+fn getMapPiecePointer(x: i32, y: i32, voxelSize: u31) *Atomic(?*light_map.LightMapFragment) {
 	const lod = std.math.log2_int(u31, voxelSize);
-	var xIndex = x >> lod + LightMap.LightMapFragment.mapShift;
-	var yIndex = y >> lod + LightMap.LightMapFragment.mapShift;
+	var xIndex = x >> lod + light_map.LightMapFragment.mapShift;
+	var yIndex = y >> lod + light_map.LightMapFragment.mapShift;
 	xIndex &= storageMask;
 	yIndex &= storageMask;
 	const index = xIndex*storageSize + yIndex;
@@ -250,9 +250,9 @@ fn isInRenderDistance(pos: chunk.ChunkPosition) bool { // MARK: isInRenderDistan
 	return true;
 }
 
-fn isMapInRenderDistance(pos: LightMap.MapFragmentPosition) bool {
+fn isMapInRenderDistance(pos: light_map.MapFragmentPosition) bool {
 	const maxRenderDistance = lastRD*chunk.chunkSize*pos.voxelSize;
-	const size: u31 = @as(u31, LightMap.LightMapFragment.mapSize)*pos.voxelSize;
+	const size: u31 = @as(u31, light_map.LightMapFragment.mapSize)*pos.voxelSize;
 	const mask: i32 = size - 1;
 	const invMask: i32 = ~mask;
 
@@ -352,7 +352,7 @@ fn freeOldMeshes(olderPx: i32, olderPy: i32, olderPz: i32, olderRD: u16) void { 
 		const lod: u5 = @intCast(_lod);
 		const maxRenderDistanceNew = lastRD*chunk.chunkSize << lod;
 		const maxRenderDistanceOld = olderRD*chunk.chunkSize << lod;
-		const size: u31 = @as(u31, LightMap.LightMapFragment.mapSize) << lod;
+		const size: u31 = @as(u31, light_map.LightMapFragment.mapSize) << lod;
 		const mask: i32 = size - 1;
 		const invMask: i32 = ~mask;
 
@@ -407,7 +407,7 @@ fn freeOldMeshes(olderPx: i32, olderPy: i32, olderPz: i32, olderRD: u16) void { 
 	}
 }
 
-fn createNewMeshes(olderPx: i32, olderPy: i32, olderPz: i32, olderRD: u16, meshRequests: *main.ListManaged(chunk.ChunkPosition), mapRequests: *main.ListManaged(LightMap.MapFragmentPosition)) void { // MARK: createNewMeshes()
+fn createNewMeshes(olderPx: i32, olderPy: i32, olderPz: i32, olderRD: u16, meshRequests: *main.ListManaged(chunk.ChunkPosition), mapRequests: *main.ListManaged(light_map.MapFragmentPosition)) void { // MARK: createNewMeshes()
 	for (0..settings.highestLod + 1) |_lod| {
 		const lod: u5 = @intCast(_lod);
 		const maxRenderDistanceNew = lastRD*chunk.chunkSize << lod;
@@ -486,7 +486,7 @@ fn createNewMeshes(olderPx: i32, olderPy: i32, olderPz: i32, olderRD: u16, meshR
 		const lod: u5 = @intCast(_lod);
 		const maxRenderDistanceNew = lastRD*chunk.chunkSize << lod;
 		const maxRenderDistanceOld = olderRD*chunk.chunkSize << lod;
-		const size: u31 = @as(u31, LightMap.LightMapFragment.mapSize) << lod;
+		const size: u31 = @as(u31, light_map.LightMapFragment.mapSize) << lod;
 		const mask: i32 = size - 1;
 		const invMask: i32 = ~mask;
 
@@ -531,7 +531,7 @@ fn createNewMeshes(olderPx: i32, olderPy: i32, olderPz: i32, olderRD: u16, meshR
 			for (yValues[0..yValuesLen]) |y| {
 				const yIndex = @divExact(y, size) & storageMask;
 				const index = xIndex*storageSize + yIndex;
-				const pos = LightMap.MapFragmentPosition{.wx = x, .wy = y, .voxelSize = @as(u31, 1) << lod, .voxelSizeShift = lod};
+				const pos = light_map.MapFragmentPosition{.wx = x, .wy = y, .voxelSize = @as(u31, 1) << lod, .voxelSizeShift = lod};
 
 				const map = mapStorageLists[_lod][@intCast(index)].load(.monotonic);
 				if (map) |_map| {
@@ -551,7 +551,7 @@ pub noinline fn updateAndGetRenderChunks(conn: *network.Connection, frustum: *co
 
 	var meshRequests: main.ListManaged(chunk.ChunkPosition) = .init(main.stackAllocator);
 	defer meshRequests.deinit();
-	var mapRequests: main.ListManaged(LightMap.MapFragmentPosition) = .init(main.stackAllocator);
+	var mapRequests: main.ListManaged(light_map.MapFragmentPosition) = .init(main.stackAllocator);
 	defer mapRequests.deinit();
 
 	const olderPx = lastPx;
@@ -811,7 +811,7 @@ pub fn updateBlock(blockUpdate: BlockUpdate) void {
 	} // TODO: It seems like we simply ignore the block update if we don't have the mesh yet.
 }
 
-pub fn updateLightMap(map: *LightMap.LightMapFragment) void {
+pub fn updatelightMap(map: *light_map.lightMapFragment) void {
 	mapUpdatableList.pushBack(map);
 }
 

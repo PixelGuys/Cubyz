@@ -32,7 +32,7 @@ pub fn generateAligned(allocator: NeverFailingAllocator, wx: i32, wy: i32, wz: i
 }
 
 fn generateInitializedFractalTerrain(wx: i32, wy: i32, wz: i32, startingScale: u31, worldSeed: u64, bigMap: Array3D(f32), maxResolution: u31) void {
-	// Basically an extension to 3D of the FractalNoise algorithm.
+	// Basically an extension to 3D of the fractal_noise algorithm.
 	var seed: u64 = undefined;
 	var res: u31 = startingScale/2;
 	while (res != 0) : (res /= 2) {

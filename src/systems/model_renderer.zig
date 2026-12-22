@@ -54,7 +54,7 @@ pub const client = struct { // MARK: client
 			"assets/cubyz/shaders/entity_fragment.frag",
 			"",
 			&uniforms,
-			main.entityModel.EntityModel.Vertex,
+			main.entity_model.EntityModel.Vertex,
 			.{
 				.bindings = &.{
 					.sampler(0, .{.fragment = true}),
@@ -91,7 +91,7 @@ pub const client = struct { // MARK: client
 
 			var offsetText: f32 = 0;
 			if (main.entity.components.@"cubyz:model".client.get(ent.id)) |component| {
-				const entModel = component.entityModel.get();
+				const entModel = component.entity_model.get();
 				offsetText = entModel.height/2;
 			}
 
@@ -133,7 +133,7 @@ pub const client = struct { // MARK: client
 		for (entity.components.@"cubyz:model".client.components.dense.items, entity.components.@"cubyz:model".client.components.denseToSparseIndex.items) |*component, id| {
 			if (id == game.player.id) continue; // don't process local player
 
-			const entModel = component.entityModel.get();
+			const entModel = component.entity_model.get();
 			const ent = main.client.entity_manager.getEntity(id) orelse continue;
 
 			const head = entModel.nodeIndexMap.get("Head");
@@ -164,7 +164,7 @@ pub const client = struct { // MARK: client
 		for (entity.components.@"cubyz:model".client.components.dense.items, entity.components.@"cubyz:model".client.components.denseToSparseIndex.items) |component, id| {
 			if (id == game.player.id) continue; // don't render local player
 
-			const entModel = component.entityModel.get();
+			const entModel = component.entity_model.get();
 			const ent = main.client.entity_manager.getEntity(id) orelse continue;
 
 			if (settings.launch_config.vulkanTestingMode) {

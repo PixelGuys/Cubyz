@@ -396,7 +396,7 @@ pub const World = struct { // MARK: World
 		main.blocks.meshes.generateTextureArray();
 		main.particles.particle_manager.generateTextureArray();
 		main.models.uploadModels();
-		main.entityModel.loadModelsAndTexture();
+		main.entity_model.loadModelsAndTexture();
 
 		try player.loadFrom(zon.getChild("player"));
 		main.network.protocols.handshake.signalLoadedAssets();

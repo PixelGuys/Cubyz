@@ -15,7 +15,7 @@ pub const callbacks = @import("callbacks/callbacks.zig");
 pub const chunk = @import("chunk.zig");
 pub const client = @import("client.zig");
 pub const entity = @import("entity.zig");
-pub const entityModel = @import("entityModel.zig");
+pub const entity_model = @import("entity_model.zig");
 pub const files = @import("files.zig");
 pub const fmt = @import("fmt.zig");
 pub const game = @import("game.zig");
@@ -47,7 +47,7 @@ const file_monitor = utils.file_monitor;
 const Vec2f = vec.Vec2f;
 const Vec3d = vec.Vec3d;
 
-pub const Window = @import("graphics/Window.zig");
+pub const window = @import("graphics/window.zig");
 
 pub const heap = @import("utils/heap.zig");
 
@@ -88,40 +88,40 @@ pub const std_options: std.Options = .{ // MARK: std_options
 };
 
 // MARK: Callbacks
-fn escape(mods: Window.Key.Modifiers) void {
+fn escape(mods: window.Key.Modifiers) void {
 	if (gui.selectedTextInput != null) gui.setSelectedTextInput(null);
 	inventory(mods);
 }
-fn inventory(_: Window.Key.Modifiers) void {
+fn inventory(_: window.Key.Modifiers) void {
 	if (game.world == null) return;
 	gui.openWindow("inventory");
 	gui.openWindow("hotbar");
 	gui.toggleGameMenu();
 }
-fn ungrabMouse(_: Window.Key.Modifiers) void {
-	if (Window.grabbed) {
+fn ungrabMouse(_: window.Key.Modifiers) void {
+	if (window.grabbed) {
 		gui.toggleGameMenu();
 	}
 }
-fn openCreativeInventory(mods: Window.Key.Modifiers) void {
+fn openCreativeInventory(mods: window.Key.Modifiers) void {
 	if (game.world == null) return;
 	if (game.player.getGamemode() != .creative) return;
 	ungrabMouse(mods);
 	gui.openWindow("creative_inventory");
 }
-fn openChat(mods: Window.Key.Modifiers) void {
+fn openChat(mods: window.Key.Modifiers) void {
 	if (!gui.isWindowOpen("chat")) return;
 	ungrabMouse(mods);
 	gui.openWindow("chat");
 	gui.windowlist.chat.input.select();
 }
-fn openCommand(mods: Window.Key.Modifiers) void {
+fn openCommand(mods: window.Key.Modifiers) void {
 	if (!gui.isWindowOpen("chat")) return;
 	openChat(mods);
 	gui.windowlist.chat.input.clear();
 	gui.windowlist.chat.input.inputCharacter('/');
 }
-fn takeBackgroundImageFn(_: Window.Key.Modifiers) void {
+fn takeBackgroundImageFn(_: window.Key.Modifiers) void {
 	if (game.world == null) return;
 
 	const oldHideGui = gui.hideGui;
@@ -134,40 +134,40 @@ fn takeBackgroundImageFn(_: Window.Key.Modifiers) void {
 	gui.hideGui = oldHideGui;
 	itemdrop.item_display_manager.showItem = oldShowItem;
 }
-fn toggleHideGui(_: Window.Key.Modifiers) void {
+fn toggleHideGui(_: window.Key.Modifiers) void {
 	gui.hideGui = !gui.hideGui;
 }
-fn toggleHideDisplayItem(_: Window.Key.Modifiers) void {
+fn toggleHideDisplayItem(_: window.Key.Modifiers) void {
 	itemdrop.item_display_manager.showItem = !itemdrop.item_display_manager.showItem;
 }
-fn toggleDebugOverlay(_: Window.Key.Modifiers) void {
+fn toggleDebugOverlay(_: window.Key.Modifiers) void {
 	gui.toggleWindow("debug");
 }
-fn togglePerformanceOverlay(_: Window.Key.Modifiers) void {
+fn togglePerformanceOverlay(_: window.Key.Modifiers) void {
 	gui.toggleWindow("performance_graph");
 }
-fn toggleGPUPerformanceOverlay(_: Window.Key.Modifiers) void {
+fn toggleGPUPerformanceOverlay(_: window.Key.Modifiers) void {
 	gui.toggleWindow("gpu_performance_measuring");
 }
-fn toggleNetworkDebugOverlay(_: Window.Key.Modifiers) void {
+fn toggleNetworkDebugOverlay(_: window.Key.Modifiers) void {
 	gui.toggleWindow("debug_network");
 }
-fn toggleAdvancedNetworkDebugOverlay(_: Window.Key.Modifiers) void {
+fn toggleAdvancedNetworkDebugOverlay(_: window.Key.Modifiers) void {
 	gui.toggleWindow("debug_network_advanced");
 }
-fn toggleVulkanDebugOverlay(_: Window.Key.Modifiers) void {
+fn toggleVulkanDebugOverlay(_: window.Key.Modifiers) void {
 	gui.toggleWindow("debug_vulkan_info");
 }
-fn cycleHotbarSlot(i: comptime_int) *const fn (Window.Key.Modifiers) void {
+fn cycleHotbarSlot(i: comptime_int) *const fn (window.Key.Modifiers) void {
 	return &struct {
-		fn set(_: Window.Key.Modifiers) void {
+		fn set(_: window.Key.Modifiers) void {
 			game.player.selectedSlot = @intCast(@mod(@as(i33, game.player.selectedSlot) + i, 12));
 		}
 	}.set;
 }
-fn setHotbarSlot(i: comptime_int) *const fn (Window.Key.Modifiers) void {
+fn setHotbarSlot(i: comptime_int) *const fn (window.Key.Modifiers) void {
 	return &struct {
-		fn set(_: Window.Key.Modifiers) void {
+		fn set(_: window.Key.Modifiers) void {
 			if (gui.hoveredItemSlot) |hovered| {
 				if (hovered.inventory.type == .crafting or hovered.inventory.type == .workbenchResult) return;
 				hovered.inventory.swap(hovered.itemSlot, game.player.inventory, i - 1);
@@ -179,7 +179,7 @@ fn setHotbarSlot(i: comptime_int) *const fn (Window.Key.Modifiers) void {
 }
 
 pub const keyboard = struct { // MARK: keyboard
-	pub var keys = [_]Window.Key{
+	pub var keys = [_]window.Key{
 		// Gameplay:
 		.{.name = "forward", .key = c.GLFW_KEY_W, .gamepadAxis = .{.axis = c.GLFW_GAMEPAD_AXIS_LEFT_Y, .positive = false}},
 		.{.name = "left", .key = c.GLFW_KEY_A, .gamepadAxis = .{.axis = c.GLFW_GAMEPAD_AXIS_LEFT_X, .positive = false}},
@@ -198,7 +198,7 @@ pub const keyboard = struct { // MARK: keyboard
 		.{.name = "drop", .key = c.GLFW_KEY_Q, .repeatAction = &game.player.dropFromHand, .notifyRequirement = .inGame},
 
 		.{.name = "takeBackgroundImage", .key = c.GLFW_KEY_PRINT_SCREEN, .pressAction = &takeBackgroundImageFn},
-		.{.name = "fullscreen", .key = c.GLFW_KEY_F11, .pressAction = &Window.toggleFullscreen},
+		.{.name = "fullscreen", .key = c.GLFW_KEY_F11, .pressAction = &window.toggleFullscreen},
 
 		// Gui:
 		.{.name = "escape", .key = c.GLFW_KEY_ESCAPE, .pressAction = &escape, .gamepadButton = c.GLFW_GAMEPAD_BUTTON_B},
@@ -260,7 +260,7 @@ pub const keyboard = struct { // MARK: keyboard
 		.{.name = "vulkanDebugOverlay", .key = c.GLFW_KEY_F8, .pressAction = &toggleVulkanDebugOverlay},
 	};
 
-	fn findKey(name: []const u8) ?*Window.Key { // TODO: Maybe I should use a hashmap here?
+	fn findKey(name: []const u8) ?*window.Key { // TODO: Maybe I should use a hashmap here?
 		for (&keys) |*_key| {
 			if (std.mem.eql(u8, name, _key.name)) {
 				return _key;
@@ -268,7 +268,7 @@ pub const keyboard = struct { // MARK: keyboard
 		}
 		return null;
 	}
-	pub fn key(name: []const u8) *const Window.Key {
+	pub fn key(name: []const u8) *const window.Key {
 		return findKey(name) orelse {
 			std.log.err("Couldn't find keyboard key with name {s}", .{name});
 			return &.{.name = ""};
@@ -362,8 +362,8 @@ pub fn main(args: std.process.Init.Minimal) void { // MARK: main()
 	file_monitor.init();
 	defer file_monitor.deinit();
 
-	if (!headless) Window.init();
-	defer if (!headless) Window.deinit();
+	if (!headless) window.init();
+	defer if (!headless) window.deinit();
 
 	if (!headless) graphics.init();
 	defer if (!headless) graphics.deinit();
@@ -441,20 +441,20 @@ pub fn clientMain() void { // MARK: clientMain()
 		};
 	}
 
-	Window.glfw_callbacks.framebufferSize(undefined, Window.width, Window.height);
+	window.glfw_callbacks.framebufferSize(undefined, window.width, window.height);
 	var lastBeginRendering = timestamp();
 
 	audio.setMusic("cubyz:totaldemented/cubyz_remastered");
 
-	while (c.glfwWindowShouldClose(Window.window) == 0) {
+	while (c.glfwWindowShouldClose(window.window) == 0) {
 		heap.garbage_collection.syncPoint();
-		const isHidden = c.glfwGetWindowAttrib(Window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
+		const isHidden = c.glfwGetWindowAttrib(window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
 		var currentFrame: *graphics.vulkan.Frame = undefined;
 		if (!isHidden) {
 			if (settings.launch_config.vulkanTestingMode) {
 				currentFrame = graphics.vulkan.beginRender();
 			} else {
-				c.glfwSwapBuffers(Window.window);
+				c.glfwSwapBuffers(window.window);
 				// Clear may also wait on vsync, so it's done before handling events:
 				gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear);
 				c.glDepthFunc(c.GL_LESS);
@@ -487,11 +487,11 @@ pub fn clientMain() void { // MARK: clientMain()
 		lastDeltaTime.store(deltaTime, .monotonic);
 		lastBeginRendering = begin;
 
-		Window.handleEvents(deltaTime);
+		window.handleEvents(deltaTime);
 
 		if (shouldExitToMenu.load(.monotonic)) {
 			shouldExitToMenu.store(false, .monotonic);
-			Window.setMouseGrabbed(false);
+			window.setMouseGrabbed(false);
 			if (game.world) |world| {
 				world.deinit();
 				game.world = null;

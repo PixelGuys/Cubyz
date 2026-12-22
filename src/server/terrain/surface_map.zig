@@ -83,7 +83,7 @@ pub const MapFragment = struct { // MARK: MapFragment
 		};
 		const caveBiomeOffsetMap = main.utils.Array2D(f32).init(main.stackAllocator, mapSize, mapSize);
 		defer caveBiomeOffsetMap.deinit(main.stackAllocator);
-		terrain.noise.FractalNoise.generateSparseFractalTerrain(wx, wy, 64, main.server.world.?.settings.seed ^ 0x764923684396, caveBiomeOffsetMap, voxelSize);
+		terrain.noise.fractal_noise.generateSparseFractalTerrain(wx, wy, 64, main.server.world.?.settings.seed ^ 0x764923684396, caveBiomeOffsetMap, voxelSize);
 		for (0..mapSize) |x| {
 			for (0..mapSize) |y| {
 				self.caveBiomeOffsetMap[x][y] = @floor(caveBiomeOffsetMap.get(x, y));
@@ -324,7 +324,7 @@ const TiledNoise = struct {
 
 		var rawNoise: main.utils.Array2D(f32) = .init(main.stackAllocator, size, size);
 		defer rawNoise.deinit(main.stackAllocator);
-		terrain.noise.FractalNoise.generateSparseFractalTerrain(0, 0, @intCast(MapFragment.mapSize*@as(usize, 1 << 32)/size), 0, rawNoise, @intCast(@as(usize, 1 << 32)/size));
+		terrain.noise.fractal_noise.generateSparseFractalTerrain(0, 0, @intCast(MapFragment.mapSize*@as(usize, 1 << 32)/size), 0, rawNoise, @intCast(@as(usize, 1 << 32)/size));
 
 		const result: TiledNoise = .{
 			.noisePolynomials = .init(allocator, size, size),

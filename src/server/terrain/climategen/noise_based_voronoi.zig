@@ -7,8 +7,8 @@ const Array2D = main.utils.Array2D;
 const random = main.random;
 const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
-const ClimateMapFragment = terrain.ClimateMap.ClimateMapFragment;
-const BiomeSample = terrain.ClimateMap.BiomeSample;
+const ClimateMapFragment = terrain.climate_map.ClimateMapFragment;
+const BiomeSample = terrain.climate_map.BiomeSample;
 const Biome = terrain.biomes.Biome;
 const TreeNode = terrain.biomes.TreeNode;
 const vec = main.vec;
@@ -223,9 +223,9 @@ const GenerationStructure = struct { // MARK: GenerationStructure
 	}
 
 	fn findClosestBiomeTo(prefilteredCandidates: []const *const BiomePoint, wx: i32, wy: i32, relX: i32, relY: i32, worldSeed: u64) BiomeSample {
-		const x = wx +% relX*terrain.SurfaceMap.MapFragment.biomeSize;
-		var y = wy +% relY*terrain.SurfaceMap.MapFragment.biomeSize;
-		if (@mod(relX, 2) == 1) y += terrain.SurfaceMap.MapFragment.biomeSize/2;
+		const x = wx +% relX*terrain.surface_map.MapFragment.biomeSize;
+		var y = wy +% relY*terrain.surface_map.MapFragment.biomeSize;
+		if (@mod(relX, 2) == 1) y += terrain.surface_map.MapFragment.biomeSize/2;
 		var closestDist = std.math.floatMax(f32);
 		var secondClosestDist = std.math.floatMax(f32);
 		var closestBiomePoint: BiomePoint = undefined;
@@ -303,10 +303,10 @@ const GenerationStructure = struct { // MARK: GenerationStructure
 	}
 
 	fn drawCircleOnTheMap(preMap: *[preMapSize][preMapSize]BiomeSample, biome: *const Biome, biomeRadius: f32, wx: i32, wy: i32, width: u31, height: u31, pos: Vec2i, comptime skipMismatched: bool, parentBiome: *const Biome) !void {
-		const relPos = @as(Vec2f, @floatFromInt(pos -% Vec2i{wx, wy}))/@as(Vec2f, @splat(terrain.SurfaceMap.MapFragment.biomeSize));
-		const relRadius = biomeRadius/terrain.SurfaceMap.MapFragment.biomeSize;
+		const relPos = @as(Vec2f, @floatFromInt(pos -% Vec2i{wx, wy}))/@as(Vec2f, @splat(terrain.surface_map.MapFragment.biomeSize));
+		const relRadius = biomeRadius/terrain.surface_map.MapFragment.biomeSize;
 		const min = @floor(@max(Vec2f{0, 0}, relPos - @as(Vec2f, @splat(relRadius))));
-		const max = @ceil(@min(@as(Vec2f, @floatFromInt(Vec2i{width, height}))/@as(Vec2f, @splat(terrain.SurfaceMap.MapFragment.biomeSize)), relPos + @as(Vec2f, @splat(relRadius))));
+		const max = @ceil(@min(@as(Vec2f, @floatFromInt(Vec2i{width, height}))/@as(Vec2f, @splat(terrain.surface_map.MapFragment.biomeSize)), relPos + @as(Vec2f, @splat(relRadius))));
 		if (skipMismatched) {
 			var x: f32 = min[0];
 			while (x < max[0]) : (x += 1) {
@@ -482,7 +482,7 @@ const GenerationStructure = struct { // MARK: GenerationStructure
 		return result.toOwnedSlice(allocator);
 	}
 
-	const margin = chunkSize >> terrain.SurfaceMap.MapFragment.biomeShift;
+	const margin = chunkSize >> terrain.surface_map.MapFragment.biomeShift;
 	const preMapSize = ClimateMapFragment.mapEntrysSize + 2*margin;
 	pub fn fillRecursively(wx: i32, wy: i32, preMap: *[preMapSize][preMapSize]BiomeSample, biomeCandidates: []const *const BiomePoint, worldSeed: u64, relX: i32, relY: i32, width: u31, height: u31) void {
 		if (width < 8 or height < 8) {
@@ -505,10 +505,10 @@ const GenerationStructure = struct { // MARK: GenerationStructure
 				const newRelY = relY + if (dy == 0) 0 else halfHeight;
 				const newHeight = if (dy == 0) halfHeight else height - halfHeight;
 
-				const wxMin = wx +% newRelX*terrain.SurfaceMap.MapFragment.biomeSize;
-				const wxMax = wxMin +% newWidth*terrain.SurfaceMap.MapFragment.biomeSize;
-				const wyMin = wy +% newRelY*terrain.SurfaceMap.MapFragment.biomeSize;
-				const wyMax = wyMin +% newHeight*terrain.SurfaceMap.MapFragment.biomeSize +% terrain.SurfaceMap.MapFragment.biomeSize;
+				const wxMin = wx +% newRelX*terrain.surface_map.MapFragment.biomeSize;
+				const wxMax = wxMin +% newWidth*terrain.surface_map.MapFragment.biomeSize;
+				const wyMin = wy +% newRelY*terrain.surface_map.MapFragment.biomeSize;
+				const wyMax = wyMin +% newHeight*terrain.surface_map.MapFragment.biomeSize +% terrain.surface_map.MapFragment.biomeSize;
 
 				const pruned = pruneInterpolationCandidates(main.stackAllocator, wxMin, wyMin, wxMax, wyMax, biomeCandidates);
 				defer main.stackAllocator.free(pruned);
@@ -534,12 +534,12 @@ const GenerationStructure = struct { // MARK: GenerationStructure
 		defer extraBiomes.deinit();
 		for (self.chunks.mem) |chunk| {
 			for (chunk.biomesSortedByX) |biome| {
-				addSubBiomesOf(biome, &preMap, &extraBiomes, map.pos.wx -% margin*terrain.SurfaceMap.MapFragment.biomeSize, map.pos.wy -% margin*terrain.SurfaceMap.MapFragment.biomeSize, preMapSize*terrain.SurfaceMap.MapFragment.biomeSize, preMapSize*terrain.SurfaceMap.MapFragment.biomeSize, worldSeed, .unknown);
+				addSubBiomesOf(biome, &preMap, &extraBiomes, map.pos.wx -% margin*terrain.surface_map.MapFragment.biomeSize, map.pos.wy -% margin*terrain.surface_map.MapFragment.biomeSize, preMapSize*terrain.surface_map.MapFragment.biomeSize, preMapSize*terrain.surface_map.MapFragment.biomeSize, worldSeed, .unknown);
 			}
 		}
 		// Add some sub-sub(-sub)*-biomes
 		while (extraBiomes.popOrNull()) |biomePoint| {
-			addSubBiomesOf(biomePoint, &preMap, &extraBiomes, map.pos.wx -% margin*terrain.SurfaceMap.MapFragment.biomeSize, map.pos.wy -% margin*terrain.SurfaceMap.MapFragment.biomeSize, preMapSize*terrain.SurfaceMap.MapFragment.biomeSize, preMapSize*terrain.SurfaceMap.MapFragment.biomeSize, worldSeed, .known);
+			addSubBiomesOf(biomePoint, &preMap, &extraBiomes, map.pos.wx -% margin*terrain.surface_map.MapFragment.biomeSize, map.pos.wy -% margin*terrain.surface_map.MapFragment.biomeSize, preMapSize*terrain.surface_map.MapFragment.biomeSize, preMapSize*terrain.surface_map.MapFragment.biomeSize, worldSeed, .known);
 		}
 		for (0..ClimateMapFragment.mapEntrysSize) |_x| {
 			@memcpy(&map.map[_x], preMap[_x + margin][margin..][0..ClimateMapFragment.mapEntrysSize]);

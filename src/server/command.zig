@@ -247,10 +247,10 @@ pub const BlockId = struct {
 };
 
 pub const EntityModel = struct {
-	index: main.entityModel.EntityModelIndex,
+	index: main.entity_model.EntityModelIndex,
 
 	pub fn parse(_: NeverFailingAllocator, name: []const u8, args: []const u8, errorMessage: *ListManaged(u8)) error{ParseError}!EntityModel {
-		if (main.entityModel.getById(args)) |entityModel| {
+		if (main.entity_model.getById(args)) |entityModel| {
 			return .{.index = entityModel};
 		} else {
 			errorMessage.print("Couldn't find EntityModel for <{s}> with id \"{s}\"", .{name, args});

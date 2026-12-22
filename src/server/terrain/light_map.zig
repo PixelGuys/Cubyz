@@ -8,7 +8,7 @@ const Cache = main.utils.Cache;
 
 const terrain = @import("terrain.zig");
 const TerrainGenerationProfile = terrain.TerrainGenerationProfile;
-pub const MapFragmentPosition = terrain.SurfaceMap.MapFragmentPosition;
+pub const MapFragmentPosition = terrain.surface_map.MapFragmentPosition;
 const Biome = terrain.biomes.Biome;
 
 /// Generates and stores the light start position for each block column.
@@ -48,8 +48,8 @@ var cache: Cache(LightMapFragment, cacheSize, associativity, LightMapFragment.de
 fn cacheInit(pos: MapFragmentPosition) *LightMapFragment {
 	const mapFragment = main.globalAllocator.create(LightMapFragment);
 	mapFragment.init(pos.wx, pos.wy, pos.voxelSize);
-	const surfaceMap = terrain.SurfaceMap.getOrGenerateFragment(pos.wx, pos.wy, pos.voxelSize);
-	comptime std.debug.assert(LightMapFragment.mapSize == terrain.SurfaceMap.MapFragment.mapSize);
+	const surfaceMap = terrain.surface_map.getOrGenerateFragment(pos.wx, pos.wy, pos.voxelSize);
+	comptime std.debug.assert(LightMapFragment.mapSize == terrain.surface_map.MapFragment.mapSize);
 	for (0..LightMapFragment.mapSize) |x| {
 		for (0..LightMapFragment.mapSize) |y| {
 			const baseHeight: i16 = std.math.lossyCast(i16, surfaceMap.heightMap[x][y]);

@@ -23,7 +23,7 @@ pub const SimpleStructureModel = struct { // MARK: SimpleStructureModel
 	const VTable = struct {
 		loadModel: ?*const fn (parameters: ZonElement) ?*anyopaque,
 		loadModels: ?*const fn (parameters: ZonElement, result: *main.ListManaged(SimpleStructureModel)) ?void,
-		generate: *const fn (self: *anyopaque, generationMode: GenerationMode, x: i32, y: i32, z: i32, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView, seed: *u64, isCeiling: bool) void,
+		generate: *const fn (self: *anyopaque, generationMode: GenerationMode, x: i32, y: i32, z: i32, chunk: *ServerChunk, caveMap: terrain.cave_map.CaveMapView, biomeMap: terrain.cave_biome_map.CaveBiomeMapView, seed: *u64, isCeiling: bool) void,
 		hashFunction: *const fn (self: *anyopaque) u64,
 		generationMode: GenerationMode,
 	};
@@ -61,7 +61,7 @@ pub const SimpleStructureModel = struct { // MARK: SimpleStructureModel
 		}
 	}
 
-	pub fn generate(self: SimpleStructureModel, x: i32, y: i32, z: i32, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView, seed: *u64, isCeiling: bool) void {
+	pub fn generate(self: SimpleStructureModel, x: i32, y: i32, z: i32, chunk: *ServerChunk, caveMap: terrain.cave_map.CaveMapView, biomeMap: terrain.cave_biome_map.CaveBiomeMapView, seed: *u64, isCeiling: bool) void {
 		self.vtable.generate(self.data, self.generationMode, x, y, z, chunk, caveMap, biomeMap, seed, isCeiling);
 	}
 
