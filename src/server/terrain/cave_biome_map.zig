@@ -17,7 +17,7 @@ const MapFragment = terrain.SurfaceMap.MapFragment;
 const Biome = terrain.biomes.Biome;
 const SurfaceMap = terrain.SurfaceMap;
 
-const cave_biome_generators = @import("cavebiomegen/_list.zig");
+const cave_biome_generators = @import("cave_biome_gen/_list.zig");
 
 /// Cave biome data from a big chunk of the world.
 pub const CaveBiomeMapFragment = struct { // MARK: caveBiomeMapFragment
