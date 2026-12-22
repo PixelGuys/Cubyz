@@ -42,7 +42,7 @@ fn generateSdf(map: *const CaveMapFragment, biomeMap: *const CaveBiomeMapView, a
 	@memset(subtractiveOutput.mem, 1000);
 	@memset(additiveOutput.mem, 1000);
 	const mapPos: Vec3i = .{map.pos.wx, map.pos.wy, map.pos.wz};
-	const margin: Vec3i = @splat(256 + perimeter + terrain.cave_biome_map.cave_biome_mapFragment.caveBiomeSize);
+	const margin: Vec3i = @splat(256 + perimeter + terrain.cave_biome_map.CaveBiomeMapFragment.caveBiomeSize);
 	const biomePoints = biomeMap.getCaveBiomesInRange(main.stackAllocator, mapPos -% margin, mapPos +% margin +% Vec3i{CaveMapFragment.width*map.pos.voxelSize, CaveMapFragment.width*map.pos.voxelSize, CaveMapFragment.height*map.pos.voxelSize});
 	defer main.stackAllocator.free(biomePoints);
 

@@ -337,7 +337,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 		storage.deinit();
 	}
 
-	pub fn queuelight_map(self: ChunkManager, pos: terrain.surface_map.MapFragmentPosition, source: ?*User) void {
+	pub fn queueLightMap(self: ChunkManager, pos: terrain.surface_map.MapFragmentPosition, source: ?*User) void {
 		_ = self;
 		LightMapLoadTask.schedule(pos, source);
 	}
@@ -436,7 +436,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 	itemPalette: *main.assets.Palette = undefined,
 	proceduralItemPalette: *main.assets.Palette = undefined,
 	biomePalette: *main.assets.Palette = undefined,
-	entity_modelPalette: *main.assets.Palette = undefined,
+	entityModelPalette: *main.assets.Palette = undefined,
 	entityComponentPalette: *main.assets.Palette = undefined,
 	chunkManager: ChunkManager = undefined,
 
@@ -510,8 +510,8 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.biomePalette = try loadPalette(arena, path, "biome_palette", null);
 		errdefer self.biomePalette.deinit();
 
-		self.entity_modelPalette = try loadPalette(arena, path, "entity_model_palette", "cubyz:missing");
-		errdefer self.entity_modelPalette.deinit();
+		self.entityModelPalette = try loadPalette(arena, path, "entity_model_palette", "cubyz:missing");
+		errdefer self.entityModelPalette.deinit();
 
 		self.entityComponentPalette = try loadPalette(arena, path, "entity_component_palette", null);
 		errdefer self.entityComponentPalette.deinit();
@@ -520,14 +520,14 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		try self.loadWorldConfig(arena, dir, worldData);
 		try players.loadPlayerLoginInfo(dir, self.path, worldData.get(usize, "localPlayer") orelse 0);
 
-		try main.assets.loadWorldAssets(arena.print("{s}/saves/{s}/assets/", .{files.cubyzDirStr(), path}), self.blockPalette, self.itemPalette, self.proceduralItemPalette, self.biomePalette, self.entity_modelPalette, self.entityComponentPalette);
+		try main.assets.loadWorldAssets(arena.print("{s}/saves/{s}/assets/", .{files.cubyzDirStr(), path}), self.blockPalette, self.itemPalette, self.proceduralItemPalette, self.biomePalette, self.entityModelPalette, self.entityComponentPalette);
 		errdefer main.assets.unloadAssets();
 		// Store the block palette now that everything is loaded.
 		try dir.writeZon("palette.zig.zon", self.blockPalette.storeToZon(arena));
 		try dir.writeZon("item_palette.zig.zon", self.itemPalette.storeToZon(arena));
 		try dir.writeZon("tool_palette.zig.zon", self.proceduralItemPalette.storeToZon(arena));
 		try dir.writeZon("biome_palette.zig.zon", self.biomePalette.storeToZon(arena));
-		try dir.writeZon("entity_model_palette.zig.zon", self.entity_modelPalette.storeToZon(arena));
+		try dir.writeZon("entity_model_palette.zig.zon", self.entityModelPalette.storeToZon(arena));
 		try dir.writeZon("entity_component_palette.zig.zon", self.entityComponentPalette.storeToZon(arena));
 
 		self.chunkManager = try ChunkManager.init(self, worldData.getChild("generatorSettings"));
@@ -574,7 +574,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.itemPalette.deinit();
 		self.proceduralItemPalette.deinit();
 		self.biomePalette.deinit();
-		self.entity_modelPalette.deinit();
+		self.entityModelPalette.deinit();
 		self.entityComponentPalette.deinit();
 		permission.deinit();
 		main.globalAllocator.free(self.path);
@@ -1157,8 +1157,8 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.chunkManager.queueChunk(pos, source);
 	}
 
-	pub fn queuelight_map(self: *ServerWorld, pos: terrain.surface_map.MapFragmentPosition, source: *User) void {
-		self.chunkManager.queuelight_map(pos, source);
+	pub fn queueLightMap(self: *ServerWorld, pos: terrain.surface_map.MapFragmentPosition, source: *User) void {
+		self.chunkManager.queueLightMap(pos, source);
 	}
 
 	pub fn getSimulationChunkAndIncreaseRefCount(_: *ServerWorld, x: i32, y: i32, z: i32) ?*SimulationChunk {

@@ -13,7 +13,7 @@ const itemdrop = @import("itemdrop.zig");
 const main = @import("main");
 const gpu_performance_measuring = main.gui.windowlist.gpu_performance_measuring;
 const crosshair = main.gui.windowlist.crosshair;
-const Window = main.Window;
+const window = main.window;
 const models = @import("models.zig");
 const network = @import("network.zig");
 const settings = @import("settings.zig");
@@ -111,7 +111,7 @@ pub fn init() void {
 			.pushConstantSize = @sizeOf(FakeReflectionUniforms),
 		},
 	);
-	worldFrameBuffer = .init(Window.width, Window.height, c.VK_FORMAT_R16G16B16A16_SFLOAT, true, .nearest, .clampToEdge);
+	worldFrameBuffer = .init(window.width, window.height, c.VK_FORMAT_R16G16B16A16_SFLOAT, true, .nearest, .clampToEdge);
 	bloom.init();
 	mesh_selection.init();
 	menu_background.init();
@@ -433,7 +433,7 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 		currentFrame.guiCommands.bindVertexArray(graphics.draw.rectVao);
 		currentFrame.guiCommands.draw(4, 0);
 	} else {
-		if (activeFrameBuffer == 0) c.glViewport(0, 0, main.Window.width, main.Window.height);
+		if (activeFrameBuffer == 0) c.glViewport(0, 0, main.window.width, main.window.height);
 		worldFrameBuffer.bindTexture(c.GL_TEXTURE3);
 		worldFrameBuffer.bindDepthTexture(c.GL_TEXTURE4);
 		worldFrameBuffer.unbind();
@@ -842,7 +842,7 @@ pub const menu_background = struct { // MARK: menu_background
 			currentFrame.guiCommands.bindVertexArray(vao);
 			currentFrame.guiCommands.drawIndexed(24, .{});
 		} else {
-			c.glViewport(0, 0, main.Window.width, main.Window.height);
+			c.glViewport(0, 0, main.window.width, main.window.height);
 			pipeline.bind(null);
 
 			texture.bindTo(0);
@@ -863,7 +863,7 @@ pub const menu_background = struct { // MARK: menu_background
 		updateFov(90.0);
 		defer updateFov(main.settings.fov);
 		main.settings.resolutionScale = oldResolutionScale;
-		defer updateViewport(Window.width, Window.height);
+		defer updateViewport(window.width, window.height);
 
 		const oldRotation = game.camera.rotation;
 		defer game.camera.rotation = oldRotation;

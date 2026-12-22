@@ -63,7 +63,7 @@ pub const client = struct {
 		ptr.* = Component{
 			.entityModel = .{.index = entityModel},
 		};
-		const model = ptr.entity_model.get();
+		const model = ptr.entityModel.get();
 
 		ptr.matrices = main.globalAllocator.alloc(Mat4f, model.nodeCount);
 		ptr.nodes = main.globalAllocator.dupe(EntityModel.Node, model.nodes);

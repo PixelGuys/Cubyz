@@ -21,11 +21,11 @@ pub var window = GuiWindow{
 };
 
 const padding: f32 = 8;
-var selectedKey: ?*main.Window.Key = null;
+var selectedKey: ?*main.window.Key = null;
 var editingKeyboard: bool = true;
 var needsUpdate: bool = false;
-fn keyFunction(key: *main.Window.Key) void {
-	main.Window.setNextKeypressListener(&keypressListener) catch return;
+fn keyFunction(key: *main.window.Key) void {
+	main.window.setNextKeypressListener(&keypressListener) catch return;
 	selectedKey = key;
 	needsUpdate = true;
 }
@@ -38,12 +38,12 @@ fn keypressListener(key: c_int, mouseButton: c_int, scancode: c_int) void {
 	main.settings.save();
 }
 
-fn gamepadFunction(key: *main.Window.Key) void {
-	main.Window.setNextGamepadListener(&gamepadListener) catch return;
+fn gamepadFunction(key: *main.window.Key) void {
+	main.window.setNextGamepadListener(&gamepadListener) catch return;
 	selectedKey = key;
 	needsUpdate = true;
 }
-fn gamepadListener(axis: ?main.Window.GamepadAxis, btn: c_int) void {
+fn gamepadListener(axis: ?main.window.GamepadAxis, btn: c_int) void {
 	selectedKey.?.gamepadAxis = axis;
 	selectedKey.?.gamepadButton = btn;
 	selectedKey = null;
@@ -82,7 +82,7 @@ fn sensitivityFormatter(allocator: main.heap.NeverFailingAllocator, value: f32) 
 
 fn abortBindingProcess() void {
 	selectedKey = null;
-	main.Window.resetNextInputListenters();
+	main.window.resetNextInputListenters();
 	needsUpdate = true;
 }
 
@@ -92,7 +92,7 @@ fn toggleKeyboard() void {
 }
 
 fn unbindKey(keyPtr: usize) void {
-	var key: *main.Window.Key = @ptrFromInt(keyPtr);
+	var key: *main.window.Key = @ptrFromInt(keyPtr);
 	key.value = 0;
 	if (key.pressed and key.pressAction != null) {
 		key.releaseAction.?(.{});

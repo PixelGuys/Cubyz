@@ -156,7 +156,7 @@ fn getMapPiecePointer(x: i32, y: i32, voxelSize: u31) *Atomic(?*light_map.LightM
 	return &mapStorageLists[lod][@intCast(index)];
 }
 
-pub fn getLightMapPiece(x: i32, y: i32, voxelSize: u31) ?*LightMap.LightMapFragment {
+pub fn getLightMapPiece(x: i32, y: i32, voxelSize: u31) ?*light_map.LightMapFragment {
 	return getMapPiecePointer(x, y, voxelSize).load(.acquire);
 }
 
@@ -811,7 +811,7 @@ pub fn updateBlock(blockUpdate: BlockUpdate) void {
 	} // TODO: It seems like we simply ignore the block update if we don't have the mesh yet.
 }
 
-pub fn updatelightMap(map: *light_map.lightMapFragment) void {
+pub fn updateLightMap(map: *light_map.LightMapFragment) void {
 	mapUpdatableList.pushBack(map);
 }
 

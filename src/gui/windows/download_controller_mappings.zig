@@ -26,7 +26,7 @@ pub var window = GuiWindow{
 
 const padding: f32 = 8;
 pub fn update() void {
-	if (main.Window.gamepad.wereControllerMappingsDownloaded()) {
+	if (main.window.gamepad.wereControllerMappingsDownloaded()) {
 		gui.closeWindowFromRef(&window);
 	}
 }

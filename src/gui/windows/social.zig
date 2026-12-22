@@ -51,7 +51,7 @@ fn logout() void {
 fn copy() void {
 	const key = main.network.authentication.key_collection.getPublicKey(main.stackAllocator, settings.launch_config.preferredAuthenticationAlgorithm);
 	defer main.stackAllocator.free(key);
-	main.Window.setClipboardString(key);
+	main.window.setClipboardString(key);
 }
 
 pub fn onOpen() void {

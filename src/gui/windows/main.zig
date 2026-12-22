@@ -19,7 +19,7 @@ pub var window = GuiWindow{
 const padding: f32 = 8;
 
 fn exitGame() void {
-	c.glfwSetWindowShouldClose(main.Window.window, c.GLFW_TRUE);
+	c.glfwSetWindowShouldClose(main.window.window, c.GLFW_TRUE);
 }
 fn singleplayerSelection() void {
 	gui.windowlist.save_selection.mode = .singleplayer;

@@ -80,7 +80,7 @@ pub const client = struct { // MARK: client
 		main.client.entity_manager.mutex.lock();
 		defer main.client.entity_manager.mutex.unlock();
 
-		const screenUnits = @as(f32, @floatFromInt(main.Window.height))/1024;
+		const screenUnits = @as(f32, @floatFromInt(main.window.height))/1024;
 		const fontBaseSize = 128.0;
 		const fontMinScreenSize = 16.0;
 		const fontScreenSize = fontBaseSize*screenUnits;
@@ -91,7 +91,7 @@ pub const client = struct { // MARK: client
 
 			var offsetText: f32 = 0;
 			if (main.entity.components.@"cubyz:model".client.get(ent.id)) |component| {
-				const entModel = component.entity_model.get();
+				const entModel = component.entityModel.get();
 				offsetText = entModel.height/2;
 			}
 
@@ -106,8 +106,8 @@ pub const client = struct { // MARK: client
 			const rotatedPos = game.camera.viewMatrix.mulVec(pos4f);
 			const projectedPos = Mat4f.fromGl(main.graphics.frame_uniforms.frameData().projectionMatrix).mulVec(rotatedPos);
 			if (projectedPos[2] < 0) continue;
-			const xCenter = (1 + projectedPos[0]/projectedPos[3])*@as(f32, @floatFromInt(main.Window.width/2));
-			const yCenter = (1 + projectedPos[1]/projectedPos[3])*@as(f32, @floatFromInt(main.Window.height/2));
+			const xCenter = (1 + projectedPos[0]/projectedPos[3])*@as(f32, @floatFromInt(main.window.width/2));
+			const yCenter = (1 + projectedPos[1]/projectedPos[3])*@as(f32, @floatFromInt(main.window.height/2));
 
 			const transparency = 38.0*std.math.log10(vec.lengthSquare(pos3d) + 1) - 80.0;
 			const alpha: u32 = @trunc(std.math.clamp(0xff - transparency, 0, 0xff));
@@ -120,7 +120,7 @@ pub const client = struct { // MARK: client
 			var buf = graphics.TextBuffer.init(main.stackAllocator, renderedName, .{.color = 0xffffff}, false, .center);
 			defer buf.deinit();
 			const fontSize = std.mem.max(f32, &.{fontMinScreenSize, fontScreenSize/projectedPos[3]});
-			const size = buf.calculateLineBreaks(fontSize, @floatFromInt(main.Window.width*8));
+			const size = buf.calculateLineBreaks(fontSize, @floatFromInt(main.window.width*8));
 			buf.render(currentFrame, xCenter - size[0]/2, yCenter - size[1], fontSize);
 		}
 	}
@@ -133,7 +133,7 @@ pub const client = struct { // MARK: client
 		for (entity.components.@"cubyz:model".client.components.dense.items, entity.components.@"cubyz:model".client.components.denseToSparseIndex.items) |*component, id| {
 			if (id == game.player.id) continue; // don't process local player
 
-			const entModel = component.entity_model.get();
+			const entModel = component.entityModel.get();
 			const ent = main.client.entity_manager.getEntity(id) orelse continue;
 
 			const head = entModel.nodeIndexMap.get("Head");
@@ -152,19 +152,19 @@ pub const client = struct { // MARK: client
 
 				component.matrices[i] = parentMat.mul(node.recalc(entModel.nodePivots[i])).transpose();
 			}
-			main.systems.systems.modelRenderer.client.nodeBuffer.uploadData(component.matrices, &component.bufferAllocation);
+			main.systems.systems.model_renderer.client.nodeBuffer.uploadData(component.matrices, &component.bufferAllocation);
 		}
 
 		if (!settings.launch_config.vulkanTestingMode) {
 			pipeline.bind(null);
 		}
 
-		main.systems.systems.modelRenderer.client.nodeBuffer.beginRender();
+		main.systems.systems.model_renderer.client.nodeBuffer.beginRender();
 
 		for (entity.components.@"cubyz:model".client.components.dense.items, entity.components.@"cubyz:model".client.components.denseToSparseIndex.items) |component, id| {
 			if (id == game.player.id) continue; // don't render local player
 
-			const entModel = component.entity_model.get();
+			const entModel = component.entityModel.get();
 			const ent = main.client.entity_manager.getEntity(id) orelse continue;
 
 			if (settings.launch_config.vulkanTestingMode) {
@@ -218,7 +218,7 @@ pub const client = struct { // MARK: client
 			}
 		}
 
-		main.systems.systems.modelRenderer.client.nodeBuffer.endRender();
+		main.systems.systems.model_renderer.client.nodeBuffer.endRender();
 	}
 };
 // ############################# Server only stuff ################################
