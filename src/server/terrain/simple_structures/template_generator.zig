@@ -59,7 +59,7 @@ pub fn loadModels(parameters: ZonElement, result: *main.ListManaged(SimpleStruct
 
 	for (0..values.len) |i| {
 		for (0..keys.len) |j| {
-			template.put(keys[j], values[i][j]);
+			template.put(keys[j], values[i][j].clone(arena));
 		}
 		SimpleStructureModel.initModels(template, result) orelse return null;
 	}
