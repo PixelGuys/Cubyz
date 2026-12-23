@@ -187,6 +187,7 @@ const Modifier = struct {
 		printTooltip: *const fn (outString: *main.ListManaged(u8), data: Data) void,
 		loadData: *const fn (zon: ZonElement) Data,
 		priority: f32,
+		observeTag: ?*const fn (data: Data) main.Tag,
 
 		const defaults = struct {
 			pub fn changeProceduralItemParameters(_: *ProceduralItem, _: Data) void {}
@@ -203,6 +204,7 @@ const Modifier = struct {
 				.printTooltip = @ptrCast(&ModifierStruct.printTooltip),
 				.loadData = @ptrCast(&ModifierStruct.loadData),
 				.priority = ModifierStruct.priority,
+				.observeTag = if (@hasDecl(ModifierStruct, "observeTag")) @ptrCast(&ModifierStruct.observeTag) else null,
 			};
 		}
 	};
@@ -226,6 +228,12 @@ const Modifier = struct {
 
 	pub fn printTooltip(self: Modifier, outString: *main.ListManaged(u8)) void {
 		self.vTable.printTooltip(outString, self.data);
+	}
+	pub fn observeTag(self: Modifier) ?main.Tag {
+		if (self.vTable.observeTag) |observe| {
+			return observe(self.data);
+		}
+		return null;
 	}
 };
 
@@ -895,6 +903,8 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 	pub fn evaluateProceduralItem(proceduralItem: *ProceduralItem) void {
 		proceduralItem.properties = @splat(0);
 		var tempModifiers: main.List(Modifier) = .empty;
+		var tempTagModifiers: main.List(Modifier) = .empty;
+		var tempTags: main.List(main.Tag) = .empty;
 		defer tempModifiers.deinit(main.stackAllocator);
 		for (proceduralItem.type.properties()) |property| {
 			if (property.destination == null) continue;
@@ -921,13 +931,21 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 			const material = (proceduralItem.craftingGrid[i] orelse continue).material() orelse continue;
 			outer: for (material.modifiers) |newMod| {
 				if (!newMod.restriction.satisfied(proceduralItem, @intCast(i%5), @intCast(i/5))) continue;
-				for (tempModifiers.items) |*oldMod| {
+				const targetedModifiers = &if (newMod.observeTag()) |_| tempTagModifiers else tempModifiers;
+				// this feels overly complicated. But I do want to reuse the restictions code
+				for (targetedModifiers.items) |*oldMod| {
 					if (oldMod.vTable == newMod.vTable) {
 						oldMod.* = oldMod.combineModifiers(newMod) orelse continue;
 						continue :outer;
 					}
 				}
-				tempModifiers.append(main.stackAllocator, newMod);
+				targetedModifiers.append(main.stackAllocator, newMod);
+			}
+		}
+		for (tempTagModifiers.items) |tag_modifier| {
+			if (tag_modifier.observeTag()) |tag| {
+				tempTags.append(main.stackAllocator, tag);
+				tempModifiers.append(main.stackAllocator, tag_modifier);
 			}
 		}
 		std.sort.insertion(Modifier, tempModifiers.items, {}, struct {
@@ -935,11 +953,12 @@ const procedural_item_physics = struct { // MARK: procedural_item_physics
 				return lhs.vTable.priority < rhs.vTable.priority;
 			}
 		}.lessThan);
+
 		proceduralItem.modifiers = main.globalAllocator.dupe(Modifier, tempModifiers.items);
 		for (tempModifiers.items) |mod| {
 			mod.changeProceduralItemParameters(proceduralItem);
 		}
-
+		proceduralItem.tags = main.globalAllocator.dupe(main.Tag, tempTags.items);
 		proceduralItem.setProperty(.damage, @round(10*proceduralItem.getProperty(.damage))/10);
 		proceduralItem.setProperty(.swingSpeed, @round(10*proceduralItem.getProperty(.swingSpeed))/10);
 		proceduralItem.setProperty(.maxDurability, @round(proceduralItem.getProperty(.maxDurability)));
@@ -1115,6 +1134,7 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 	centerOfMass: Vec2f,
 	/// Moment of inertia relative to the center of mass.
 	inertiaCenterOfMass: f32,
+	tags: []main.Tag, // tags created by modifiers :p
 
 	pub fn init() *ProceduralItem {
 		const self = main.globalAllocator.create(ProceduralItem);
@@ -1152,6 +1172,7 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 			.inertiaHandle = self.inertiaHandle,
 			.centerOfMass = self.centerOfMass,
 			.inertiaCenterOfMass = self.inertiaCenterOfMass,
+			.tags = self.tags,
 		};
 		@memcpy(result.image.imageData, self.image.imageData);
 		return result;
@@ -1329,6 +1350,9 @@ pub const ProceduralItem = struct { // MARK: ProceduralItem
 	pub fn hasTag(self: *ProceduralItem, tag: Tag) bool {
 		for (self.type.tags()) |proceduralItemTag| {
 			if (proceduralItemTag == tag) return true;
+		}
+		for (self.tags) |itemTag| {
+			if (itemTag == tag) return true;
 		}
 		return false;
 	}
