@@ -11,7 +11,7 @@
 	.maxHeight = 128,
 	.keepOriginalTerrain = 0.8,
 	.smoothBeaches = true,
-	.radius = 600,
+	.radius = 900,
 	.mountains = 120,
 	.chance = 0,
 	.maxSubBiomeCount = 1,
