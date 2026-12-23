@@ -11,7 +11,7 @@
 	.maxHeight = 128,
 	.keepOriginalTerrain = 0.8,
 	.smoothBeaches = true,
-	.radius = 900,
+	.radius = 850,
 	.mountains = 100,
 	.chance = 0,
 	.maxSubBiomeCount = 1,
@@ -102,7 +102,7 @@
 	.parentBiomes = .{
 		.{
 			.id = "cubyz:mountains",
-			.chance = 5,
+			.chance = 1,
 		},
 	},
 }

@@ -7,7 +7,7 @@
 		.snowy,
 	},
 	.minHeight = 825,
-	.maxHeight = 860,
+	.maxHeight = 850,
 	.smoothBeaches = true,
 	.radius = 100,
 	.mountains = 15,

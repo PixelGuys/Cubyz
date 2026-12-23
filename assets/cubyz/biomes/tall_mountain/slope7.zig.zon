@@ -9,7 +9,6 @@
 	},
 	.minHeight = 898,
 	.maxHeight = 898,
-	.keepOriginalTerrain = 0.3,
 	.smoothBeaches = true,
 	.radius = 110,
 	.mountains = 60,
