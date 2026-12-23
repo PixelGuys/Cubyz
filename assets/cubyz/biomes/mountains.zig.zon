@@ -7,7 +7,7 @@
 		.oak,
 	},
 	.chance = 5,
-	.radius = 1000,
+	.radius = 950,
 	.minHeightLimit = 7,
 	.minHeight = 60,
 	.maxHeight = 256,

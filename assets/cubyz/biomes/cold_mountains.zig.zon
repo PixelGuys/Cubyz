@@ -4,10 +4,10 @@
 	.minHeight = 80,
 	.maxHeight = 256,
 	.smoothBeaches = true,
-	.radius = 420,
+	.radius = 950,
 	.mountains = 150,
 	.maxSubBiomeCount = 1,
-	.chance = 0.5,
+	.chance = 5,
 	.stoneBlock = "cubyz:glacite/smooth",
 	.music = "cubyz:sinanimea/sunrise",
 	.ground_structure = .{
