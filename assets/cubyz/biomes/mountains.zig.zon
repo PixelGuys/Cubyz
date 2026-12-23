@@ -6,14 +6,15 @@
 		.surface_layer,
 		.oak,
 	},
-	.radius = 400,
+	.radius = 1000,
 	.minHeightLimit = 7,
 	.minHeight = 60,
 	.maxHeight = 256,
 	.smoothBeaches = true,
-
+	.chance = 5,
 	.roughness = 10,
 	.mountains = 100,
+	.maxSubBiomeCount = 1,
 
 	.rivers = true,
 	.music = "cubyz:totaldemented/adventurous",
