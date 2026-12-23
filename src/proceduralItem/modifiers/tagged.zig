@@ -8,8 +8,7 @@ pub const Data = packed struct(u128) { tag: main.Tag, desc_present: bool, desc: 
 pub const priority = 1;
 
 pub fn loadData(zon: main.ZonElement) Data {
-	if (zon.get([]const u8, "desc")) |desc| 
-	{
+	if (zon.get([]const u8, "desc")) |desc| {
 		return .{
 			.tag = .find(zon.get([]const u8, "tag") orelse "incorrect"),
 			.desc_present = true,
@@ -18,7 +17,7 @@ pub fn loadData(zon: main.ZonElement) Data {
 	}
 	return .{
 		.tag = .find(zon.get([]const u8, "tag") orelse "incorrect"),
-		.desc_present =  false,
+		.desc_present = false,
 		.desc = .find("incorrect"),
 	};
 }
