@@ -12,7 +12,7 @@
 	.keepOriginalTerrain = 0.8,
 	.smoothBeaches = true,
 	.radius = 900,
-	.mountains = 120,
+	.mountains = 100,
 	.chance = 0,
 	.maxSubBiomeCount = 1,
 	.stoneBlock = "cubyz:slate/smooth",
@@ -102,7 +102,7 @@
 	.parentBiomes = .{
 		.{
 			.id = "cubyz:mountains",
-			.chance = 1,
+			.chance = 5,
 		},
 	},
 }

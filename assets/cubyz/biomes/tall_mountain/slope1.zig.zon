@@ -11,7 +11,7 @@
 	.maxHeight = 238,
 	.smoothBeaches = true,
 	.radius = 700,
-	.mountains = 150,
+	.mountains = 130,
 	.chance = 0,
 	.maxSubBiomeCount = 1,
 	.stoneBlock = "cubyz:slate/smooth",
