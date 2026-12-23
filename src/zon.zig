@@ -27,6 +27,14 @@ pub const ZonElement = union(enum) { // MARK: ZonElement
 		return .{.array = list};
 	}
 
+	pub fn getArray(self: *const ZonElement, T: type, replacements: T) T {
+		var returnArray: T = @splat(undefined);
+		for (0..@typeInfo(T).array.len) |i| {
+			returnArray[i] = self.getAtIndex(@typeInfo(T).array.child, i, replacements[i]);
+		}
+		return returnArray;
+	}
+
 	pub fn getAtIndex(self: *const ZonElement, comptime T: type, index: usize, replacement: T) T {
 		if (self.* != .array) {
 			return replacement;

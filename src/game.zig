@@ -185,12 +185,12 @@ pub const player = struct { // MARK: player
 	}
 
 	pub fn placeBlock(mods: main.Window.Key.Modifiers) void {
-		if (main.renderer.mesh_selection.selectedBlockPos) |blockPos| blk: {
-			const mesh = main.renderer.mesh_storage.getMesh(.initFromWorldPos(blockPos, 1)) orelse break :blk;
-			const block = mesh.chunk.getBlock(blockPos[0] - mesh.pos.wx, blockPos[1] - mesh.pos.wy, blockPos[2] - mesh.pos.wz);
+		if (main.renderer.mesh_selection.getSelection(inventory.getItem(selectedSlot), .client)) |selection| blk: {
+			const mesh = main.renderer.mesh_storage.getMesh(.initFromWorldPos(selection.blockPos, 1)) orelse break :blk;
+			const block = mesh.chunk.getBlock(selection.blockPos[0] - mesh.pos.wx, selection.blockPos[1] - mesh.pos.wy, selection.blockPos[2] - mesh.pos.wz);
 			const onInteract = block.onInteract();
 			if (!mods.shift) {
-				if (onInteract.run(.{.blockPos = blockPos, .block = block, .chunk = mesh.chunk}) == .handled) return;
+				if (onInteract.run(.{.blockPos = selection.blockPos, .block = block, .chunk = mesh.chunk}) == .handled) return;
 			}
 		}
 
@@ -221,8 +221,8 @@ pub const player = struct { // MARK: player
 	}
 
 	pub fn acquireSelectedBlock() void {
-		if (main.renderer.mesh_selection.selectedBlockPos) |selectedPos| {
-			const block = main.renderer.mesh_storage.getBlockFromRenderThread(selectedPos[0], selectedPos[1], selectedPos[2]) orelse return;
+		if (main.renderer.mesh_selection.getSelection(inventory.getItem(selectedSlot), .client)) |selection| {
+			const block = main.renderer.mesh_storage.getBlockFromRenderThread(selection.blockPos[0], selection.blockPos[1], selection.blockPos[2]) orelse return;
 
 			const item: items.Item = for (0..items.itemListSize) |idx| {
 				const baseItem: main.items.BaseItemIndex = @fromBackingInt(@intCast(idx));

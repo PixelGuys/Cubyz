@@ -18,7 +18,7 @@ pub var lastVersionString: []const u8 = "";
 
 pub var simulationDistance: u16 = 4;
 
-pub var anisotropicFiltering: u8 = 4.0;
+pub var anisotropicFiltering: u8 = 1;
 
 pub var fpsCap: ?u32 = null;
 

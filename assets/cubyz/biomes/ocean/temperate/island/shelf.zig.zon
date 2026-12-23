@@ -1,6 +1,7 @@
 .{
 	.minHeight = -10,
 	.maxHeight = -1,
+	.surfaceLimits = .{null, 64},
 	.radius = 70,
 	.hills = 3,
 	.maxSubBiomeCount = 1,

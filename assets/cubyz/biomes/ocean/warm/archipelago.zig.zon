@@ -11,6 +11,7 @@
 	.minHeight = -15,
 	.maxHeight = -10,
 	.maxHeightLimit = 7,
+	.surfaceLimits = .{null, 64},
 	.smoothBeaches = true,
 
 	.roughness = 10,

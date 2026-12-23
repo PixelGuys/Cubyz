@@ -10,6 +10,7 @@
 	.minHeight = -40,
 	.maxHeight = -22,
 	.maxHeightLimit = 7,
+	.surfaceLimits = .{null, 64},
 	.smoothBeaches = true,
 	.stoneBlock = "cubyz:chalk/white",
 
