@@ -3,7 +3,7 @@ const std = @import("std");
 const main = @import("main");
 const ProceduralItem = main.items.ProceduralItem;
 
-pub const Data = packed struct(u128) { tag: main.Tag, desc_present: bool, desc: main.Tag, pad: u63 = undefined };
+pub const Data = packed struct(u128) { tag: main.Tag, desc_present: bool, desc: main.Label, pad: u63 = undefined };
 
 pub const priority = 1;
 
@@ -13,7 +13,7 @@ pub fn loadData(zon: main.ZonElement) Data {
 		return .{
 			.tag = .find(zon.get([]const u8, "tag") orelse "incorrect"),
 			.desc_present = true,
-			.desc = main.Tag.find(desc),
+			.desc = main.Label.find(desc),
 		};
 	}
 	return .{

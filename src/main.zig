@@ -37,6 +37,9 @@ pub const sync = @import("sync.zig");
 pub const systems = @import("systems.zig");
 const tag = @import("tag.zig");
 pub const Tag = tag.Tag;
+
+const label = @import("label.zig");
+pub const Label = label.Label;
 pub const utils = @import("utils.zig");
 pub const vec = @import("vec.zig");
 const zon = @import("zon.zig");
