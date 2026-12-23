@@ -853,7 +853,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 			frame.* = .init();
 		}
 
-		SwapChain.instance = .init(null);
+		SwapChain.instance = SwapChain.init(null) catch @panic("Could not create swapchain, did the Window start minimized?");
 	}
 
 	fn globalDeinit() void {
@@ -863,8 +863,9 @@ pub const SwapChain = struct { // MARK: SwapChain
 		}
 	}
 
-	fn init(oldInstance: ?*SwapChain) *SwapChain {
+	fn init(oldInstance: ?*SwapChain) error{Minimized}!*SwapChain {
 		var self: *SwapChain = main.globalAllocator.create(SwapChain);
+		errdefer main.globalAllocator.destroy(self);
 		const support = SupportDetails.init(main.stackAllocator, physicalDevice);
 		defer support.deinit(main.stackAllocator);
 
@@ -873,6 +874,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 
 		const presentMode = support.chooseSwapPresentMode();
 		self.extent = support.chooseSwapExtent();
+		if (self.extent.width == 0 or self.extent.height == 0) return error.Minimized;
 		std.log.info("Creating swapchain of size {}×{}", .{self.extent.width, self.extent.height});
 		const imageCount: u32 = @max(2, support.capabilities.minImageCount);
 
@@ -938,17 +940,18 @@ pub const SwapChain = struct { // MARK: SwapChain
 		main.globalAllocator.destroy(self);
 	}
 
-	fn recreate() void {
-		requiresSwapChainRecreation = false;
+	fn recreate() error{Minimized}!void {
+		const oldSwapChain = SwapChain.instance;
 		waitForDeviceToFinish();
-		gpu_garbage_collection.deferredFree(.{.swapChain = SwapChain.instance});
-		SwapChain.instance = .init(SwapChain.instance);
+		SwapChain.instance = try .init(SwapChain.instance);
+		gpu_garbage_collection.deferredFree(.{.swapChain = oldSwapChain});
+		requiresSwapChainRecreation = false;
 	}
 
-	fn beginRender() *Frame {
+	fn beginRender() error{Minimized}!*Frame {
 		frames[frameIndex].fence.waitAndReset();
 		if (requiresSwapChainRecreation) {
-			recreate();
+			try recreate();
 		}
 		while (true) {
 			const result = c.vkAcquireNextImageKHR(device, SwapChain.instance.handle, c.UINT64_MAX, SwapChain.instance.imageAvailable[frameIndex].handle, null, &SwapChain.instance.currentImageIndex);
@@ -956,7 +959,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 				checkResult(result);
 				break;
 			}
-			recreate();
+			try recreate();
 		}
 
 		frames[frameIndex].swapChainImage = SwapChain.instance.images[SwapChain.instance.currentImageIndex];
@@ -987,7 +990,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 		if (result != c.VK_ERROR_OUT_OF_DATE_KHR and result != c.VK_SUBOPTIMAL_KHR) {
 			checkResult(result);
 		} else {
-			recreate();
+			requiresSwapChainRecreation = true;
 		}
 	}
 
@@ -1503,7 +1506,7 @@ pub const gpu_garbage_collection = struct { // MARK: gpu_garbage_collection
 
 var frameIndex: usize = 0;
 
-pub fn beginRender() *Frame {
+pub fn beginRender() error{Minimized}!*Frame {
 	return SwapChain.beginRender();
 }
 
