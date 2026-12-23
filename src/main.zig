@@ -385,8 +385,8 @@ pub fn main(args: std.process.Init.Minimal) void { // MARK: main()
 	models.init();
 	defer models.deinit();
 
-	items.globalInit();
-	defer items.globalDeinit();
+	items.globalInit(headless);
+	defer items.globalDeinit(headless);
 
 	if (!headless) sync.client.init();
 	defer if (!headless) sync.client.deinit();
