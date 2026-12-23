@@ -1,8 +1,8 @@
 .{
 	.climate = .{.mountain, .cold, .wet},
 	.tags = .{.surface_layer, .snowy},
-	.minHeight = 825,
-	.maxHeight = 850,
+	.minHeight = 850,
+	.maxHeight = 875,
 	.smoothBeaches = true,
 	.radius = 100,
 	.mountains = 15,
