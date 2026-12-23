@@ -6,7 +6,7 @@
 		.surface_layer,
 		.oak,
 	},
-	.chance = 15,
+	.chance = 10,
 	.radius = 1000,
 	.minHeightLimit = 7,
 	.minHeight = 60,
