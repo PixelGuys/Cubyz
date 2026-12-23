@@ -3,7 +3,8 @@
 	.blockHealth = 30,
 	.blockResistance = 7,
 	.drops = .{
-		.{.items = .{.auto}},
+		.{.items = .{.auto}, .forbiddenToolTags = .{.smelting}},
+		.{.items = .{"cubyz:meteorite_ingot"}, .allowedToolTags = .{.smelting}},
 	},
 	.rotation = "cubyz:ore",
 	.model = "cubyz:cube",

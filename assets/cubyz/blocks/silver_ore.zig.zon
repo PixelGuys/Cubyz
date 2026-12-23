@@ -9,7 +9,8 @@
 		.density = 0.25,
 	},
 	.drops = .{
-		.{.items = .{.auto}},
+		.{.items = .{.auto}, .forbiddenToolTags = .{.smelting}},
+		.{.items = .{"cubyz:silver_ingot"}, .allowedToolTags = .{.smelting}},
 	},
 	.rotation = "cubyz:ore",
 	.model = "cubyz:cube",
