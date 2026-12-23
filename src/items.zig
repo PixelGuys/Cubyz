@@ -1684,7 +1684,7 @@ pub fn getRecipes() []Recipe {
 	return recipeList.items;
 }
 
-pub fn globalInit() void {
+pub fn globalInit(headless: bool) void {
 	proceduralItemTypeIdToIndex = .{};
 
 	itemListSize = 0;
@@ -1702,14 +1702,14 @@ pub fn globalInit() void {
 	}
 	Inventory.client.init();
 
-	block_texture.init();
-	ItemTexture.globalInit();
+	if (!headless) block_texture.init();
+	if (!headless) ItemTexture.globalInit();
 }
 
-pub fn globalDeinit() void {
+pub fn globalDeinit(headless: bool) void {
 	Inventory.client.deinit();
-	block_texture.deinit();
-	ItemTexture.globalDeinit();
+	if (!headless) block_texture.deinit();
+	if (!headless) ItemTexture.globalDeinit();
 }
 
 pub fn reset() void {
