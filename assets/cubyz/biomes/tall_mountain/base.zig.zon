@@ -102,7 +102,7 @@
 	.parentBiomes = .{
 		.{
 			.id = "cubyz:mountains",
-			.chance = 1,
+			.chance = 100,
 		},
 	},
 }
