@@ -817,13 +817,7 @@ pub const menu_background = struct { // MARK: menu_background
 		return allocator.print("{s}/backgrounds/{s}", .{main.files.cubyzDirStr(), fileList.items[theChosenOne]});
 	}
 
-	pub fn hasImage() bool {
-		return texture.textureID != 0;
-	}
-
 	pub fn render(currentFrame: *vulkan.Frame, deltaTime: f64) void {
-		if (texture.textureID == 0) return;
-
 		// Use a simple rotation around the z axis, with a steadily increasing angle.
 		angle += @as(f32, @floatCast(deltaTime))/20.0;
 		const viewMatrix = Mat4f.rotationZ(angle);
