@@ -120,6 +120,7 @@ fn addModFeatures(b: *std.Build, exe: *std.Build.Step.Compile) !void {
 	modFinderStep.addDirectoryArg(b.path("mods"));
 
 	try addModFeatureModule(b, modFinderStep, exe, b.path("mods"), "rotations");
+	try addModFeatureModule(b, modFinderStep, exe, b.path("mods"), "rotations_traits");
 }
 
 fn createLaunchConfig(b: *std.Build) !void {
