@@ -448,11 +448,14 @@ pub fn clientMain() void { // MARK: clientMain()
 
 	while (c.glfwWindowShouldClose(Window.window) == 0) {
 		heap.garbage_collection.syncPoint();
-		const isHidden = c.glfwGetWindowAttrib(Window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
+		var isHidden = c.glfwGetWindowAttrib(Window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
 		var currentFrame: *graphics.vulkan.Frame = undefined;
-		if (!isHidden) {
+		if (!isHidden) blk: {
 			if (settings.launch_config.vulkanTestingMode) {
-				currentFrame = graphics.vulkan.beginRender();
+				currentFrame = graphics.vulkan.beginRender() catch {
+					isHidden = true;
+					break :blk;
+				};
 			} else {
 				c.glfwSwapBuffers(Window.window);
 				// Clear may also wait on vsync, so it's done before handling events:
