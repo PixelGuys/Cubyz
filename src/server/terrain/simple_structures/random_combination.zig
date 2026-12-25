@@ -58,9 +58,8 @@ pub fn loadModel(parameters: ZonElement) ?*RandomCombination {
 	return self;
 }
 
-pub fn generate(self: *RandomCombination, _: GenerationMode, x: i32, y: i32, z: i32, chunk: *main.chunk.ServerChunk, caveMap: CaveMapView, caveBiomeMap: CaveBiomeMapView, parentSeed: *u64, isCeiling: bool) void {
-	var variantSeed: u64 = undefined;
-	_ = caveBiomeMap.getBiomeAndSeed(x, y, z, true, &variantSeed);
+pub fn selectModel (self: *RandomCombination, biomeSeed: u64, instanceSeed: *u64) *const SimpleStructureModel {
+	var variantSeed: u64 = biomeSeed;
 	variantSeed ^= self.seed;
 
 	var numberOfVariants: u32 = self.minVariants;
@@ -69,14 +68,11 @@ pub fn generate(self: *RandomCombination, _: GenerationMode, x: i32, y: i32, z: 
 		remainingChance *= self.diminishingChance;
 		numberOfVariants += 1;
 	}
-	if (numberOfVariants == 0) return;
 	if (numberOfVariants == 1) {
-		const chosenStructure = self.children[random.nextIntBounded(u32, &variantSeed, @intCast(self.children.len))];
-		chosenStructure.generate(x, y, z, chunk, caveMap, caveBiomeMap, parentSeed, isCeiling);
-		return;
+		return &self.children[random.nextIntBounded(u32, &variantSeed, @intCast(self.children.len))];
 	}
 
-	const chosenStructureIndex = random.nextIntBounded(u32, parentSeed, numberOfVariants);
+	const chosenStructureIndex = random.nextIntBounded(u32, instanceSeed, numberOfVariants);
 	var structureIndices: []u32 = main.stackAllocator.alloc(u32, chosenStructureIndex);
 	defer main.stackAllocator.free(structureIndices);
 	for (0..chosenStructureIndex) |i| {
@@ -89,5 +85,9 @@ pub fn generate(self: *RandomCombination, _: GenerationMode, x: i32, y: i32, z: 
 		}
 	}
 
-	self.children[chosenStructure].generate(x, y, z, chunk, caveMap, caveBiomeMap, parentSeed, isCeiling);
+	return &self.children[chosenStructure];
+}
+
+pub fn generate(_: *RandomCombination, _: GenerationMode, _: i32, _: i32, _: i32, _: *main.chunk.ServerChunk, _: CaveMapView, _: CaveBiomeMapView, _: *u64, _: bool) void {
+	unreachable;
 }
