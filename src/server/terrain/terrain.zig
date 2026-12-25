@@ -27,7 +27,7 @@ pub const sbb = @import("sbb.zig");
 
 pub const sdf = @import("sdf.zig");
 
-pub const chunk_generators = @import("chunkgen/_list.zig");
+pub const chunk_generators = @import("chunk_gen/_list.zig");
 
 pub const GeneratorState = enum { enabled, disabled };
 

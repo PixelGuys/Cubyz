@@ -14,7 +14,7 @@ const terrain = @import("terrain.zig");
 const TerrainGenerationProfile = terrain.TerrainGenerationProfile;
 const Biome = terrain.biomes.Biome;
 
-pub const map_generators = @import("mapgen/_list.zig");
+pub const map_generators = @import("map_gen/_list.zig");
 
 pub const MapFragmentPosition = struct {
 	wx: i32,

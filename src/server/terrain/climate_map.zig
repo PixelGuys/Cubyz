@@ -11,7 +11,7 @@ const Biome = terrain.biomes.Biome;
 const MapFragment = terrain.surface_map.MapFragment;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
-pub const climate_generators = @import("climategen/_list.zig");
+pub const climate_generators = @import("climate_gen/_list.zig");
 
 pub const BiomeSample = struct {
 	biome: *const Biome,

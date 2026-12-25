@@ -13,7 +13,7 @@ const terrain = @import("terrain.zig");
 const GeneratorState = terrain.GeneratorState;
 const TerrainGenerationProfile = terrain.TerrainGenerationProfile;
 
-pub const cave_generators = @import("cavegen/_list.zig");
+pub const cave_generators = @import("cave_gen/_list.zig");
 
 /// Cave data represented in a 1-Bit per block format, where 0 means empty and 1 means not empty.
 pub const CaveMapFragment = struct { // MARK: CaveMapFragment
