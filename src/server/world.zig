@@ -300,12 +300,12 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 			const map = terrain.light_map.getOrGenerateFragment(self.pos.wx, self.pos.wy, self.pos.voxelSize);
 			if (self.source) |source| {
 				const user = server.getUserByIndex(source) orelse return;
-				if (user.connected.load(.monotonic)) main.network.protocols.light_map_transmission.sendlight_map(user.conn, map);
+				if (user.connected.load(.monotonic)) main.network.protocols.light_map_transmission.sendLightMap(user.conn, map);
 			} else {
 				const userList = server.getUserList(main.stackAllocator);
 				defer main.stackAllocator.free(userList);
 				for (userList) |user| {
-					main.network.protocols.light_map_transmission.sendlight_map(user.conn, map);
+					main.network.protocols.light_map_transmission.sendLightMap(user.conn, map);
 				}
 			}
 		}

@@ -30,7 +30,7 @@ pub fn init(parameters: ZonElement) void {
 	_ = parameters;
 }
 
-fn adjustTocave_map(biomeMap: CaveBiomeMapView, caveMap: CaveMapView, wx: i32, wy: i32, wz: i32, model: *const biomes.SimpleStructureModel, seed: *u64) ?struct { relZ: i32, isCeiling: bool } {
+fn adjustToCaveMap(biomeMap: CaveBiomeMapView, caveMap: CaveMapView, wx: i32, wy: i32, wz: i32, model: *const biomes.SimpleStructureModel, seed: *u64) ?struct { relZ: i32, isCeiling: bool } {
 	const relX = wx - caveMap.pos.wx;
 	const relY = wy - caveMap.pos.wy;
 	var relZ = wz - caveMap.pos.wz;
@@ -113,7 +113,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 				var randomValue = random.nextFloat(&seed);
 				for (biome.vegetationModels) |*model| { // TODO: Could probably use an alias table here.
 					if (randomValue < model.chance) {
-						const heightFinalized = adjustTocave_map(biomeMap, caveMap, wpx, wpy, map.pos.wz +% relZ, model, &seed) orelse break;
+						const heightFinalized = adjustToCaveMap(biomeMap, caveMap, wpx, wpy, map.pos.wz +% relZ, model, &seed) orelse break;
 						const data = map.allocator.create(SimpleStructure);
 						data.* = .{
 							.wx = wpx,
@@ -160,7 +160,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 					// Increase chance if there are less spawn points considered. Messes up positions, but at that distance density matters more.
 					adaptedChance = 1 - std.math.pow(f32, 1 - adaptedChance, @as(f32, @floatFromInt(map.pos.voxelSize*map.pos.voxelSize)));
 					if (randomValue < adaptedChance) {
-						const heightFinalized = adjustTocave_map(biomeMap, caveMap, wpx, wpy, map.pos.wz +% relZ, model, &seed) orelse break;
+						const heightFinalized = adjustToCaveMap(biomeMap, caveMap, wpx, wpy, map.pos.wz +% relZ, model, &seed) orelse break;
 						const data = map.allocator.create(SimpleStructure);
 						data.* = .{
 							.wx = wpx,

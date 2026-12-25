@@ -926,7 +926,7 @@ pub const light_map_transmission = struct { // MARK: light_map_transmission
 		};
 		main.threadPool.addTask(task, &LightMapTask.vtable);
 	}
-	pub fn sendlight_map(conn: *Connection, map: *main.server.terrain.light_map.LightMapFragment) void {
+	pub fn sendLightMap(conn: *Connection, map: *main.server.terrain.light_map.LightMapFragment) void {
 		var ligthMapWriter = utils.BinaryWriter.initCapacity(main.stackAllocator, @sizeOf(@TypeOf(map.startHeight)));
 		defer ligthMapWriter.deinit();
 		for (&map.startHeight) |val| {
