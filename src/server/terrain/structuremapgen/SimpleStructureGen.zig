@@ -109,7 +109,8 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 				const wpz = map.pos.wz +% z;
 				var seed = random.initSeed3D(worldSeed, .{wpx, wpy, wpz});
 				const relZ = z + 16;
-				const biome = biomeMap.getBiome(px, py, relZ);
+				var biomeSeed: u64 = undefined;
+				const biome = biomeMap.getBiomeAndSeed(px, py, relZ, true, &biomeSeed);
 				var randomValue = random.nextFloat(&seed);
 				for (biome.vegetationModels) |*model| { // TODO: Could probably use an alias table here.
 					if (randomValue < model.chance) {
@@ -120,7 +121,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 							.wy = wpy,
 							.wz = map.pos.wz +% heightFinalized.relZ,
 							.seed = seed,
-							.model = model,
+							.model = model.selectModel(biomeSeed, &seed),
 							.isCeiling = heightFinalized.isCeiling,
 						};
 						if (model.generationMode == .water_surface) {

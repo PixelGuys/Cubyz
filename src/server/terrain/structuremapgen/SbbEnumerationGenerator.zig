@@ -121,6 +121,7 @@ pub fn init(parameters: ZonElement) void {
 				.hashFunction = undefined,
 				.loadModel = null,
 				.loadModels = null,
+				.selectModel = null,
 			},
 			.data = structureData,
 		};

@@ -23,6 +23,7 @@ pub const SimpleStructureModel = struct { // MARK: SimpleStructureModel
 	const VTable = struct {
 		loadModel: ?*const fn (parameters: ZonElement) ?*anyopaque,
 		loadModels: ?*const fn (parameters: ZonElement, result: *main.ListManaged(SimpleStructureModel)) ?void,
+		selectModel: ?*const fn (self: *anyopaque, biomeSeed: u64, instanceSeed: *u64) *const SimpleStructureModel,
 		generate: *const fn (self: *anyopaque, generationMode: GenerationMode, x: i32, y: i32, z: i32, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView, seed: *u64, isCeiling: bool) void,
 		hashFunction: *const fn (self: *anyopaque) u64,
 		generationMode: GenerationMode,
@@ -61,6 +62,13 @@ pub const SimpleStructureModel = struct { // MARK: SimpleStructureModel
 		}
 	}
 
+	pub fn selectModel(self: *const SimpleStructureModel, biomeSeed: u64, instanceSeed: *u64) *const SimpleStructureModel {
+		if (self.vtable.selectModel) |selectModelFn| {
+			return selectModelFn(self.data, biomeSeed, instanceSeed);
+		}
+		return self;
+	}
+
 	pub fn generate(self: SimpleStructureModel, x: i32, y: i32, z: i32, chunk: *ServerChunk, caveMap: terrain.CaveMap.CaveMapView, biomeMap: terrain.CaveBiomeMap.CaveBiomeMapView, seed: *u64, isCeiling: bool) void {
 		self.vtable.generate(self.data, self.generationMode, x, y, z, chunk, caveMap, biomeMap, seed, isCeiling);
 	}
@@ -73,6 +81,7 @@ pub const SimpleStructureModel = struct { // MARK: SimpleStructureModel
 			generators[i] = .{Generator.id, .{
 				.loadModel = if (@hasDecl(Generator, "loadModel")) main.meta.castFunctionReturnToOptionalAnyopaque(Generator.loadModel) else null,
 				.loadModels = if (@hasDecl(Generator, "loadModels")) Generator.loadModels else null,
+				.selectModel = if (@hasDecl(Generator, "selectModel")) main.meta.castFunctionSelfToAnyopaque(Generator.selectModel) else null,
 				.generate = main.meta.castFunctionSelfToAnyopaque(Generator.generate),
 				.hashFunction = main.meta.castFunctionSelfToAnyopaque(struct {
 					fn hash(ptr: *Generator) u64 {
