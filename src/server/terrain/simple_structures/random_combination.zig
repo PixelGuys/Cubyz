@@ -58,7 +58,7 @@ pub fn loadModel(parameters: ZonElement) ?*RandomCombination {
 	return self;
 }
 
-pub fn selectModel (self: *RandomCombination, biomeSeed: u64, instanceSeed: *u64) *const SimpleStructureModel {
+pub fn selectModel(self: *RandomCombination, biomeSeed: u64, instanceSeed: *u64) *const SimpleStructureModel {
 	var variantSeed: u64 = biomeSeed;
 	variantSeed ^= self.seed;
 
