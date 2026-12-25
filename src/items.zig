@@ -601,7 +601,7 @@ const block_texture = struct { // MARK: block_texture
 
 			c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
 
-			c.glViewport(0, 0, main.Window.width, main.Window.height);
+			c.glViewport(0, 0, main.window.width, main.window.height);
 		}
 		return texture;
 	}

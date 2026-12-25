@@ -20,7 +20,7 @@ pub fn deinit() void {
 }
 
 pub fn render(currentFrame: *graphics.vulkan.Frame) void {
-	if (main.Window.lastUsedMouse or main.Window.grabbed) return;
-	const mousePos = main.Window.getMousePosition();
+	if (main.window.lastUsedMouse or main.window.grabbed) return;
+	const mousePos = main.window.getMousePosition();
 	graphics.draw.image(currentFrame, texture, @as(Vec2f, @splat(-size/2.0)) + (mousePos/@as(Vec2f, @splat(gui.scale))), .{size, size});
 }

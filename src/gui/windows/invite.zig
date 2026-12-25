@@ -55,7 +55,7 @@ fn invite() void {
 }
 
 fn copyIp() void {
-	main.Window.setClipboardString(ipAddress);
+	main.window.setClipboardString(ipAddress);
 }
 
 pub fn onOpen() void {

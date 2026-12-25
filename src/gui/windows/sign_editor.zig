@@ -34,7 +34,7 @@ pub fn openFromSignData(_pos: main.vec.Vec3i, _oldText: []const u8) void {
 	oldText = main.globalAllocator.dupe(u8, _oldText);
 	gui.closeWindowFromRef(&window);
 	gui.openWindowFromRef(&window);
-	main.Window.setMouseGrabbed(false);
+	main.window.setMouseGrabbed(false);
 }
 
 fn apply() void {

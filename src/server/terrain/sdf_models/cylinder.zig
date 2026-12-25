@@ -14,10 +14,12 @@ const ZonElement = main.ZonElement;
 
 pub const id = "cubyz:cylinder";
 
-minRadius: f32,
-maxRadius: f32,
-minHalfHeight: f32,
-maxHalfHeight: f32,
+const Data = struct {
+	minRadius: f32,
+	maxRadius: f32,
+	minHalfHeight: f32,
+	maxHalfHeight: f32,
+};
 
 const Instance = struct {
 	radius: f32,
@@ -25,23 +27,23 @@ const Instance = struct {
 };
 
 pub fn initAndGetExtend(zon: ZonElement) sdf.SdfModel.InitResult {
-	const self = main.worldArena.create(@This());
-	self.minRadius = zon.get(f32, "minRadius") orelse 16;
-	self.maxRadius = zon.get(f32, "maxRadius") orelse self.minRadius;
-	self.minHalfHeight = (zon.get(f32, "minHeight") orelse 32)/2;
-	self.maxHalfHeight = (zon.get(f32, "maxfHeight") orelse self.minHalfHeight*2)/2;
+	const data = main.worldArena.create(Data);
+	data.minRadius = zon.get(f32, "minRadius") orelse 16;
+	data.maxRadius = zon.get(f32, "maxRadius") orelse data.minRadius;
+	data.minHalfHeight = (zon.get(f32, "minHeight") orelse 32)/2;
+	data.maxHalfHeight = (zon.get(f32, "maxfHeight") orelse data.minHalfHeight*2)/2;
 
-	return .{.model = self, .maxExtend = .{
-		.min = .{@floor(-self.maxRadius), @floor(-self.maxRadius), @floor(-self.maxHalfHeight)},
-		.max = .{@ceil(self.maxRadius), @ceil(self.maxRadius), @ceil(self.maxHalfHeight)},
+	return .{.model = data, .maxExtend = .{
+		.min = .{@floor(-data.maxRadius), @floor(-data.maxRadius), @floor(-data.maxHalfHeight)},
+		.max = .{@ceil(data.maxRadius), @ceil(data.maxRadius), @ceil(data.maxHalfHeight)},
 	}};
 }
 
-pub fn instantiate(self: *@This(), arena: NeverFailingAllocator, seed: *u64) SdfInstance {
+pub fn instantiate(data: *Data, arena: NeverFailingAllocator, seed: *u64) SdfInstance {
 	const instance = arena.create(Instance);
 	instance.* = .{
-		.radius = self.minRadius + (self.maxRadius - self.minRadius)*main.random.nextFloat(seed),
-		.halfHeight = self.minHalfHeight + (self.maxHalfHeight - self.minHalfHeight)*main.random.nextFloat(seed),
+		.radius = data.minRadius + (data.maxRadius - data.minRadius)*main.random.nextFloat(seed),
+		.halfHeight = data.minHalfHeight + (data.maxHalfHeight - data.minHalfHeight)*main.random.nextFloat(seed),
 	};
 	const bounds: Vec3f = .{instance.radius, instance.radius, instance.halfHeight};
 	return .{
@@ -53,8 +55,8 @@ pub fn instantiate(self: *@This(), arena: NeverFailingAllocator, seed: *u64) Sdf
 	};
 }
 
-pub fn generate(self: *Instance, samplePos: Vec3f) f32 {
-	const circleSdf: f32 = vec.length(vec.xy(samplePos)) - self.radius;
-	const heightSdf: f32 = @abs(samplePos[2]) - self.halfHeight;
+pub fn generate(data: *Instance, samplePos: Vec3f) f32 {
+	const circleSdf: f32 = vec.length(vec.xy(samplePos)) - data.radius;
+	const heightSdf: f32 = @abs(samplePos[2]) - data.halfHeight;
 	return vec.length(@max(Vec2f{heightSdf, circleSdf}, Vec2f{0, 0})) + @min(0, @max(circleSdf, heightSdf));
 }

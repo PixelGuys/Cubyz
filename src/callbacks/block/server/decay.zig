@@ -12,11 +12,13 @@ const server = main.server;
 const branch = main.rotation.rotations.@"cubyz:branch";
 const BlockDrop = main.server.BlockDrop;
 
-decayReplacement: blocks.Block,
-prevention: []const main.Tag,
+const Data = struct {
+	decayReplacement: blocks.Block,
+	prevention: []const main.Tag,
+};
 
-pub fn init(zon: ZonElement, _: main.callbacks.Creator) ?*@This() {
-	const result = main.worldArena.create(@This());
+pub fn init(zon: ZonElement, _: main.callbacks.Creator) ?*Data {
+	const result = main.worldArena.create(Data);
 	// replacement
 	if (zon.get([]const u8, "replacement")) |blockname| {
 		result.decayReplacement = main.blocks.parseBlock(blockname);
@@ -46,13 +48,13 @@ fn getIndexInCheckArray(relativePosition: Vec3i, checkRange: comptime_int) usize
 	const arrayIndexZ = relativePosition[2] + checkRange;
 	return @as(usize, @intCast((arrayIndexX*checkLength + arrayIndexY)*checkLength + arrayIndexZ));
 }
-fn preventsDecay(self: *@This(), log: Block) bool {
-	for (self.prevention) |tag| {
+fn preventsDecay(data: *Data, log: Block) bool {
+	for (data.prevention) |tag| {
 		if (log.hasTag(tag)) return true;
 	}
 	return false;
 }
-fn foundWayToLog(self: *@This(), world: *server.ServerWorld, leaf: Block, wx: i32, wy: i32, wz: i32) bool {
+fn foundWayToLog(data: *Data, world: *server.ServerWorld, leaf: Block, wx: i32, wy: i32, wz: i32) bool {
 
 	// init array to mark already searched blocks.
 	const checkRange = 5;
@@ -76,7 +78,7 @@ fn foundWayToLog(self: *@This(), world: *server.ServerWorld, leaf: Block, wx: i3
 		// get the (potential) log
 		if (world.getBlock(value[0] +% wx, value[1] +% wy, value[2] +% wz)) |log| {
 			// it is a log ? end search.
-			if (self.preventsDecay(log)) {
+			if (preventsDecay(data, log)) {
 				return true;
 			}
 
@@ -101,7 +103,7 @@ fn foundWayToLog(self: *@This(), world: *server.ServerWorld, leaf: Block, wx: i3
 	}
 	return false;
 }
-pub fn run(self: *@This(), params: main.callbacks.ServerBlockCallback.Params) main.callbacks.Result {
+pub fn run(data: *Data, params: main.callbacks.ServerBlockCallback.Params) main.callbacks.Result {
 	const wx = params.chunk.super.pos.wx + params.blockPos.x;
 	const wy = params.chunk.super.pos.wy + params.blockPos.y;
 	const wz = params.chunk.super.pos.wz + params.blockPos.z;
@@ -118,13 +120,13 @@ pub fn run(self: *@This(), params: main.callbacks.ServerBlockCallback.Params) ma
 	if (server.world) |world| {
 		if (world.getBlock(wx, wy, wz)) |leaf| {
 			// check if there is any log in the proximity?^
-			if (self.foundWayToLog(world, leaf, wx, wy, wz)) return .ignored;
+			if (foundWayToLog(data, world, leaf, wx, wy, wz)) return .ignored;
 
 			// no, there is no log in proximity
-			if (world.cmpxchgBlock(wx, wy, wz, leaf, self.decayReplacement, .{}) == null) {
+			if (world.cmpxchgBlock(wx, wy, wz, leaf, data.decayReplacement, .{}) == null) {
 				const dropCtx = BlockDrop.Context{
 					.oldBlock = params.block,
-					.newBlock = self.decayReplacement,
+					.newBlock = data.decayReplacement,
 				};
 				const model = params.block.mode().model(params.block).model();
 				dropCtx.drop(.natural(.{wx, wy, wz}, model.min, model.max));

@@ -782,13 +782,13 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 			// Store the surrounding map pieces as well:
 			self.mutex.unlock();
 			defer self.mutex.lock();
-			const mapStartX = self.super.pos.wx -% main.server.terrain.SurfaceMap.MapFragment.mapSize/2 & ~@as(i32, main.server.terrain.SurfaceMap.MapFragment.mapMask);
-			const mapStartY = self.super.pos.wy -% main.server.terrain.SurfaceMap.MapFragment.mapSize/2 & ~@as(i32, main.server.terrain.SurfaceMap.MapFragment.mapMask);
+			const mapStartX = self.super.pos.wx -% main.server.terrain.surface_map.MapFragment.mapSize/2 & ~@as(i32, main.server.terrain.surface_map.MapFragment.mapMask);
+			const mapStartY = self.super.pos.wy -% main.server.terrain.surface_map.MapFragment.mapSize/2 & ~@as(i32, main.server.terrain.surface_map.MapFragment.mapMask);
 			for (0..2) |dx| {
 				for (0..2) |dy| {
-					const mapX = mapStartX +% main.server.terrain.SurfaceMap.MapFragment.mapSize*@as(i32, @intCast(dx));
-					const mapY = mapStartY +% main.server.terrain.SurfaceMap.MapFragment.mapSize*@as(i32, @intCast(dy));
-					const map = main.server.terrain.SurfaceMap.getOrGenerateFragment(mapX, mapY, self.super.pos.voxelSize);
+					const mapX = mapStartX +% main.server.terrain.surface_map.MapFragment.mapSize*@as(i32, @intCast(dx));
+					const mapY = mapStartY +% main.server.terrain.surface_map.MapFragment.mapSize*@as(i32, @intCast(dy));
+					const map = main.server.terrain.surface_map.getOrGenerateFragment(mapX, mapY, self.super.pos.voxelSize);
 					if (!map.wasStored.swap(true, .monotonic)) {
 						map.save(null, .{});
 					}

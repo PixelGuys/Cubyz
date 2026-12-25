@@ -40,7 +40,7 @@ pub fn render(currentFrame: *graphics.vulkan.Frame) void {
 	y += 8;
 	draw.print(currentFrame, "frameTime: {d:.1} ms", .{main.lastFrameTime.load(.monotonic)*1000.0}, 0, y, 8);
 	y += 8;
-	draw.print(currentFrame, "window size: {}×{}", .{main.Window.width, main.Window.height}, 0, y, 8);
+	draw.print(currentFrame, "window size: {}×{}", .{main.window.width, main.window.height}, 0, y, 8);
 	y += 8;
 	if (main.game.world != null) {
 		const player = main.game.player;
