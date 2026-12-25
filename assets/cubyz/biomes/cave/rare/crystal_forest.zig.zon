@@ -20,8 +20,6 @@
 		.{
 			.id = "cubyz:random_combination",
 			.chance = 0.32,
-			.minVariants = 1,
-			.chanceReduction = 0.5,
 			.seed = 578561,
 			.children = .{
 				.{
