@@ -70,10 +70,24 @@ pub fn generate(self: *RandomCombination, _: GenerationMode, x: i32, y: i32, z: 
 		numberOfVariants += 1;
 	}
 	if (numberOfVariants == 0) return;
-	const chosenStructureIndex = random.nextIntBounded(u32, parentSeed, numberOfVariants);
-	for (0..chosenStructureIndex) |_| {
-		_ = random.nextIntBounded(u32, &variantSeed, @intCast(self.children.len)); // TODO: Maybe I should remove duplicates?
+	if (numberOfVariants == 1) {
+		const chosenStructure = self.children[random.nextIntBounded(u32, &variantSeed, @intCast(self.children.len))];
+		chosenStructure.generate(x, y, z, chunk, caveMap, caveBiomeMap, parentSeed, isCeiling);
+		return;
 	}
-	const chosenStructure = self.children[random.nextIntBounded(u32, &variantSeed, @intCast(self.children.len))];
-	chosenStructure.generate(x, y, z, chunk, caveMap, caveBiomeMap, parentSeed, isCeiling);
+
+	const chosenStructureIndex = random.nextIntBounded(u32, parentSeed, numberOfVariants);
+	var structureIndices: []u32 = main.stackAllocator.alloc(u32, chosenStructureIndex);
+	defer main.stackAllocator.free(structureIndices);
+	for (0..chosenStructureIndex) |i| {
+		structureIndices[i] = random.nextIntBounded(u32, &variantSeed, @intCast(self.children.len - i));
+	}
+	var chosenStructure = random.nextIntBounded(u32, &variantSeed, @intCast(self.children.len - chosenStructureIndex));
+	for (0..chosenStructureIndex) |i| {
+		if (chosenStructure >= structureIndices[chosenStructureIndex - 1 - i]) {
+			chosenStructure += 1;
+		}
+	}
+
+	self.children[chosenStructure].generate(x, y, z, chunk, caveMap, caveBiomeMap, parentSeed, isCeiling);
 }
