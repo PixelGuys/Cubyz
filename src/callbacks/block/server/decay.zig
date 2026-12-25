@@ -12,7 +12,7 @@ const server = main.server;
 const branch = main.rotation.rotations.@"cubyz:branch";
 const BlockDrop = main.server.BlockDrop;
 
-pub const Data = struct {
+const Data = struct {
 	decayReplacement: blocks.Block,
 	prevention: []const main.Tag,
 };

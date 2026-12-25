@@ -2,7 +2,7 @@ const std = @import("std");
 
 const main = @import("main");
 
-pub const Data = struct { block: main.blocks.Block };
+const Data = struct { block: main.blocks.Block };
 
 pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*Data {
 	const result = main.worldArena.create(Data);

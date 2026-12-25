@@ -14,7 +14,7 @@ const ZonElement = main.ZonElement;
 
 pub const id = "cubyz:cylinder";
 
-pub const Data = struct {
+const Data = struct {
 	minRadius: f32,
 	maxRadius: f32,
 	minHalfHeight: f32,

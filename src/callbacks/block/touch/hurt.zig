@@ -2,7 +2,7 @@ const std = @import("std");
 
 const main = @import("main");
 
-pub const Data = struct {
+const Data = struct {
 	dps: f32,
 	damageType: main.game.DamageType,
 };

@@ -14,7 +14,7 @@ pub const id = "cubyz:rotated";
 
 const Axis = enum { x, y, z };
 
-pub const Data = struct {
+const Data = struct {
 	child: sdf.SdfModel,
 	axis: Axis,
 	minAngle: f32,

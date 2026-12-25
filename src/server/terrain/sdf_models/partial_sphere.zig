@@ -12,7 +12,7 @@ const ZonElement = main.ZonElement;
 
 pub const id = "cubyz:partial_sphere";
 
-pub const Data = struct {
+const Data = struct {
 	minRadius: f32,
 	maxRadius: f32,
 	cutPercentage: f32,

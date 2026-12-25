@@ -3,7 +3,7 @@ const std = @import("std");
 const main = @import("main");
 const Block = main.blocks.Block;
 
-pub const Data = struct { blockType: u16 };
+const Data = struct { blockType: u16 };
 
 pub fn init(zon: main.ZonElement, creator: main.callbacks.Creator) ?*Data {
 	const replacedBlock = switch (creator) {

@@ -6,7 +6,7 @@ const Vec3i = main.vec.Vec3i;
 const SbbGen = main.server.terrain.structures.simple_structures.SbbGen;
 const SimpleStructureModel = main.server.terrain.biomes.SimpleStructureModel;
 
-pub const Data = struct {
+const Data = struct {
 	sbb: *SbbGen,
 	spawnChancePerBlockTick: f32,
 };

@@ -6,7 +6,7 @@ const vec = main.vec;
 const Vec3i = vec.Vec3i;
 const ZonElement = main.ZonElement;
 
-pub const Data = struct { windowName: []const u8 };
+const Data = struct { windowName: []const u8 };
 
 pub fn init(zon: ZonElement, _: main.callbacks.Creator) ?*Data {
 	const result = main.worldArena.create(Data);

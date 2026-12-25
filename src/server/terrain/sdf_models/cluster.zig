@@ -18,7 +18,7 @@ const Entry = struct {
 	randomOffset: Vec3f,
 };
 
-pub const Data = struct {
+const Data = struct {
 	children: []const Entry,
 	smoothness: f32,
 };

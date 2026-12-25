@@ -12,7 +12,7 @@ const ZonElement = main.ZonElement;
 
 pub const id = "cubyz:rectangular_cuboid";
 
-pub const Data = struct {
+const Data = struct {
 	minRadii: Vec3f,
 	maxRadii: Vec3f,
 };
