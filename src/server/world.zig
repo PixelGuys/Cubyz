@@ -750,8 +750,8 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		std.log.info("Biomes have changed. Regenerating LODs... (this might take some time)", .{});
 		const mapsPath = main.stackAllocator.print("saves/{s}/maps", .{self.path});
 		defer main.stackAllocator.free(mapsPath);
-		const hassurface_maps = main.files.cubyzDir().hasDir(mapsPath);
-		if (hassurface_maps) {
+		const hasSurfaceMaps = main.files.cubyzDir().hasDir(mapsPath);
+		if (hasSurfaceMaps) {
 			try terrain.surface_map.regenerateLOD(self.path);
 		}
 		std.log.info("Regenerating chunk LODs...", .{});
@@ -801,7 +801,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 		// Load all the stored chunks and update their next LODs.
 		for (chunkPositions.items) |pos| {
-			RegenerateLODTask.schedule(pos, !hassurface_maps);
+			RegenerateLODTask.schedule(pos, !hasSurfaceMaps);
 		}
 
 		self.mutex.lock();
