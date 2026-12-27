@@ -191,6 +191,7 @@ pub const particle_system = struct { // MARK: particle_system
 	var particles: [maxCapacity]Particle = undefined;
 	var particlesLocal: [maxCapacity]ParticleLocal = undefined;
 	var previousPlayerPos: Vec3i = undefined;
+	var isRemovingParticle: [maxCapacity]bool = undefined;
 
 	var mutex: main.utils.Mutex = .{};
 	var networkCreationQueue: main.List(struct { emitter: Emitter, pos: Vec3d, count: u32 }) = .empty;
@@ -253,6 +254,9 @@ pub const particle_system = struct { // MARK: particle_system
 			const particleLocal = &particlesLocal[i];
 
 			if (particle.currentFrame < 0) {
+				markParticleForRemoval(i);
+			}
+			if (isRemovingParticle[i]) {
 				removeParticle(i);
 				continue;
 			}
@@ -271,18 +275,19 @@ pub const particle_system = struct { // MARK: particle_system
 
 			if (particleLocal.collides) {
 				var v3Pos = playerPos + (pos + prevPlayerPosDifference);
-				const size = particle_manager.types.items[particle.typ].size;
+				const particleType = particle_manager.types.items[particle.typ];
+				const size = particleType.size;
 				const hitBox: physics.collision.Box = .{.min = @splat(size*-0.5), .max = @splat(size*0.5)};
 
 				const posDelta = particleLocal.velAndRotationVel*vecDeltaTime;
 
 				var hasCollided = false;
 				var collisionDirection: Vec3f = .{0, 0, 0};
-				hasCollided = hasCollided or collideOnAxis(&v3Pos, posDelta, hitBox, 0, &collisionDirection);
-				hasCollided = hasCollided or collideOnAxis(&v3Pos, posDelta, hitBox, 1, &collisionDirection);
-				hasCollided = hasCollided or collideOnAxis(&v3Pos, posDelta, hitBox, 2, &collisionDirection);
+				if (collideOnAxis(&v3Pos, posDelta, hitBox, 0, &collisionDirection)) hasCollided = true;
+				if (collideOnAxis(&v3Pos, posDelta, hitBox, 1, &collisionDirection)) hasCollided = true;
+				if (collideOnAxis(&v3Pos, posDelta, hitBox, 2, &collisionDirection)) hasCollided = true;
 				pos = @as(Vec3f, @floatCast(v3Pos - playerPos));
-				_ = if (hasCollided) particle_manager.typesLocal.items[particle.typ].onCollide.run(.{.source = particle, .pos = pos, .particleIndex = i, .collisionDirection = collisionDirection});
+				_ = if (hasCollided) particleType.onCollide.run(.{.source = particle, .pos = pos, .particleIndex = i, .collisionDirection = collisionDirection});
 			} else {
 				const posDelta = particleLocal.velAndRotationVel*vecDeltaTime;
 
@@ -327,10 +332,15 @@ pub const particle_system = struct { // MARK: particle_system
 		return false;
 	}
 
-	pub fn removeParticle(i: u32) void {
+	pub fn markParticleForRemoval(i: u32) void {
+		isRemovingParticle[i] = true;
+	}
+
+	fn removeParticle(i: u32) void {
 		particleCount -= 1;
 		particles[i] = particles[particleCount];
 		particlesLocal[i] = particlesLocal[particleCount];
+		isRemovingParticle[i] = false;
 	}
 
 	fn addParticle(typ: u32, particleTypeLocal: ParticleTypeLocal, particleType: ParticleType, pos: Vec3d, vel: Vec3f, collides: bool, properties: EmitterProperties) void {

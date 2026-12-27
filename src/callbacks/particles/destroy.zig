@@ -11,6 +11,6 @@ pub fn init(_: ZonElement, _: main.callbacks.Creator) ?*@This() {
 }
 
 pub fn run(_: *@This(), params: main.callbacks.ParticleCollideCallback.Params) main.callbacks.Result {
-	main.particles.particle_system.removeParticle(params.particleIndex);
+	main.particles.particle_system.markParticleForRemoval(params.particleIndex);
 	return .handled;
 }
