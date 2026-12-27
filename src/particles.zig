@@ -277,12 +277,12 @@ pub const particle_system = struct { // MARK: particle_system
 				const posDelta = particleLocal.velAndRotationVel*vecDeltaTime;
 
 				var hasCollided = false;
-				var colisionNormal: Vec3f = .{0, 0, 0};
-				hasCollided = hasCollided or collideOnAxis(&v3Pos, posDelta, hitBox, 0, &colisionNormal);
-				hasCollided = hasCollided or collideOnAxis(&v3Pos, posDelta, hitBox, 1, &colisionNormal);
-				hasCollided = hasCollided or collideOnAxis(&v3Pos, posDelta, hitBox, 2, &colisionNormal);
+				var collisionDirection: Vec3f = .{0, 0, 0};
+				hasCollided = hasCollided or collideOnAxis(&v3Pos, posDelta, hitBox, 0, &collisionDirection);
+				hasCollided = hasCollided or collideOnAxis(&v3Pos, posDelta, hitBox, 1, &collisionDirection);
+				hasCollided = hasCollided or collideOnAxis(&v3Pos, posDelta, hitBox, 2, &collisionDirection);
 				pos = @as(Vec3f, @floatCast(v3Pos - playerPos));
-				_ = if (hasCollided) particle_manager.typesLocal.items[particle.typ].onCollide.run(.{.source = particle, .pos = pos, .particleIndex = i, .colisionNormal = colisionNormal});
+				_ = if (hasCollided) particle_manager.typesLocal.items[particle.typ].onCollide.run(.{.source = particle, .pos = pos, .particleIndex = i, .collisionDirection = collisionDirection});
 			} else {
 				const posDelta = particleLocal.velAndRotationVel*vecDeltaTime;
 
@@ -312,14 +312,14 @@ pub const particle_system = struct { // MARK: particle_system
 		previousPlayerPos = playerPosInt;
 	}
 
-	fn collideOnAxis(v3Pos: *Vec3d, posDelta: Vec4f, hitBox: physics.collision.Box, comptime dir: u2, colisionNormal: *Vec3f) bool {
+	fn collideOnAxis(v3Pos: *Vec3d, posDelta: Vec4f, hitBox: physics.collision.Box, comptime dir: u2, collisionDirection: *Vec3f) bool {
 		v3Pos.*[dir] += posDelta[dir];
 		if (physics.collision.collides(.client, @fromBackingInt(dir), -posDelta[dir], v3Pos.*, hitBox)) |box| {
 			if (posDelta[dir] < 0) {
-				colisionNormal[dir] = 1;
+				collisionDirection[dir] = 1;
 				v3Pos.*[dir] = box.max[dir] - hitBox.min[dir] + physics.epsilon;
 			} else {
-				colisionNormal[dir] = -1;
+				collisionDirection[dir] = -1;
 				v3Pos.*[dir] = box.min[dir] - hitBox.max[dir] - physics.epsilon;
 			}
 			return true;
