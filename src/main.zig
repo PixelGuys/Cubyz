@@ -515,9 +515,9 @@ pub fn clientMain() void { // MARK: clientMain()
 				renderer.menu_background.render(currentFrame, deltaTime);
 			}
 			// Render the GUI
-			gui.windowlist.gpu_performance_measuring.startQuery(.gui, if(settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
+			gui.windowlist.gpu_performance_measuring.startQuery(.gui, if (settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
 			gui.updateAndRenderGui(currentFrame);
-			gui.windowlist.gpu_performance_measuring.stopQuery(if(settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
+			gui.windowlist.gpu_performance_measuring.stopQuery(if (settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
 
 			if (settings.launch_config.vulkanTestingMode) {
 				graphics.vulkan.endRender();

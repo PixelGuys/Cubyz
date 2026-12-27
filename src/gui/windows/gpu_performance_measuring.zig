@@ -145,7 +145,6 @@ pub fn render(currentFrame: *graphics.vulkan.Frame) void {
 			draw.print(currentFrame, "{s}: {d:.0} µs", .{names[i], deltaTime/1000}, 0, y, 8);
 			sum += deltaTime;
 			y += 8;
-
 		}
 		queryPools[curBuffer].reset();
 	} else {

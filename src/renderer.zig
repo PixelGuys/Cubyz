@@ -272,17 +272,17 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 
 	const time: u32 = @intCast(main.timestamp().toMilliseconds() & std.math.maxInt(u32));
 
-	gpu_performance_measuring.startQuery(.animation, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.startQuery(.animation, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 	blocks.meshes.preProcessAnimationData(currentFrame, time);
-	gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 
 	if (main.settings.launch_config.vulkanTestingMode) {
 		worldFrameBuffer.bindAndClear(currentFrame.renderCommands, .{.clearColor = .{.clearColor = .{.float32 = .{skyColor[0], skyColor[1], skyColor[2], 1}}}, .clearDepth = .{.clearDepth = .{.depth = 1}}});
 	}
 
-	gpu_performance_measuring.startQuery(.skybox, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.startQuery(.skybox, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 	skybox.render(currentFrame);
-	gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 
 	if (!main.settings.launch_config.vulkanTestingMode) {
 		c.glActiveTexture(c.GL_TEXTURE0);
@@ -300,7 +300,7 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	chunk_meshing.transparentQuadsDrawn = 0;
 	const meshes = mesh_storage.updateAndGetRenderChunks(world.conn, &frustum, playerPos, settings.renderDistance);
 
-	gpu_performance_measuring.startQuery(.chunk_rendering_preparation, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.startQuery(.chunk_rendering_preparation, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 
 	chunk_meshing.beginRender();
 
@@ -309,25 +309,25 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	for (meshes) |mesh| {
 		mesh.prepareRendering(&chunkLists);
 	}
-	gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
-	gpu_performance_measuring.startQuery(.chunk_rendering, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.startQuery(.chunk_rendering, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 	chunk_meshing.drawChunksIndirect(currentFrame, &worldFrameBuffer, &chunkLists, ambientLight, false);
-	gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 
-	gpu_performance_measuring.startQuery(.entity_rendering, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.startQuery(.entity_rendering, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 	main.systems.client.render(currentFrame, ambientLight, playerPos, main.lastDeltaTime.load(.monotonic));
 
 	itemdrop.item_drop_renderer.beginRender();
 	itemdrop.item_drop_renderer.renderItemDrops(currentFrame, ambientLight, playerPos);
-	gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 
-	gpu_performance_measuring.startQuery(.block_entity_rendering, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.startQuery(.block_entity_rendering, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 	main.block_entity.renderAll(currentFrame, ambientLight);
-	gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 
-	gpu_performance_measuring.startQuery(.particle_rendering, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.startQuery(.particle_rendering, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 	particles.particle_system.render(currentFrame, ambientLight);
-	gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 
 	if (!main.settings.launch_config.vulkanTestingMode) {
 		// Rebind block textures back to their original slots
@@ -344,7 +344,7 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 		worldFrameBuffer.bindDepthTexture(c.GL_TEXTURE5);
 	}
 
-	gpu_performance_measuring.startQuery(.transparent_rendering_preparation, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+	gpu_performance_measuring.startQuery(.transparent_rendering_preparation, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 	if (main.settings.launch_config.vulkanTestingMode) {
 		currentFrame.renderCommands.endRendering();
 		worldFrameBuffer.makeDepthReadOnly(currentFrame.renderCommands);
@@ -361,10 +361,10 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 			i -= 1;
 			meshes[i].prepareTransparentRendering(playerPos, &chunkLists);
 		}
-		gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
-		gpu_performance_measuring.startQuery(.transparent_rendering, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+		gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+		gpu_performance_measuring.startQuery(.transparent_rendering, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 		chunk_meshing.drawChunksIndirect(currentFrame, &worldFrameBuffer, &chunkLists, ambientLight, true);
-		gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+		gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 	}
 
 	if (main.settings.launch_config.vulkanTestingMode) {
@@ -403,7 +403,7 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 		bloom.bindReplacementImage();
 		bloomImage = bloom.emptyBuffer.vulkanImage;
 	}
-	gpu_performance_measuring.startQuery(.final_copy, if(main.settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
+	gpu_performance_measuring.startQuery(.final_copy, if (main.settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
 	if (settings.launch_config.vulkanTestingMode) {
 		currentFrame.extent = guiExtent;
 		currentFrame.guiCommands.bindPipeline(currentFrame, deferredRenderPassPipeline, null);
@@ -464,7 +464,7 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	}
 
 	if (!main.gui.hideGui) main.systems.client.renderHud(currentFrame, ambientLight, playerPos);
-	gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
+	gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
 }
 
 const bloom = struct { // MARK: bloom
@@ -667,7 +667,7 @@ const bloom = struct { // MARK: bloom
 			buffer2 = .init(width/4, height/4, c.VK_FORMAT_B10G11R11_UFLOAT_PACK32, false, .linear, .clampToEdge);
 			if (!main.settings.launch_config.vulkanTestingMode) std.debug.assert(buffer2.validate());
 		}
-		gpu_performance_measuring.startQuery(.bloom_extract_downsample, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+		gpu_performance_measuring.startQuery(.bloom_extract_downsample, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 
 		if (main.settings.launch_config.vulkanTestingMode) {
 			currentFrame.extent = .{.width = width/4, .height = height/4};
@@ -675,11 +675,11 @@ const bloom = struct { // MARK: bloom
 			c.glViewport(0, 0, width/4, height/4);
 		}
 		extractImageDataAndDownsample(currentFrame, playerBlock, viewMatrix);
-		gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
-		gpu_performance_measuring.startQuery(.bloom_first_pass, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+		gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+		gpu_performance_measuring.startQuery(.bloom_first_pass, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 		firstPass(currentFrame);
-		gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
-		gpu_performance_measuring.startQuery(.bloom_second_pass, if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+		gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+		gpu_performance_measuring.startQuery(.bloom_second_pass, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 		secondPass(currentFrame);
 
 		if (main.settings.launch_config.vulkanTestingMode) {
@@ -689,7 +689,7 @@ const bloom = struct { // MARK: bloom
 			buffer1.bindTexture(c.GL_TEXTURE5);
 		}
 
-		gpu_performance_measuring.stopQuery(if(main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
+		gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 		return buffer1.color;
 	}
 
