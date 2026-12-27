@@ -2,11 +2,13 @@ const std = @import("std");
 
 const main = @import("main");
 
-dps: f32,
-damageType: main.game.DamageType,
+const Data = struct {
+	dps: f32,
+	damageType: main.game.DamageType,
+};
 
-pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*@This() {
-	const result = main.worldArena.create(@This());
+pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*Data {
+	const result = main.worldArena.create(Data);
 	result.* = .{
 		.dps = zon.get(f32, "dps") orelse {
 			std.log.err("Missing field \"dps\" for hurt event", .{});
@@ -23,7 +25,7 @@ pub fn init(zon: main.ZonElement, _: main.callbacks.Creator) ?*@This() {
 	return result;
 }
 
-pub fn run(self: *@This(), params: main.callbacks.BlockTouchCallback.Params) main.callbacks.Result {
+pub fn run(self: *Data, params: main.callbacks.BlockTouchCallback.Params) main.callbacks.Result {
 	std.debug.assert(params.entity == &main.game.player.super); // TODO: Implement on the server side
 	const damage = self.dps*@as(f32, @floatCast(params.deltaTime));
 	main.sync.addHealth(-damage, self.damageType, .client, main.game.player.id);

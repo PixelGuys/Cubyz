@@ -15,7 +15,7 @@ const Mat4f = vec.Mat4f;
 const Vec3d = vec.Vec3d;
 const Vec3f = vec.Vec3f;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
-const EntityModel = main.entityModel.EntityModel;
+const EntityModel = main.entity_model.EntityModel;
 
 const c = @import("c");
 const Self = @This();
@@ -26,7 +26,7 @@ pub const entityComponentVersion = 0;
 // ############################# Client only stuff ################################
 pub const client = struct {
 	const Component = struct {
-		entityModel: main.entityModel.EntityModelIndex,
+		entityModel: main.entity_model.EntityModelIndex,
 
 		bufferAllocation: graphics.SubAllocation = .{.len = 0, .start = 0},
 		matrices: []Mat4f = undefined,
@@ -36,7 +36,7 @@ pub const client = struct {
 			main.globalAllocator.free(self.matrices);
 			main.globalAllocator.free(self.nodes);
 
-			main.systems.systems.modelRenderer.client.nodeBuffer.free(self.bufferAllocation);
+			main.systems.systems.model_renderer.client.nodeBuffer.free(self.bufferAllocation);
 		}
 	};
 	pub var components: main.utils.SparseSet(Component, Entity) = .{};
@@ -81,7 +81,7 @@ pub const client = struct {
 
 pub const server = struct {
 	pub const Component = struct {
-		entityModel: main.entityModel.EntityModelIndex,
+		entityModel: main.entity_model.EntityModelIndex,
 		pub fn save(self: Component, writer: *utils.BinaryWriter, audience: main.entity.AudienceInfo) main.entity.ComponentSaveBehaviour {
 			_ = audience;
 			writer.writeVarInt(u32, self.entityModel.index);

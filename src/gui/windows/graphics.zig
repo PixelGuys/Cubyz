@@ -113,7 +113,7 @@ fn bloomCallback(newValue: bool) void {
 fn vsyncCallback(newValue: bool) void {
 	settings.vsync = newValue;
 	settings.save();
-	main.Window.reloadSettings();
+	main.window.reloadSettings();
 }
 
 fn anisotropicFilteringCallback(newValue: u16) void {
@@ -127,7 +127,7 @@ fn anisotropicFilteringCallback(newValue: u16) void {
 fn resolutionScaleCallback(newValue: u16) void {
 	settings.resolutionScale = std.math.pow(f32, 2.0, @as(f32, @floatFromInt(newValue)) - 2.0);
 	settings.save();
-	main.Window.glfw_callbacks.framebufferSize(null, main.Window.width, main.Window.height);
+	main.window.glfw_callbacks.framebufferSize(null, main.window.width, main.window.height);
 }
 
 pub fn onOpen() void {

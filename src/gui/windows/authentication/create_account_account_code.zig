@@ -57,7 +57,7 @@ fn back() void {
 }
 
 fn copy() void {
-	main.Window.setClipboardString(accountCode.?.text);
+	main.window.setClipboardString(accountCode.?.text);
 }
 
 fn selectFile() void {

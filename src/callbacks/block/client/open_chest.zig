@@ -21,7 +21,7 @@ pub fn run(_: *anyopaque, params: main.callbacks.ClientBlockCallback.Params) mai
 
 	main.gui.windowlist.chest.setInventory(inventory);
 	main.gui.openWindow("chest");
-	main.Window.setMouseGrabbed(false);
+	main.window.setMouseGrabbed(false);
 
 	return .handled;
 }

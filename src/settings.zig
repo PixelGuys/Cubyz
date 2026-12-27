@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 
 const main = @import("main");
 const ZonElement = main.ZonElement;
-const Window = @import("graphics/Window.zig");
+const window = main.window;
 
 pub const version = @import("utils/version.zig");
 
@@ -122,7 +122,7 @@ pub fn init() void {
 		key.mouseButton = keyZon.get(c_int, "mouseButton") orelse key.mouseButton;
 		key.scancode = keyZon.get(c_int, "scancode") orelse key.scancode;
 		if (key.isToggling != .never) {
-			key.isToggling = std.meta.stringToEnum(Window.Key.IsToggling, keyZon.get([]const u8, "isToggling") orelse "") orelse key.isToggling;
+			key.isToggling = std.meta.stringToEnum(window.Key.IsToggling, keyZon.get([]const u8, "isToggling") orelse "") orelse key.isToggling;
 		}
 	}
 }
