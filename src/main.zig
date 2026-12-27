@@ -456,13 +456,13 @@ pub fn clientMain() void { // MARK: clientMain()
 			} else {
 				c.glfwSwapBuffers(Window.window);
 				// Clear may also wait on vsync, so it's done before handling events:
-				gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear);
+				gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear, undefined);
 				c.glDepthFunc(c.GL_LESS);
 				c.glDepthMask(c.GL_TRUE);
 				c.glDisable(c.GL_SCISSOR_TEST);
 				c.glClearColor(0.5, 1, 1, 1);
 				c.glClear(c.GL_DEPTH_BUFFER_BIT | c.GL_STENCIL_BUFFER_BIT | c.GL_COLOR_BUFFER_BIT);
-				gui.windowlist.gpu_performance_measuring.stopQuery();
+				gui.windowlist.gpu_performance_measuring.stopQuery(undefined);
 			}
 		} else {
 			io.sleep(.fromMilliseconds(16), .awake) catch {};
@@ -515,9 +515,9 @@ pub fn clientMain() void { // MARK: clientMain()
 				renderer.menu_background.render(currentFrame, deltaTime);
 			}
 			// Render the GUI
-			gui.windowlist.gpu_performance_measuring.startQuery(.gui);
+			gui.windowlist.gpu_performance_measuring.startQuery(.gui, if(settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
 			gui.updateAndRenderGui(currentFrame);
-			gui.windowlist.gpu_performance_measuring.stopQuery();
+			gui.windowlist.gpu_performance_measuring.stopQuery(if(settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
 
 			if (settings.launch_config.vulkanTestingMode) {
 				graphics.vulkan.endRender();
