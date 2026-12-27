@@ -1,5 +1,5 @@
 .{
-	.tags = .{.choppable, .cuttable, .log, .natural},
+	.tags = .{.choppable, .cuttable, .log, .living},
 	.blockHealth = 5,
 	.drops = .{
 		.{.items = .{"cubyz:log/cactus"}},
