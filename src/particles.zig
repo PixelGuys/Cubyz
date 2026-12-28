@@ -2,7 +2,7 @@ const std = @import("std");
 
 const main = @import("main");
 const physics = @import("physics.zig");
-const Assets = @import("assets.zig");
+const assets = @import("assets.zig");
 const chunk_meshing = @import("renderer/chunk_meshing.zig");
 const graphics = @import("graphics.zig");
 const SSBO = graphics.SSBO;
@@ -13,6 +13,7 @@ const ZonElement = main.ZonElement;
 const random = @import("random.zig");
 const RandomRange = random.RandomRange;
 const vec = @import("vec.zig");
+const Assets = assets.Assets;
 const Mat4f = vec.Mat4f;
 const Vec3d = vec.Vec3d;
 const Vec4d = vec.Vec4d;
@@ -59,7 +60,7 @@ pub const particle_manager = struct { // MARK: particle_manager
 		particle_system.reset();
 	}
 
-	pub fn registerParticles(zonElements: *Assets.Assets.ZonHashMap, assetsFolder: []const u8) void {
+	pub fn registerParticles(zonElements: *Assets.ZonHashMap, assetsFolder: []const u8) void {
 		var iterator = zonElements.iterator();
 		while (iterator.next()) |entry| {
 			const id = entry.key_ptr.*;
@@ -350,6 +351,7 @@ pub const particle_system = struct { // MARK: particle_system
 		particles[i] = particles[particleCount];
 		particlesLocal[i] = particlesLocal[particleCount];
 		isRemovingParticle[i] = isRemovingParticle[particleCount];
+		isRemovingParticle[particleCount] = false;
 	}
 
 	fn addParticle(typ: u32, particleTypeLocal: ParticleTypeLocal, particleType: ParticleType, pos: Vec3d, vel: Vec3f, collides: bool, properties: EmitterProperties) void {
