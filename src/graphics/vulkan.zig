@@ -703,7 +703,7 @@ pub const Frame = struct { // MARK: Frame
 				.{
 					.imageView = self.swapChainImageView,
 					.layout = c.VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL,
-					.loadOp = .{.clearColor = .{.float32 = .{0.5, 1, 1, 1.0}}},
+					.loadOp = .dontCare,
 					.storeOp = .store,
 				},
 			},
