@@ -683,6 +683,7 @@ pub const Frame = struct { // MARK: Frame
 		self.commandArena.reset();
 		self.guiCommands = self.commandArena.createBuffer();
 		self.renderCommands = self.commandArena.createBuffer();
+		main.gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear, self.guiCommands);
 
 		self.guiCommands.beginRecording(0);
 		self.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
@@ -709,6 +710,7 @@ pub const Frame = struct { // MARK: Frame
 			},
 			.renderArea = .{.extent = self.extent},
 		});
+		main.gui.windowlist.gpu_performance_measuring.stopQuery(self.guiCommands);
 		self.renderCommands.beginRecording(0);
 	}
 
@@ -1047,6 +1049,47 @@ pub const CommandArena = struct { // MARK: CommandArena
 	fn reset(self: *CommandArena) void {
 		checkResult(c.vkResetCommandPool(device, self.handle, c.VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT));
 		self.currentBuffer = 0;
+	}
+};
+
+pub const QueryPool = struct { // Mark: QueryPool
+	handle: c.VkQueryPool,
+	queryCount: u32,
+
+	const Type = enum(c.VkQueryType) {
+		occlusion = c.VK_QUERY_TYPE_OCCLUSION,
+		pipelineStatistics = c.VK_QUERY_TYPE_PIPELINE_STATISTICS,
+		timestamp = c.VK_QUERY_TYPE_TIMESTAMP,
+	};
+
+	pub fn init(count: u32, typ: Type) QueryPool {
+		var result: QueryPool = .{
+			.handle = undefined,
+			.queryCount = count,
+		};
+		const createInfo: c.VkQueryPoolCreateInfo = .{
+			.sType = c.VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+			.queryType = @backingInt(typ),
+			.queryCount = count,
+		};
+		checkResult(c.vkCreateQueryPool(device, &createInfo, null, &result.handle));
+		return result;
+	}
+
+	pub fn deinit(self: QueryPool) void {
+		c.vkDestroyQueryPool(device, self.handle, null);
+	}
+
+	pub fn reset(self: QueryPool) void {
+		c.vkCmdResetQueryPool(upload.commandBuffer().handle, self.handle, 0, self.queryCount);
+	}
+
+	pub fn getResults(self: QueryPool, out: []u32, firstQuery: u32) void {
+		checkResult(c.vkGetQueryPoolResults(device, self.handle, firstQuery, @intCast(out.len), out.len*@sizeOf(u32), out.ptr, @sizeOf(u32), c.VK_QUERY_RESULT_WAIT_BIT));
+	}
+
+	pub fn writeTimestamp(self: QueryPool, commandBuffer: main.graphics.CommandBuffer, index: u32) void {
+		c.vkCmdWriteTimestamp2(commandBuffer.handle, c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, self.handle, index);
 	}
 };
 
