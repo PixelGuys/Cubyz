@@ -349,7 +349,7 @@ pub const particle_system = struct { // MARK: particle_system
 		particleCount -= 1;
 		particles[i] = particles[particleCount];
 		particlesLocal[i] = particlesLocal[particleCount];
-		isRemovingParticle[particleCount] = false;
+		isRemovingParticle[i] = isRemovingParticle[particleCount];
 	}
 
 	fn addParticle(typ: u32, particleTypeLocal: ParticleTypeLocal, particleType: ParticleType, pos: Vec3d, vel: Vec3f, collides: bool, properties: EmitterProperties) void {
