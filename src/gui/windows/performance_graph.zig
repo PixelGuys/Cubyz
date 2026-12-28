@@ -106,7 +106,7 @@ pub fn render(currentFrame: *vulkan.Frame) void {
 		currentFrame.guiCommands.pushConstants(pipeline, &Uniforms{
 			.start = pos,
 			.dimension = .{dim[0], draw.setScale(1)},
-			.screen = .{@floatFromInt(main.Window.width), @floatFromInt(main.Window.height)},
+			.screen = .{@floatFromInt(main.window.width), @floatFromInt(main.window.height)},
 			.points = lastFrameTime.len,
 			.offset = index,
 			.lineColor = .{1, 1, 1},
@@ -117,7 +117,7 @@ pub fn render(currentFrame: *vulkan.Frame) void {
 		c.glUniform1i(uniforms.points, lastFrameTime.len);
 		c.glUniform1i(uniforms.offset, index);
 		c.glUniform3f(uniforms.lineColor, 1, 1, 1);
-		c.glUniform2f(uniforms.screen, @floatFromInt(main.Window.width), @floatFromInt(main.Window.height));
+		c.glUniform2f(uniforms.screen, @floatFromInt(main.window.width), @floatFromInt(main.window.height));
 		c.glUniform2f(uniforms.start, pos[0], pos[1]);
 		c.glUniform2f(uniforms.dimension, dim[0], draw.setScale(1));
 		if (!main.settings.launch_config.vulkanTestingMode) {

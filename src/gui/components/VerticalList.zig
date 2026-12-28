@@ -102,8 +102,8 @@ pub fn updateHovered(self: *VerticalList, mousePosition: Vec2f) main.callbacks.R
 	if (self.scrollBarEnabled) {
 		const diff = self.childrenHeight - self.maxHeight;
 		shiftedPos[1] -= diff*self.scrollBar.currentState;
-		self.scrollBar.scroll(-main.Window.scrollOffset*32/diff);
-		main.Window.scrollOffset = 0;
+		self.scrollBar.scroll(-main.window.scrollOffset*32/diff);
+		main.window.scrollOffset = 0;
 		if (GuiComponent.contains(self.scrollBar.pos, self.scrollBar.size, mousePosition - self.pos)) {
 			if (self.scrollBar.updateHovered(mousePosition - self.pos) == .handled) return .handled;
 		}

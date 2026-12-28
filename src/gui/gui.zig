@@ -303,7 +303,7 @@ pub fn updateGuiScale() void {
 	if (settings.guiScale) |guiScale| {
 		scale = guiScale;
 	} else {
-		const windowSize = main.Window.getWindowSize();
+		const windowSize = main.window.getWindowSize();
 		const screenWidth = @min(windowSize[0], windowSize[1]*16/9);
 		scale = @floor(screenWidth/640.0 + 0.2);
 		if (scale < 1) {
@@ -427,78 +427,78 @@ pub const text_callbacks = struct {
 			current.inputCharacter(codepoint);
 		}
 	}
-	pub fn left(mods: main.Window.Key.Modifiers) void {
+	pub fn left(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.left(mods);
 		}
 	}
-	pub fn right(mods: main.Window.Key.Modifiers) void {
+	pub fn right(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.right(mods);
 		}
 	}
-	pub fn down(mods: main.Window.Key.Modifiers) void {
+	pub fn down(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.down(mods);
 		}
 	}
-	pub fn up(mods: main.Window.Key.Modifiers) void {
+	pub fn up(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.up(mods);
 		}
 	}
-	pub fn gotoStart(mods: main.Window.Key.Modifiers) void {
+	pub fn gotoStart(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.gotoStart(mods);
 		}
 	}
-	pub fn gotoEnd(mods: main.Window.Key.Modifiers) void {
+	pub fn gotoEnd(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.gotoEnd(mods);
 		}
 	}
-	pub fn deleteLeft(mods: main.Window.Key.Modifiers) void {
+	pub fn deleteLeft(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.deleteLeft(mods);
 		}
 	}
-	pub fn deleteRight(mods: main.Window.Key.Modifiers) void {
+	pub fn deleteRight(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.deleteRight(mods);
 		}
 	}
-	pub fn selectAll(mods: main.Window.Key.Modifiers) void {
+	pub fn selectAll(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.selectAll(mods);
 		}
 	}
-	pub fn copy(mods: main.Window.Key.Modifiers) void {
+	pub fn copy(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.copy(mods);
 		}
 	}
-	pub fn paste(mods: main.Window.Key.Modifiers) void {
+	pub fn paste(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.paste(mods);
 		}
 	}
-	pub fn cut(mods: main.Window.Key.Modifiers) void {
+	pub fn cut(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.cut(mods);
 		}
 	}
-	pub fn newline(mods: main.Window.Key.Modifiers) void {
+	pub fn newline(mods: main.window.Key.Modifiers) void {
 		if (selectedTextInput) |current| {
 			current.newline(mods);
 		}
 	}
 };
 
-pub fn mainButtonPressed(_: main.Window.Key.Modifiers) void {
+pub fn mainButtonPressed(_: main.window.Key.Modifiers) void {
 	inventory.update();
 	selectedWindow = null;
 	setSelectedTextInput(null);
-	const mousePosition = main.Window.getMousePosition()/@as(Vec2f, @splat(scale));
+	const mousePosition = main.window.getMousePosition()/@as(Vec2f, @splat(scale));
 
 	if (modalWindow) |modal| {
 		if (@reduce(.And, mousePosition >= modal.pos) and @reduce(.And, mousePosition < modal.pos + modal.size)) {
@@ -528,7 +528,7 @@ pub fn mainButtonPressed(_: main.Window.Key.Modifiers) void {
 	}
 }
 
-pub fn mainButtonReleased(_: main.Window.Key.Modifiers) void {
+pub fn mainButtonReleased(_: main.window.Key.Modifiers) void {
 	inventory.applyChanges(true);
 	const oldWindow = selectedWindow;
 	selectedWindow = null;
@@ -536,7 +536,7 @@ pub fn mainButtonReleased(_: main.Window.Key.Modifiers) void {
 		if (modalWindow) |modal| {
 			if (window != modal) continue;
 		}
-		var mousePosition = main.Window.getMousePosition()/@as(Vec2f, @splat(scale));
+		var mousePosition = main.window.getMousePosition()/@as(Vec2f, @splat(scale));
 		mousePosition -= window.pos;
 		if (@reduce(.And, mousePosition >= Vec2f{0, 0}) and @reduce(.And, mousePosition < window.size)) {
 			selectedWindow = window;
@@ -546,16 +546,16 @@ pub fn mainButtonReleased(_: main.Window.Key.Modifiers) void {
 		selectedWindow = null;
 	}
 	if (oldWindow) |_oldWindow| {
-		const mousePosition = main.Window.getMousePosition()/@as(Vec2f, @splat(scale));
+		const mousePosition = main.window.getMousePosition()/@as(Vec2f, @splat(scale));
 		_oldWindow.mainButtonReleased(mousePosition);
 	}
 }
 
-pub fn secondaryButtonPressed(_: main.Window.Key.Modifiers) void {
+pub fn secondaryButtonPressed(_: main.window.Key.Modifiers) void {
 	inventory.update();
 }
 
-pub fn secondaryButtonReleased(_: main.Window.Key.Modifiers) void {
+pub fn secondaryButtonReleased(_: main.window.Key.Modifiers) void {
 	inventory.applyChanges(false);
 }
 
@@ -575,10 +575,10 @@ pub fn updateWindowPositions() void {
 }
 
 pub fn updateAndRenderGui(currentFrame: *graphics.vulkan.Frame) void {
-	const mousePos = main.Window.getMousePosition()/@as(Vec2f, @splat(scale));
+	const mousePos = main.window.getMousePosition()/@as(Vec2f, @splat(scale));
 	hoveredAWindow = false;
 	gui_command_queue.executeCommands();
-	if (!main.Window.grabbed) {
+	if (!main.window.grabbed) {
 		if (selectedWindow) |selected| {
 			selected.updateSelected(mousePos);
 		}
@@ -604,18 +604,18 @@ pub fn updateAndRenderGui(currentFrame: *graphics.vulkan.Frame) void {
 		window.update();
 	}
 	if (!hideGui) {
-		if (!main.Window.grabbed) {
+		if (!main.window.grabbed) {
 			const oldColor = draw.setColor(0x80000000);
 			defer draw.restoreColor(oldColor);
 			if (main.settings.launch_config.vulkanTestingMode) {
 				currentFrame.guiCommands.bindPipeline(currentFrame, GuiWindow.borderPipeline, graphics.draw.getScissor());
 				var uniforms: GuiWindow.BorderUniforms = undefined;
-				uniforms.effectLength = .{main.Window.getWindowSize()[0]/6, main.Window.getWindowSize()[1]/6};
-				draw.customShadedRect(currentFrame, uniforms, GuiWindow.borderPipeline, .{0, 0}, main.Window.getWindowSize());
+				uniforms.effectLength = .{main.window.getWindowSize()[0]/6, main.window.getWindowSize()[1]/6};
+				draw.customShadedRect(currentFrame, uniforms, GuiWindow.borderPipeline, .{0, 0}, main.window.getWindowSize());
 			} else {
 				GuiWindow.borderPipeline.bind(draw.getScissor());
-				c.glUniform2f(GuiWindow.borderUniforms.effectLength, main.Window.getWindowSize()[0]/6, main.Window.getWindowSize()[1]/6);
-				draw.customShadedRectOpenGl(GuiWindow.borderUniforms, .{0, 0}, main.Window.getWindowSize());
+				c.glUniform2f(GuiWindow.borderUniforms.effectLength, main.window.getWindowSize()[0]/6, main.window.getWindowSize()[1]/6);
+				draw.customShadedRectOpenGl(GuiWindow.borderUniforms, .{0, 0}, main.window.getWindowSize());
 			}
 		}
 		const oldScale = draw.setScale(scale);
@@ -624,7 +624,7 @@ pub fn updateAndRenderGui(currentFrame: *graphics.vulkan.Frame) void {
 			if (modalWindow == window) {
 				const modalOldColor = draw.setColor(0x80000000);
 				defer draw.restoreColor(modalOldColor);
-				draw.rect(currentFrame, .{0, 0}, main.Window.getWindowSize());
+				draw.rect(currentFrame, .{0, 0}, main.window.getWindowSize());
 			}
 			window.render(currentFrame, mousePos);
 		}
@@ -636,8 +636,8 @@ pub fn updateAndRenderGui(currentFrame: *graphics.vulkan.Frame) void {
 }
 
 pub fn toggleGameMenu() void {
-	main.Window.setMouseGrabbed(!main.Window.grabbed);
-	if (!main.Window.grabbed) {
+	main.window.setMouseGrabbed(!main.window.grabbed);
+	if (!main.window.grabbed) {
 		hideGui = false;
 	} else { // Take of the currently held item stack and close some windows
 		inventory.carried.depositOrDrop(&.{main.game.player.inventory});

@@ -62,7 +62,7 @@ pub fn execute(args: Args, source: Source) void {
 				return;
 			}
 			const radius = 16384;
-			const mapSize: i32 = main.server.terrain.ClimateMap.ClimateMapFragment.mapSize;
+			const mapSize: i32 = main.server.terrain.climate_map.ClimateMapFragment.mapSize;
 			// Explore chunks in a spiral from the center:
 			const spiralLen = 2*radius/mapSize*2*radius/mapSize;
 			var wx = user.lastPos[0] & ~(mapSize - 1);
@@ -71,14 +71,14 @@ pub fn execute(args: Args, source: Source) void {
 			var dir: main.chunk.Neighbor = .dirNegX;
 			var stepsRemaining: usize = 1;
 			for (0..spiralLen) |_| {
-				const map = main.server.terrain.ClimateMap.getOrGenerateFragment(wx, wy);
+				const map = main.server.terrain.climate_map.getOrGenerateFragment(wx, wy);
 				for (0..map.map.len) |_| {
 					const x = main.random.nextIntBounded(u31, &main.seed, map.map.len);
 					const y = main.random.nextIntBounded(u31, &main.seed, map.map.len);
 					const sample = map.map[x][y];
 					if (sample.biome == biome) {
 						const z = sample.height + sample.hills + sample.mountains + sample.roughness;
-						const biomeSize = main.server.terrain.SurfaceMap.MapFragment.biomeSize;
+						const biomeSize = main.server.terrain.surface_map.MapFragment.biomeSize;
 						main.network.protocols.generic_update.sendTPCoordinates(user.conn, .{@floatFromInt(wx + x*biomeSize + biomeSize/2), @floatFromInt(wy + y*biomeSize + biomeSize/2), @floatCast(z + biomeSize/2)});
 						return;
 					}

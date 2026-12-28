@@ -307,7 +307,7 @@ fn snapToOtherWindow(self: *GuiWindow) void {
 }
 
 fn positionRelativeToFrame(self: *GuiWindow) void {
-	const windowSize = main.Window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
+	const windowSize = main.window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
 	inline for (&self.relativePosition, 0..) |*relPos, i| {
 		// Snap to the center:
 		if (@abs(self.pos[i] + self.size[i] - windowSize[i]/2) <= snapDistance) {
@@ -386,7 +386,7 @@ pub fn update(self: *GuiWindow) void {
 
 pub fn updateSelected(self: *GuiWindow, mousePosition: Vec2f) void {
 	self.updateSelectedFn();
-	const windowSize = main.Window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
+	const windowSize = main.window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
 	if (self == grabbedWindow and windowMoving and (gui.reorderWindows or self.showTitleBar)) blk: {
 		const _grabPosition = grabPosition orelse break :blk;
 		self.relativePosition[0] = .{.ratio = undefined};
@@ -436,7 +436,7 @@ pub fn updateWindowPosition(self: *GuiWindow) void {
 		std.log.debug("Resized width to {d}px unscaled", .{self.contentSize[0]});
 	}
 	self.size = self.contentSize*@as(Vec2f, @splat(self.scale));
-	const windowSize = main.Window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
+	const windowSize = main.window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
 	inline for (self.relativePosition, 0..) |relPos, i| {
 		switch (relPos) {
 			.ratio => |ratio| {
@@ -485,7 +485,7 @@ pub fn updateWindowPosition(self: *GuiWindow) void {
 fn drawOrientationLines(self: *const GuiWindow, currentFrame: *graphics.vulkan.Frame) void {
 	const oldColor = draw.setColor(0x80000000);
 	defer draw.restoreColor(oldColor);
-	const windowSize = main.Window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
+	const windowSize = main.window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
 	inline for (self.relativePosition, 0..) |relPos, i| _continue: {
 		switch (relPos) {
 			.ratio, .relativeToWindow => {
@@ -540,7 +540,7 @@ pub fn drawIcons(self: *const GuiWindow, currentFrame: *graphics.vulkan.Frame) v
 }
 
 pub fn render(self: *const GuiWindow, currentFrame: *graphics.vulkan.Frame, mousePosition: Vec2f) void {
-	if (self.hideIfMouseIsGrabbed and main.Window.grabbed) return;
+	if (self.hideIfMouseIsGrabbed and main.window.grabbed) return;
 	const oldTranslation = draw.setTranslation(self.pos);
 	const oldScale = draw.setScale(self.scale);
 	if (self.hasBackground) {
@@ -574,7 +574,7 @@ pub fn render(self: *const GuiWindow, currentFrame: *graphics.vulkan.Frame, mous
 		}
 		self.drawIcons(currentFrame);
 	}
-	if (self.hasBackground or (!main.Window.grabbed and gui.reorderWindows)) {
+	if (self.hasBackground or (!main.window.grabbed and gui.reorderWindows)) {
 		const oldColor = draw.setColor(0xff2d2d2d);
 		defer draw.restoreColor(oldColor);
 		draw.rectBorder(currentFrame, .{-2, -2}, self.size/@as(Vec2f, @splat(self.scale)) + Vec2f{4, 4}, 2.0);
