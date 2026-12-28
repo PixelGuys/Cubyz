@@ -22,7 +22,7 @@ const RandomCombination = struct {
 	children: []const SimpleStructureModel,
 	minVariants: u32,
 	seed: u32,
-	multiChance: f32,
+	multipleVariantsChance: f32,
 	diminishingChance: f32,
 };
 
@@ -52,7 +52,7 @@ pub fn loadModel(parameters: ZonElement) ?*RandomCombination {
 		.children = main.worldArena.dupe(SimpleStructureModel, children.items),
 		.minVariants = minVariants,
 		.seed = seed,
-		.multiChance = parameters.get(f32, "multiChance") orelse 0.5,
+		.multipleVariantsChance = parameters.get(f32, "multipleVariantsChance") orelse 0.5,
 		.diminishingChance = parameters.get(f32, "diminishingChance") orelse 0.5,
 	};
 	return self;
@@ -63,7 +63,7 @@ pub fn selectModel(self: *RandomCombination, biomeSeed: u64, instanceSeed: *u64)
 	variantSeed ^= self.seed;
 
 	var numberOfVariants: u32 = self.minVariants;
-	var remainingChance: f32 = self.multiChance;
+	var remainingChance: f32 = self.multipleVariantsChance;
 	if (random.nextFloat(&variantSeed) < remainingChance and numberOfVariants <= self.children.len) {
 		remainingChance *= self.diminishingChance;
 		numberOfVariants += 1;
