@@ -725,14 +725,8 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 	try main.server.terrain.structures.registerStructureTables(&worldAssets.structureTables);
 	main.audio.music_tracks.registerTracks(&worldAssets.musicTracks);
 
-	iterator = worldAssets.particles.iterator();
-	while (iterator.next()) |entry| {
-		particles.particle_manager.register(assetFolder, entry.key_ptr.*, entry.value_ptr.*);
-	}
-	iterator.index = worldAssets.particles.iterator();
-	while (iterator.next()) |entry| {
-		particles.particle_manager.finishParticles(entry.key_ptr.*, entry.value_ptr.*);
-	}
+	particles.particle_manager.registerParticles(&worldAssets.particles, assetFolder);
+	particles.particle_manager.finishParticles(worldAssets.particles);
 
 	// Biomes:
 	var nextBiomeNumericId: u32 = 0;

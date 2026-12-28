@@ -2,6 +2,7 @@ const std = @import("std");
 
 const main = @import("main");
 const physics = @import("physics.zig");
+const Assets = @import("assets.zig");
 const chunk_meshing = @import("renderer/chunk_meshing.zig");
 const graphics = @import("graphics.zig");
 const SSBO = graphics.SSBO;
@@ -58,39 +59,46 @@ pub const particle_manager = struct { // MARK: particle_manager
 		particle_system.reset();
 	}
 
-	pub fn register(assetsFolder: []const u8, id: []const u8, zon: ZonElement) void {
-		const textureId = zon.get([]const u8, "texture") orelse {
-			std.log.err("Particle texture id was not specified for {s} ({s})", .{id, assetsFolder});
-			return;
-		};
+	pub fn registerParticles(zonElements: *Assets.Assets.ZonHashMap, assetsFolder: []const u8) void {
+		var iterator = zonElements.iterator();
+		while (iterator.next()) |entry| {
+			const id = entry.key_ptr.*;
+			const zon = entry.value_ptr.*;
+			const textureId = zon.get([]const u8, "texture") orelse {
+				std.log.err("Particle texture id was not specified for {s} ({s})", .{id, assetsFolder});
+				return;
+			};
 
-		const particleType = readTextureDataAndParticleType(assetsFolder, textureId);
-		var rotVel: RandomRange(f32) = RandomRange(f32).fromZon(zon.getChild("rotationVelocity")) orelse .init(20, 60);
-		rotVel.min = std.math.degreesToRadians(rotVel.min);
-		rotVel.max = std.math.degreesToRadians(rotVel.max);
-		const particleTypeLocal = ParticleTypeLocal{
-			.density = RandomRange(f32).fromZon(zon.getChild("density")) orelse .init(2, 3),
-			.rotVel = rotVel,
-			.dragCoefficient = RandomRange(f32).fromZon(zon.getChild("dragCoefficient")) orelse .init(0.5, 0.6),
-			.loopTime = RandomRange(f32).fromZon(zon.getChild("loopTime")),
-			.onCollide = .noop,
-		};
+			const particleType = readTextureDataAndParticleType(assetsFolder, textureId);
+			var rotVel: RandomRange(f32) = RandomRange(f32).fromZon(zon.getChild("rotationVelocity")) orelse .init(20, 60);
+			rotVel.min = std.math.degreesToRadians(rotVel.min);
+			rotVel.max = std.math.degreesToRadians(rotVel.max);
+			const particleTypeLocal = ParticleTypeLocal{
+				.density = RandomRange(f32).fromZon(zon.getChild("density")) orelse .init(2, 3),
+				.rotVel = rotVel,
+				.dragCoefficient = RandomRange(f32).fromZon(zon.getChild("dragCoefficient")) orelse .init(0.5, 0.6),
+				.loopTime = RandomRange(f32).fromZon(zon.getChild("loopTime")),
+				.onCollide = .noop,
+			};
 
-		particleTypeHashmap.put(main.worldArena.allocator, id, @intCast(types.items.len)) catch unreachable;
-		types.append(main.worldArena, particleType);
-		typesLocal.append(main.worldArena, particleTypeLocal);
+			particleTypeHashmap.put(main.worldArena.allocator, id, @intCast(types.items.len)) catch unreachable;
+			types.append(main.worldArena, particleType);
+			typesLocal.append(main.worldArena, particleTypeLocal);
 
-		std.log.debug("Registered particle type: {s}", .{id});
-	}
-
-	pub fn finishParticles(id: []const u8, zon: ZonElement) void {
-		var i: u16 = 0;
-		while (i < types.items.len) : (i += 1) {
-			registerCallbacks(zon, @intCast(particleTypeHashmap.get(id) orelse continue), id);
+			std.log.debug("Registered particle type: {s}", .{id});
 		}
 	}
 
-	fn registerCallbacks(zon: ZonElement, typ: u32, id: []const u8) void {
+	pub fn finishParticles(zonElements: Assets.Assets.ZonHashMap) void {
+		var iterator = zonElements.iterator();
+		while (iterator.next()) |entry| {
+			const id = entry.key_ptr.*;
+			const zon = entry.value_ptr.*;
+			registerCallbacks(id, zon, @intCast(particleTypeHashmap.get(id) orelse continue));
+		}
+	}
+
+	fn registerCallbacks(id: []const u8, zon: ZonElement, typ: u32) void {
 		typesLocal.items[typ].onCollide = blk: {
 			break :blk main.callbacks.ParticleCollideCallback.init(
 				zon.getChildOrNull("onCollide") orelse break :blk .noop,
@@ -253,12 +261,9 @@ pub const particle_system = struct { // MARK: particle_system
 			const particle = &particles[i];
 			const particleLocal = &particlesLocal[i];
 
-			if (particle.currentFrame < 0) {
+			particle.currentFrame -= particleLocal.frameRate*deltaTime;
+			if (particle.currentFrame <= 0) {
 				markParticleForRemoval(i);
-			}
-			if (isRemovingParticle[i]) {
-				removeParticle(i);
-				continue;
 			}
 
 			var pos: Vec3f = particle.pos;
@@ -276,6 +281,7 @@ pub const particle_system = struct { // MARK: particle_system
 			if (particleLocal.collides) {
 				var v3Pos = playerPos + (pos + prevPlayerPosDifference);
 				const particleType = particle_manager.types.items[particle.typ];
+				const particleLocalType = particle_manager.typesLocal.items[particle.typ];
 				const size = particleType.size;
 				const hitBox: physics.collision.Box = .{.min = @splat(size*-0.5), .max = @splat(size*0.5)};
 
@@ -287,7 +293,7 @@ pub const particle_system = struct { // MARK: particle_system
 				if (collideOnAxis(&v3Pos, posDelta, hitBox, 1, &collisionDirection)) hasCollided = true;
 				if (collideOnAxis(&v3Pos, posDelta, hitBox, 2, &collisionDirection)) hasCollided = true;
 				pos = @as(Vec3f, @floatCast(v3Pos - playerPos));
-				_ = if (hasCollided) particleType.onCollide.run(.{.source = particle, .pos = pos, .particleIndex = i, .collisionDirection = collisionDirection});
+				_ = if (hasCollided) particleLocalType.onCollide.run(.{.source = particle, .pos = pos, .particleIndex = i, .collisionDirection = collisionDirection});
 			} else {
 				const posDelta = particleLocal.velAndRotationVel*vecDeltaTime;
 
@@ -297,8 +303,6 @@ pub const particle_system = struct { // MARK: particle_system
 			particle.pos = pos;
 			particle.rot = rot;
 			particleLocal.velAndRotationVel[3] = rotVel;
-
-			particle.currentFrame -= particleLocal.frameRate*deltaTime;
 
 			const positionf64 = @as(Vec3d, @floatCast(pos)) + playerPos;
 			const intPos: vec.Vec3i = @floor(positionf64);
@@ -311,6 +315,11 @@ pub const particle_system = struct { // MARK: particle_system
 				@as(u32, light[4] >> 3) << 5 |
 				@as(u32, light[5] >> 3);
 			particle.light = compressedLight;
+
+			if (isRemovingParticle[i]) {
+				removeParticle(i);
+				continue;
+			}
 
 			i += 1;
 		}
@@ -340,7 +349,7 @@ pub const particle_system = struct { // MARK: particle_system
 		particleCount -= 1;
 		particles[i] = particles[particleCount];
 		particlesLocal[i] = particlesLocal[particleCount];
-		isRemovingParticle[i] = false;
+		isRemovingParticle[particleCount] = false;
 	}
 
 	fn addParticle(typ: u32, particleTypeLocal: ParticleTypeLocal, particleType: ParticleType, pos: Vec3d, vel: Vec3f, collides: bool, properties: EmitterProperties) void {
