@@ -90,7 +90,7 @@ pub const particle_manager = struct { // MARK: particle_manager
 		}
 	}
 
-	pub fn finishParticles(zonElements: Assets.Assets.ZonHashMap) void {
+	pub fn finishParticles(zonElements: Assets.ZonHashMap) void {
 		var iterator = zonElements.iterator();
 		while (iterator.next()) |entry| {
 			const id = entry.key_ptr.*;
