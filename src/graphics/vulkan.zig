@@ -683,9 +683,9 @@ pub const Frame = struct { // MARK: Frame
 		self.commandArena.reset();
 		self.guiCommands = self.commandArena.createBuffer();
 		self.renderCommands = self.commandArena.createBuffer();
-		main.gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear, self.guiCommands);
 
 		self.guiCommands.beginRecording(0);
+		main.gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear, self.guiCommands);
 		self.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
 			.{
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
