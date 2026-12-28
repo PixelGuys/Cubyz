@@ -277,7 +277,9 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	gpu_performance_measuring.stopQuery(if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);
 
 	if (main.settings.launch_config.vulkanTestingMode) {
+		gpu_performance_measuring.startQuery(.clear, currentFrame.renderCommands);
 		worldFrameBuffer.bindAndClear(currentFrame.renderCommands, .{.clearColor = .{.clearColor = .{.float32 = .{skyColor[0], skyColor[1], skyColor[2], 1}}}, .clearDepth = .{.clearDepth = .{.depth = 1}}});
+		gpu_performance_measuring.stopQuery(currentFrame.renderCommands);
 	}
 
 	gpu_performance_measuring.startQuery(.skybox, if (main.settings.launch_config.vulkanTestingMode) currentFrame.renderCommands else undefined);

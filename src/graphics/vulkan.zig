@@ -683,6 +683,7 @@ pub const Frame = struct { // MARK: Frame
 		self.commandArena.reset();
 		self.guiCommands = self.commandArena.createBuffer();
 		self.renderCommands = self.commandArena.createBuffer();
+		main.gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear, self.guiCommands);
 
 		self.guiCommands.beginRecording(0);
 		self.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
@@ -709,6 +710,7 @@ pub const Frame = struct { // MARK: Frame
 			},
 			.renderArea = .{.extent = self.extent},
 		});
+		main.gui.windowlist.gpu_performance_measuring.stopQuery(self.guiCommands);
 		self.renderCommands.beginRecording(0);
 	}
 
