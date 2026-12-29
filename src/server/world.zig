@@ -378,6 +378,9 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 		const ch = ServerChunk.initAndIncreaseRefCount(pos);
 		ch.mutex.lock();
 		defer ch.mutex.unlock();
+		// Never persist generated fallback terrain, even if this region is
+		// evicted and a later read succeeds while the chunk is still live.
+		ch.storageUnavailable = region.loadError != null;
 		if (region.getChunk(
 			main.stackAllocator,
 			@as(usize, @intCast(pos.wx -% region.pos.wx))/pos.voxelSize/chunk.chunkSize,
@@ -386,7 +389,8 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 		)) |data| blk: { // Load chunk from file:
 			defer main.stackAllocator.free(data);
 			storage.chunk_compression.loadChunk(&ch.super, .server, data) catch {
-				std.log.err("Storage for chunk {} in region file at {} is corrupted", .{pos, region.pos});
+				ch.storageUnavailable = true;
+				std.log.err("Chunk {} in region {} is corrupted. Saving this chunk is disabled.", .{pos, region.pos});
 				break :blk;
 			};
 			ch.wasStored = true;
@@ -564,7 +568,10 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 		self.chunkUpdateQueue.deinit();
 		while (self.regionUpdateQueue.popFront()) |updateRequest| {
-			updateRequest.region.store();
+			updateRequest.region.store() catch |err| {
+				// The last reference will retry once during cache teardown.
+				std.log.err("Failed to flush region {}: {s}", .{updateRequest.region.pos, @errorName(err)});
+			};
 			updateRequest.region.decreaseRefCount();
 		}
 		self.regionUpdateQueue.deinit();
@@ -804,6 +811,13 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			RegenerateLODTask.schedule(pos, !hasSurfaceMaps);
 		}
 
+		// A failed disk write must not spin the regeneration loop or abandon
+		// running jobs. Retain the dirty references for normal tick retries.
+		var failedRegions: main.List(*storage.RegionFile) = .empty;
+		defer {
+			for (failedRegions.items) |region| self.queueRegionFileUpdateAndDecreaseRefCount(region);
+			failedRegions.deinit(main.stackAllocator);
+		}
 		self.mutex.lock();
 		defer self.mutex.unlock();
 		while (true) {
@@ -817,7 +831,12 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			while (self.regionUpdateQueue.popFront()) |updateRequest| {
 				self.mutex.unlock();
 				defer self.mutex.lock();
-				updateRequest.region.store();
+				updateRequest.region.store() catch |err| {
+					std.log.err("Failed to save regenerated region {}: {s}", .{updateRequest.region.pos, @errorName(err)});
+					failedRegions.append(main.stackAllocator, updateRequest.region);
+					main.heap.garbage_collection.syncPoint();
+					continue;
+				};
 				updateRequest.region.decreaseRefCount();
 				main.heap.garbage_collection.syncPoint();
 			}
@@ -827,6 +846,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			self.mutex.lock();
 			if (main.threadPool.queueSize() == 0 and self.chunkUpdateQueue.peekFront() == null and self.regionUpdateQueue.peekFront() == null) break;
 		}
+		if (failedRegions.items.len != 0) return error.RegionWriteFailed;
 		std.log.info("Finished LOD update.", .{});
 
 		self.biomeChecksum = newBiomeCheckSum;
@@ -1147,7 +1167,12 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		while (self.regionUpdateQueue.popFront()) |updateRequest| {
 			self.mutex.unlock();
 			defer self.mutex.lock();
-			updateRequest.region.store();
+			updateRequest.region.store() catch |err| {
+				std.log.err("Failed to save region {}: {s}. Retrying on a later tick.", .{updateRequest.region.pos, @errorName(err)});
+				// Keep the queue's reference while dirty. Don't spin on a full disk.
+				self.queueRegionFileUpdateAndDecreaseRefCount(updateRequest.region);
+				break;
+			};
 			updateRequest.region.decreaseRefCount();
 			if (updateRequest.milliTimeStamp -% insertionTime.toMilliseconds() >= 0) break;
 		}

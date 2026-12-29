@@ -431,6 +431,7 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 	wasChanged: bool = false,
 	generated: bool = false,
 	wasStored: bool = false,
+	storageUnavailable: bool = false,
 	shouldStoreNeighbors: bool = false,
 
 	mutex: main.utils.Mutex = .{},
@@ -471,6 +472,7 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 
 	pub fn setChanged(self: *ServerChunk) void {
 		self.mutex.assertLocked();
+		if (self.storageUnavailable) return;
 		if (!self.wasChanged) {
 			self.wasChanged = true;
 			self.increaseRefCount();
@@ -717,6 +719,7 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 	pub fn save(self: *ServerChunk, world: *main.server.ServerWorld) void {
 		self.mutex.lock();
 		defer self.mutex.unlock();
+		if (self.storageUnavailable) return;
 		if (self.shouldStoreNeighbors and self.super.pos.voxelSize == 1) {
 			// Store all the neighbor chunks as well:
 			self.mutex.unlock();
@@ -775,7 +778,11 @@ pub const ServerChunk = struct { // MARK: ServerChunk
 				@as(usize, @intCast(pos.wx -% region.pos.wx))/pos.voxelSize/chunkSize,
 				@as(usize, @intCast(pos.wy -% region.pos.wy))/pos.voxelSize/chunkSize,
 				@as(usize, @intCast(pos.wz -% region.pos.wz))/pos.voxelSize/chunkSize,
-			);
+			) catch |err| {
+				self.storageUnavailable = true;
+				std.log.err("Cannot save chunk {}: {s}. Preserving the unreadable region.", .{pos, @errorName(err)});
+				return;
+			};
 
 			self.wasChanged = false;
 			// Update the next lod chunk:
