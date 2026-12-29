@@ -16,7 +16,7 @@ const Vec3f = vec.Vec3f;
 const Vec4f = vec.Vec4f;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
-var lastTime: i16 = 0;
+var lastTime: ?i16 = null;
 var timeDifference: utils.TimeDifference = utils.TimeDifference{};
 
 pub var entities: main.utils.VirtualList(main.client.Entity, 1 << 20) = undefined;
@@ -42,6 +42,7 @@ pub fn clear() void {
 	}
 	entities.clearRetainingCapacity();
 	idMapping.clearRetainingCapacity();
+	lastTime = null;
 	timeDifference = utils.TimeDifference{};
 }
 
@@ -52,7 +53,7 @@ pub fn update() void {
 	var time: i16 = @truncate(main.timestamp().toMilliseconds() -% settings.entityLookback);
 	time -%= timeDifference.difference.load(.monotonic);
 	for (entities.items()) |*ent| {
-		ent.update(time, lastTime);
+		ent.update(time, lastTime orelse time);
 	}
 	lastTime = time;
 }
@@ -105,7 +106,7 @@ pub fn removeEntity(entity: main.entity.Entity) void {
 pub fn serverUpdate(time: i16, entityData: []main.entity.EntityNetworkData) void {
 	mutex.lock();
 	defer mutex.unlock();
-	timeDifference.addDataPoint(time);
+	if (timeDifference.addDataPoint(time)) lastTime = null;
 
 	for (entityData) |data| {
 		const pos = [_]f64{

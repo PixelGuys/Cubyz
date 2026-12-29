@@ -398,7 +398,7 @@ pub const ClientItemDropManager = struct { // MARK: ClientItemDropManager
 
 	super: ItemDropManager,
 
-	lastTime: i16,
+	lastTime: ?i16 = null,
 
 	timeDifference: utils.TimeDifference = .{},
 
@@ -411,11 +411,10 @@ pub const ClientItemDropManager = struct { // MARK: ClientItemDropManager
 	pub fn init(self: *ClientItemDropManager, allocator: NeverFailingAllocator) void {
 		std.debug.assert(instance == null); // Only one instance allowed.
 		instance = self;
-		self.* = .{
-			.super = undefined,
-			.lastTime = @as(i16, @truncate(main.timestamp().toMilliseconds())) -% settings.entityLookback,
-		};
+		self.* = .{.super = undefined};
 		self.super.init(allocator, null);
+		@memset(self.super.list.items(.pos), @splat(0));
+		@memset(self.super.list.items(.vel), @splat(0));
 		self.interpolation.init(
 			@ptrCast(self.super.list.items(.pos).ptr),
 			@ptrCast(self.super.list.items(.vel).ptr),
@@ -429,27 +428,28 @@ pub const ClientItemDropManager = struct { // MARK: ClientItemDropManager
 	}
 
 	pub fn readPosition(self: *ClientItemDropManager, time: i16, itemData: []ItemDropNetworkData) void {
-		self.timeDifference.addDataPoint(time);
-		var pos: [ItemDropManager.maxCapacity]Vec3d = undefined;
-		var vel: [ItemDropManager.maxCapacity]Vec3d = undefined;
-		for (itemData) |data| {
-			pos[data.index] = data.pos;
-			vel[data.index] = data.vel;
-		}
 		mutex.lock();
 		defer mutex.unlock();
-		self.interpolation.updatePosition(@ptrCast(&pos), @ptrCast(&vel), time); // TODO: Only update the ones we actually changed.
+		if (self.timeDifference.addDataPoint(time)) self.lastTime = null;
+		// A partial packet must preserve the previous sample for other drops.
+		const front = self.interpolation.frontIndex;
+		var pos = self.interpolation.lastPos[front];
+		var vel = self.interpolation.lastVel[front];
+		for (itemData) |data| {
+			const start = @as(usize, data.index)*4;
+			pos[start..][0..3].* = data.pos;
+			vel[start..][0..3].* = data.vel;
+		}
+		self.interpolation.updatePosition(&pos, &vel, time);
 	}
 
 	pub fn updateInterpolationData(self: *ClientItemDropManager) void {
 		self.super.processChanges();
+		mutex.lock();
+		defer mutex.unlock();
 		var time = @as(i16, @truncate(main.timestamp().toMilliseconds())) -% settings.entityLookback;
 		time -%= self.timeDifference.difference.load(.monotonic);
-		{
-			mutex.lock();
-			defer mutex.unlock();
-			self.interpolation.updateIndexed(time, self.lastTime, self.super.indices[0..self.super.size], 4);
-		}
+		self.interpolation.updateIndexed(time, self.lastTime orelse time, self.super.indices[0..self.super.size], 4, 3);
 		self.lastTime = time;
 	}
 

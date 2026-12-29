@@ -23,8 +23,8 @@ _interpolationVel: [6]f64 = undefined,
 width: f64,
 height: f64,
 
-pos: Vec3d = undefined,
-rot: Vec3f = undefined,
+pos: Vec3d,
+rot: Vec3f,
 
 id: main.entity.Entity,
 name: []const u8,
@@ -32,6 +32,8 @@ name: []const u8,
 pub fn init(self: *@This(), zon: ZonElement, allocator: NeverFailingAllocator) !void {
 	self.* = @This(){
 		.id = @fromBackingInt(zon.get(u32, "id") orelse std.math.maxInt(u32)),
+		.pos = zon.get(Vec3d, "position") orelse @splat(0),
+		.rot = zon.get(Vec3f, "rotation") orelse @splat(0),
 		.width = zon.get(f64, "width") orelse 1,
 		.height = zon.get(f64, "height") orelse 1,
 		.name = allocator.dupe(u8, zon.get([]const u8, "name") orelse ""),
@@ -44,7 +46,8 @@ pub fn init(self: *@This(), zon: ZonElement, allocator: NeverFailingAllocator) !
 		@floatCast(self.rot[1]),
 		@floatCast(self.rot[2]),
 	};
-	self._interpolationVel = @splat(0);
+	const velocity: Vec3d = zon.get(Vec3d, "velocity") orelse @splat(0);
+	self._interpolationVel = .{velocity[0], velocity[1], velocity[2], 0, 0, 0};
 	self.interpolatedValues.init(&self._interpolationPos, &self._interpolationVel);
 
 	if (zon.getChildOrNull("components")) |components| {

@@ -109,7 +109,7 @@ pub const User = struct { // MARK: User
 	innerPlayer: Entity = .{},
 	timeDifference: utils.TimeDifference = .{},
 	interpolation: utils.GenericInterpolation(3) = undefined,
-	lastTime: i16 = undefined,
+	lastTime: ?i16 = null,
 	lastSaveTime: std.Io.Timestamp = .fromNanoseconds(0),
 	name: []const u8 = "",
 	renderDistance: u16 = undefined,
@@ -521,7 +521,7 @@ pub const User = struct { // MARK: User
 		defer self.mutex.unlock();
 		var time = @as(i16, @truncate(main.timestamp().toMilliseconds())) -% main.settings.entityLookback;
 		time -%= self.timeDifference.difference.load(.monotonic);
-		self.interpolation.update(time, self.lastTime);
+		self.interpolation.update(time, self.lastTime orelse time);
 		self.lastTime = time;
 
 		const saveTime = main.timestamp();
@@ -549,7 +549,7 @@ pub const User = struct { // MARK: User
 		const rotation: [3]f32 = try reader.readVec(Vec3f);
 		self.player().rot = rotation;
 		const time = try reader.readInt(i16);
-		self.timeDifference.addDataPoint(time);
+		if (self.timeDifference.addDataPoint(time)) self.lastTime = null;
 		self.interpolation.updatePosition(&position, &velocity, time);
 	}
 
