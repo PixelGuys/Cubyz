@@ -44,6 +44,7 @@
 			.lazy = true,
 		},
 		.cubyz_large_assets = .{
+			.lazy = true,
 			.url = "https://github.com/PixelGuys/Cubyz-Assets/releases/download/0.3.6/assets.tar.gz",
 			.hash = "N-V-__8AABst_gbWhL_Rl--L4bUSOeu2484UhidGfW1DNlOJ",
 		},

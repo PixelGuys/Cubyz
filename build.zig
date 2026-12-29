@@ -174,14 +174,21 @@ pub fn build(b: *std.Build) !void {
 
 	const useLocalDeps = b.option(bool, "local", "Use local cubyz_deps") orelse false;
 
-	const largeAssets = b.dependency("cubyz_large_assets", .{});
+	// A local font-only installation can build without the optional soundtrack.
+	const localFonts = "zig-pkg/local-assets/fonts";
+	const fontOnly = if (std.Io.Dir.cwd().access(b.graph.io, localFonts ++ "/unscii-16-full.ttf", .{})) |_| true else |_| false;
+	options.addOption(bool, "fontOnly", fontOnly);
+	const fonts = if (fontOnly) b.path(localFonts) else blk: {
+		const largeAssets = b.lazyDependency("cubyz_large_assets", .{}) orelse return;
+		b.installDirectory(.{
+			.source_dir = largeAssets.path("music"),
+			.install_subdir = "assets/cubyz/music/",
+			.install_dir = .{.custom = ".."},
+		});
+		break :blk largeAssets.path("fonts");
+	};
 	b.installDirectory(.{
-		.source_dir = largeAssets.path("music"),
-		.install_subdir = "assets/cubyz/music/",
-		.install_dir = .{.custom = ".."},
-	});
-	b.installDirectory(.{
-		.source_dir = largeAssets.path("fonts"),
+		.source_dir = fonts,
 		.install_subdir = "assets/cubyz/fonts/",
 		.install_dir = .{.custom = ".."},
 	});

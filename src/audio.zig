@@ -69,6 +69,7 @@ const AudioData = struct {
 		defer main.stackAllocator.free(path2);
 		var err2: c_int = 0;
 		if (c.stb_vorbis_open_filename(path2.ptr, &err2, null)) |ogg_stream| return ogg_stream;
+		if (@import("build_options").fontOnly and std.mem.eql(u8, subPath, "music") and getStbVorbisError(err1) == .file_open_failure and getStbVorbisError(err2) == .file_open_failure) return null;
 		std.log.err("Couldn't handle or find audio file. ID: \"{s}\". Searched path: \"{s}\" (error: {any}) and \"{s}\" (error: {any})", .{id, path1, getStbVorbisError(err1), path2, getStbVorbisError(err2)});
 		return null;
 	}
