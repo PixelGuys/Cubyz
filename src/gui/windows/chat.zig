@@ -222,8 +222,8 @@ pub fn update() void {
 	while (fadeOutEnd < history.items.len and currentTime -% expirationTime.items[fadeOutEnd] >= 0) {
 		fadeOutEnd += 1;
 	}
-	if (hideInput != main.Window.grabbed) {
-		hideInput = main.Window.grabbed;
+	if (hideInput != main.window.grabbed) {
+		hideInput = main.window.grabbed;
 		refresh();
 	}
 	if (hideInput) {

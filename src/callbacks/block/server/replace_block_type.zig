@@ -3,13 +3,13 @@ const std = @import("std");
 const main = @import("main");
 const Block = main.blocks.Block;
 
-blockType: u16,
+const Data = struct { blockType: u16 };
 
-pub fn init(zon: main.ZonElement, creator: main.callbacks.Creator) ?*@This() {
+pub fn init(zon: main.ZonElement, creator: main.callbacks.Creator) ?*Data {
 	const replacedBlock = switch (creator) {
 		.block => |b| b,
 	};
-	const result = main.worldArena.create(@This());
+	const result = main.worldArena.create(Data);
 	const blockId = zon.get([]const u8, "block") orelse {
 		std.log.err("Missing field \"block\" for replace_block_type event", .{});
 		return null;
@@ -32,13 +32,13 @@ pub fn init(zon: main.ZonElement, creator: main.callbacks.Creator) ?*@This() {
 	return result;
 }
 
-pub fn run(self: *@This(), params: main.callbacks.ServerBlockCallback.Params) main.callbacks.Result {
+pub fn run(data: *Data, params: main.callbacks.ServerBlockCallback.Params) main.callbacks.Result {
 	const wx = params.chunk.super.pos.wx + params.blockPos.x;
 	const wy = params.chunk.super.pos.wy + params.blockPos.y;
 	const wz = params.chunk.super.pos.wz + params.blockPos.z;
 
 	const replacingBlock: Block = .{
-		.typ = self.blockType,
+		.typ = data.blockType,
 		.data = params.block.data,
 	};
 	_ = main.server.world.?.cmpxchgBlock(wx, wy, wz, params.block, replacingBlock, .{});

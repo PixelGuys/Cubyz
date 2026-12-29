@@ -685,6 +685,7 @@ pub const Frame = struct { // MARK: Frame
 		self.renderCommands = self.commandArena.createBuffer();
 
 		self.guiCommands.beginRecording(0);
+		main.gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear, self.guiCommands);
 		self.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
 			.{
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
@@ -703,12 +704,13 @@ pub const Frame = struct { // MARK: Frame
 				.{
 					.imageView = self.swapChainImageView,
 					.layout = c.VK_IMAGE_LAYOUT_ATTACHMENT_OPTIMAL,
-					.loadOp = .{.clearColor = .{.float32 = .{0.5, 1, 1, 1.0}}},
+					.loadOp = .dontCare,
 					.storeOp = .store,
 				},
 			},
 			.renderArea = .{.extent = self.extent},
 		});
+		main.gui.windowlist.gpu_performance_measuring.stopQuery(self.guiCommands);
 		self.renderCommands.beginRecording(0);
 	}
 
@@ -814,7 +816,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 			}
 			var width: i32 = undefined;
 			var height: i32 = undefined;
-			c.glfwGetFramebufferSize(main.Window.window, &width, &height);
+			c.glfwGetFramebufferSize(main.window.window, &width, &height);
 			return .{
 				.width = @min(self.capabilities.maxImageExtent.width, @max(self.capabilities.minImageExtent.width, @max(0, width))),
 				.height = @min(self.capabilities.maxImageExtent.height, @max(self.capabilities.minImageExtent.height, @max(0, height))),
@@ -1047,6 +1049,47 @@ pub const CommandArena = struct { // MARK: CommandArena
 	fn reset(self: *CommandArena) void {
 		checkResult(c.vkResetCommandPool(device, self.handle, c.VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT));
 		self.currentBuffer = 0;
+	}
+};
+
+pub const QueryPool = struct { // Mark: QueryPool
+	handle: c.VkQueryPool,
+	queryCount: u32,
+
+	const Type = enum(c.VkQueryType) {
+		occlusion = c.VK_QUERY_TYPE_OCCLUSION,
+		pipelineStatistics = c.VK_QUERY_TYPE_PIPELINE_STATISTICS,
+		timestamp = c.VK_QUERY_TYPE_TIMESTAMP,
+	};
+
+	pub fn init(count: u32, typ: Type) QueryPool {
+		var result: QueryPool = .{
+			.handle = undefined,
+			.queryCount = count,
+		};
+		const createInfo: c.VkQueryPoolCreateInfo = .{
+			.sType = c.VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO,
+			.queryType = @backingInt(typ),
+			.queryCount = count,
+		};
+		checkResult(c.vkCreateQueryPool(device, &createInfo, null, &result.handle));
+		return result;
+	}
+
+	pub fn deinit(self: QueryPool) void {
+		c.vkDestroyQueryPool(device, self.handle, null);
+	}
+
+	pub fn reset(self: QueryPool) void {
+		c.vkCmdResetQueryPool(upload.commandBuffer().handle, self.handle, 0, self.queryCount);
+	}
+
+	pub fn getResults(self: QueryPool, out: []u32, firstQuery: u32) void {
+		checkResult(c.vkGetQueryPoolResults(device, self.handle, firstQuery, @intCast(out.len), out.len*@sizeOf(u32), out.ptr, @sizeOf(u32), c.VK_QUERY_RESULT_WAIT_BIT));
+	}
+
+	pub fn writeTimestamp(self: QueryPool, commandBuffer: main.graphics.CommandBuffer, index: u32) void {
+		c.vkCmdWriteTimestamp2(commandBuffer.handle, c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, self.handle, index);
 	}
 };
 

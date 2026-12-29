@@ -1,0 +1,12 @@
+.{
+	.blueprints = .{
+		.{.id = "cubyz:tree/willow/trunk/extender/0"},
+		.{.id = "cubyz:tree/willow/trunk/extender/1"},
+		.{.id = "cubyz:tree/willow/trunk/extender/2", .chance = 0.5},
+	},
+	.children = .{
+		.brown = "cubyz:tree/willow/trunk",
+		.white = "cubyz:tree/willow/roots",
+		.red = "cubyz:tree/willow/deco",
+	},
+}

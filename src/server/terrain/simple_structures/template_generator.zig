@@ -4,8 +4,8 @@ const main = @import("main");
 const random = main.random;
 const ZonElement = main.ZonElement;
 const terrain = main.server.terrain;
-const CaveBiomeMapView = terrain.CaveBiomeMap.CaveBiomeMapView;
-const CaveMapView = terrain.CaveMap.CaveMapView;
+const CaveBiomeMapView = terrain.cave_biome_map.CaveBiomeMapView;
+const CaveMapView = terrain.cave_map.CaveMapView;
 const SimpleStructureModel = terrain.structures.SimpleStructureModel;
 const GenerationMode = SimpleStructureModel.GenerationMode;
 const vec = main.vec;
@@ -59,7 +59,7 @@ pub fn loadModels(parameters: ZonElement, result: *main.ListManaged(SimpleStruct
 
 	for (0..values.len) |i| {
 		for (0..keys.len) |j| {
-			template.put(keys[j], values[i][j]);
+			template.put(keys[j], values[i][j].clone(arena));
 		}
 		SimpleStructureModel.initModels(template, result) orelse return null;
 	}

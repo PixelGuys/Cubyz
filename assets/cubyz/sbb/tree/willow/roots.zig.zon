@@ -1,0 +1,8 @@
+.{
+	.blueprints = .{
+		.{.id = "cubyz:tree/willow/roots/0"},
+		.{.id = "cubyz:tree/willow/roots/1", .chance = 0.6},
+		.{.id = "cubyz:tree/willow/roots/2", .chance = 0.3},
+		.{.id = "cubyz:tree/willow/roots/3"},
+	},
+}

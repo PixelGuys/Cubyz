@@ -28,7 +28,7 @@ pub fn globalDeinit() void {
 pub fn render(guiComponent: *GuiComponent, currentFrame: *graphics.vulkan.Frame, pos: Vec2f) void {
 	const size = guiComponent.size() + Vec2f{cornerSize[0]*2, cornerSize[1]*2};
 
-	const windowSize = main.Window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
+	const windowSize = main.window.getWindowSize()/@as(Vec2f, @splat(gui.scale));
 	var renderPos = pos + Vec2f{offsetFromMouse, 0};
 	if (renderPos[0] + size[0] > windowSize[0]) {
 		renderPos = pos - Vec2f{size[0] + cornerSize[0]*2, 0};
