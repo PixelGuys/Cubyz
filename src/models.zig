@@ -809,6 +809,9 @@ pub fn deinit() void {
 }
 
 pub fn uploadModels() void {
+	if (quadSsbo) |_quadSsbo| {
+		_quadSsbo.deinit();
+	}
 	quadSsbo = graphics.SSBO.initStatic(QuadInfo, quads.items);
 	if (!main.settings.launch_config.vulkanTestingMode) {
 		quadSsbo.?.bind(4);
