@@ -529,7 +529,9 @@ pub fn clientMain() void { // MARK: clientMain()
 
 			graphics.vulkan.endRender();
 		} else {
-			io.sleep(.fromMilliseconds(16), .awake) catch {};
+			// Acquisition may have already waited longer than the retry interval.
+			const remaining = timestamp().durationTo(begin.addDuration(.fromMilliseconds(16)));
+			if (remaining.nanoseconds > 0) io.sleep(remaining, .awake) catch {};
 		}
 	}
 
