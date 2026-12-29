@@ -752,10 +752,6 @@ pub const ComputePipeline = struct { // MARK: ComputePipeline
 			c.vkDestroyDescriptorSetLayout(vulkan.device, self.descriptorSetLayout, null);
 		}
 	}
-
-	pub fn bind(self: ComputePipeline) void {
-		self.shader.bind();
-	}
 };
 
 pub fn init() void { // MARK: init()
