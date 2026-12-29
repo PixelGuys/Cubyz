@@ -420,28 +420,6 @@ pub const draw = struct { // MARK: draw
 		drawSlice(currentFrame, texture, .{pos[0] + dim[0] - widthSlice, pos[1] + dim[1] - heightSlice}, .{pos[0] + dim[0], pos[1] + dim[1]}, .{u[1], v[1]}, .{1, 1});
 	}
 
-	pub fn customShadedImageOpenGl(uniforms: anytype, _pos: Vec2f, _dim: Vec2f) void {
-		var pos = _pos;
-		var dim = _dim;
-		pos *= @splat(scale);
-		pos += translation;
-		dim *= @splat(scale);
-		pos = @floor(pos);
-		dim = @ceil(dim);
-
-		var viewport: [4]c_int = undefined;
-		c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
-		c.glUniform2f(uniforms.screen, @floatFromInt(viewport[2]), @floatFromInt(viewport[3]));
-		c.glUniform2f(uniforms.start, pos[0], pos[1]);
-		c.glUniform2f(uniforms.size, dim[0], dim[1]);
-		c.glUniform1i(uniforms.color, @bitCast(getColor()));
-		c.glUniform2f(uniforms.uvOffset, 0, 0);
-		c.glUniform2f(uniforms.uvDim, 1, 1);
-
-		rectVao.bind();
-		c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
-	}
-
 	pub fn customShadedImage(currentFrame: *vulkan.Frame, _uniforms: anytype, pipeline: Pipeline, _pos: Vec2f, _dim: Vec2f) void {
 		var pos = _pos;
 		var dim = _dim;
@@ -1309,10 +1287,6 @@ pub const VertexArray = struct { // MARK: VertexArray
 	pub fn deinit(self: VertexArray) void {
 		self.buffer.deferredDeinit();
 	}
-
-	pub fn bind(self: VertexArray) void {
-		c.glBindVertexArray(self.vao);
-	}
 };
 
 pub const SSBO = struct { // MARK: SSBO
@@ -1339,10 +1313,6 @@ pub const SSBO = struct { // MARK: SSBO
 
 	pub fn deinit(self: SSBO) void {
 		if (self.buffer) |buffer| buffer.deferredDeinit();
-	}
-
-	pub fn bind(self: SSBO, binding: c_uint) void {
-		c.glBindBufferBase(c.GL_SHADER_STORAGE_BUFFER, binding, self.bufferID);
 	}
 
 	pub fn bufferData(self: SSBO, comptime T: type, data: []const T) void {
@@ -1688,14 +1658,6 @@ pub const FrameBuffer = struct { // MARK: FrameBuffer
 		self.depthLayout = c.VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
 	}
 
-	pub fn clear(_: FrameBuffer, clearColor: Vec4f) void {
-		c.glDepthFunc(c.GL_LESS);
-		c.glDepthMask(c.GL_TRUE);
-		c.glDisable(c.GL_SCISSOR_TEST);
-		c.glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
-		c.glClear(c.GL_COLOR_BUFFER_BIT | c.GL_DEPTH_BUFFER_BIT);
-	}
-
 	const TextureBindingOptions = struct {
 		targetLayout: c.VkImageLayout = c.VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
 	};
@@ -1724,25 +1686,6 @@ pub const FrameBuffer = struct { // MARK: FrameBuffer
 				.subresourceRange = .{.aspectMask = c.VK_IMAGE_ASPECT_DEPTH_BIT, .levelCount = 1, .layerCount = c.VK_REMAINING_ARRAY_LAYERS},
 			},
 		})[0..if (self.hasDepthTexture) 2 else 1]});
-	}
-
-	pub fn bindTexture(self: *const FrameBuffer, target: c_uint) void {
-		c.glActiveTexture(target);
-		c.glBindTexture(c.GL_TEXTURE_2D, self.texture);
-	}
-
-	pub fn bindDepthTexture(self: *const FrameBuffer, target: c_uint) void {
-		std.debug.assert(self.hasDepthTexture);
-		c.glActiveTexture(target);
-		c.glBindTexture(c.GL_TEXTURE_2D, self.depthTexture);
-	}
-
-	pub fn bind(self: *const FrameBuffer) void {
-		c.glBindFramebuffer(c.GL_FRAMEBUFFER, self.frameBuffer);
-	}
-
-	pub fn unbind(_: *const FrameBuffer) void {
-		c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
 	}
 };
 
@@ -1858,10 +1801,6 @@ pub const TextureArray = struct { // MARK: TextureArray
 		self.vulkanImage.deferredDeinit();
 	}
 
-	pub fn bind(self: TextureArray) void {
-		c.glBindTexture(c.GL_TEXTURE_2D_ARRAY, self.textureID);
-	}
-
 	fn lodColorInterpolation(colors: [4]Color, alphaCorrection: bool) Color {
 		var r: [4]f32 = undefined;
 		var g: [4]f32 = undefined;
@@ -1951,15 +1890,6 @@ pub const Texture = struct { // MARK: Texture
 		self.vulkanImage.deferredDeinit();
 	}
 
-	pub fn bindTo(self: Texture, binding: u5) void {
-		c.glActiveTexture(@intCast(c.GL_TEXTURE0 + binding));
-		c.glBindTexture(c.GL_TEXTURE_2D, self.textureID);
-	}
-
-	pub fn bind(self: Texture) void {
-		c.glBindTexture(c.GL_TEXTURE_2D, self.textureID);
-	}
-
 	pub fn render(self: Texture, currentFrame: *vulkan.Frame, pos: Vec2f, dim: Vec2f) void {
 		draw.image(currentFrame, self, pos, dim);
 	}
@@ -1989,15 +1919,6 @@ pub const CubeMapTexture = struct { // MARK: CubeMapTexture
 
 	pub fn deinit(self: CubeMapTexture) void {
 		self.vulkanImage.deferredDeinit();
-	}
-
-	pub fn bindTo(self: CubeMapTexture, binding: u5) void {
-		c.glActiveTexture(@intCast(c.GL_TEXTURE0 + binding));
-		c.glBindTexture(c.GL_TEXTURE_CUBE_MAP, self.textureID);
-	}
-
-	pub fn bind(self: CubeMapTexture) void {
-		c.glBindTexture(c.GL_TEXTURE_CUBE_MAP, self.textureID);
 	}
 
 	pub fn faceNormal(face: usize) Vec3f {
@@ -2030,11 +1951,6 @@ pub const CubeMapTexture = struct { // MARK: CubeMapTexture
 			rights[i] = comptime vec.cross(faceNormal(i), faceUp(i));
 		}
 		return rights[face];
-	}
-
-	pub fn bindToFramebuffer(self: CubeMapTexture, fb: FrameBuffer, face: c_uint) void {
-		fb.bind();
-		c.glFramebufferTexture2D(c.GL_FRAMEBUFFER, c.GL_COLOR_ATTACHMENT0, @as(c_uint, c.GL_TEXTURE_CUBE_MAP_POSITIVE_X) + face, self.textureID, 0);
 	}
 };
 

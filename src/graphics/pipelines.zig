@@ -711,14 +711,6 @@ pub const Pipeline = struct { // MARK: Pipeline
 			c.vkDestroyDescriptorSetLayout(vulkan.device, self.descriptorSetLayout, null);
 		}
 	}
-
-	fn conditionalEnable(typ: c.GLenum, val: bool) void {
-		if (val) {
-			c.glEnable(typ);
-		} else {
-			c.glDisable(typ);
-		}
-	}
 };
 
 pub const ComputePipeline = struct { // MARK: ComputePipeline
