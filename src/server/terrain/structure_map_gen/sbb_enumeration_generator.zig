@@ -259,11 +259,11 @@ const BlueprintGenerator = struct {
 	blueprint: BlueprintIndex,
 
 	pub fn generate(self: *const BlueprintGenerator, chunk: *ServerChunk, _: terrain.cave_map.CaveMapView, _: terrain.cave_biome_map.CaveBiomeMapView) void {
-		if (chunk.super.pos.voxelSize != 1) return;
 		const relX = self.wx - chunk.super.pos.wx;
 		const relY = self.wy - chunk.super.pos.wy;
 		const relZ = self.wz - chunk.super.pos.wz;
 		self.blueprint.originalBlueprint().pasteInGeneration(.{relX +% 1, relY +% 1, relZ}, chunk, .{});
+		if (chunk.super.pos.voxelSize != 1) return;
 		if (signBlock.blockEntity()) |blockEntity| {
 			chunk.updateBlockIfDegradable(relX, relY, relZ, signBlock);
 			var reader: main.utils.BinaryReader = .init(self.blueprint.id());
