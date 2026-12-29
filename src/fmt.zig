@@ -1,7 +1,5 @@
 const std = @import("std");
 
-const main = @import("main");
-
 pub const FormatArg = union(enum) {
 	int: i128,
 	uint: u128,

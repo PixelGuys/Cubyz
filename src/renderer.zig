@@ -1,5 +1,4 @@
 const std = @import("std");
-const Atomic = std.atomic.Value;
 
 const blocks = @import("blocks.zig");
 const chunk = @import("chunk.zig");
@@ -14,7 +13,6 @@ const main = @import("main");
 const gpu_performance_measuring = main.gui.windowlist.gpu_performance_measuring;
 const crosshair = main.gui.windowlist.crosshair;
 const window = main.window;
-const models = @import("models.zig");
 const network = @import("network.zig");
 const settings = @import("settings.zig");
 const vec = @import("vec.zig");

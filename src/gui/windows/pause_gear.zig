@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const Texture = main.graphics.Texture;
 const Vec2f = main.vec.Vec2f;
@@ -10,7 +8,6 @@ const GuiWindow = gui.GuiWindow;
 const Button = @import("../components/Button.zig");
 const Label = GuiComponent.Label;
 const TextInput = GuiComponent.TextInput;
-const VerticalList = @import("../components/VerticalList.zig");
 
 pub var window: GuiWindow = GuiWindow{
 	.relativePosition = .{

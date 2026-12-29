@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const files = main.files;
 const settings = main.settings;
@@ -8,11 +6,7 @@ const Vec2f = main.vec.Vec2f;
 const gui = @import("../gui.zig");
 const GuiComponent = gui.GuiComponent;
 const GuiWindow = gui.GuiWindow;
-const Button = @import("../components/Button.zig");
-const CheckBox = @import("../components/CheckBox.zig");
 const Label = @import("../components/Label.zig");
-const VerticalList = @import("../components/VerticalList.zig");
-const HorizontalList = @import("../components/HorizontalList.zig");
 
 pub var window = GuiWindow{
 	.contentSize = Vec2f{128, 64},

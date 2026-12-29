@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const settings = main.settings;
 const Vec2f = main.vec.Vec2f;
@@ -7,10 +5,7 @@ const Vec2f = main.vec.Vec2f;
 const gui = @import("../gui.zig");
 const GuiComponent = gui.GuiComponent;
 const GuiWindow = gui.GuiWindow;
-const Button = @import("../components/Button.zig");
-const CheckBox = @import("../components/CheckBox.zig");
 const ContinuousSlider = @import("../components/ContinuousSlider.zig");
-const DiscreteSlider = @import("../components/DiscreteSlider.zig");
 const VerticalList = @import("../components/VerticalList.zig");
 
 pub var window = GuiWindow{

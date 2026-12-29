@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const graphics = main.graphics;
 const items = main.items;

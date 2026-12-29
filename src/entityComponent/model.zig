@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const chunk = main.chunk;
 const Entity = main.entity.Entity;
@@ -17,7 +15,6 @@ const Vec3f = vec.Vec3f;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 const EntityModel = main.entity_model.EntityModel;
 
-const c = @import("c");
 const Self = @This();
 
 pub var entityComponentID: main.entity.EntityComponentId = undefined;

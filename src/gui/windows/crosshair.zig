@@ -1,11 +1,7 @@
-const std = @import("std");
-
 const main = @import("main");
 const graphics = main.graphics;
 const Texture = graphics.Texture;
 const Vec2f = main.vec.Vec2f;
-
-const c = @import("c");
 
 const gui = @import("../gui.zig");
 const GuiWindow = gui.GuiWindow;

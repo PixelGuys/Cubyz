@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const chunk = main.chunk;
 const ServerChunk = chunk.ServerChunk;
@@ -24,8 +22,6 @@ const ServerWorld = main.server.ServerWorld;
 const items = main.items;
 const ItemStack = items.ItemStack;
 const random = main.random;
-
-const c = @import("c");
 
 const entityComponent = main.entityComponent;
 

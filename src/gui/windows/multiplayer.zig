@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const gui = main.gui;
 const GuiComponent = gui.GuiComponent;

@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const player = main.game.player;
 const ItemStack = main.items.ItemStack;

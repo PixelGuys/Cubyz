@@ -8,8 +8,6 @@ const gui = @import("../gui.zig");
 const GuiWindow = gui.GuiWindow;
 const Button = @import("../components/Button.zig");
 const CheckBox = @import("../components/CheckBox.zig");
-const HorizontalList = @import("../components/HorizontalList.zig");
-const Label = @import("../components/Label.zig");
 const VerticalList = @import("../components/VerticalList.zig");
 
 pub var window: GuiWindow = GuiWindow{

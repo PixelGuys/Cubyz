@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const Source = main.server.command.Source;
 const vec = main.vec;

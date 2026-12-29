@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const BlockPos = main.chunk.BlockPos;
 const ZonElement = main.ZonElement;

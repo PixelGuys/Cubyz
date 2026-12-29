@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const random = main.random;
 const Array2D = main.utils.Array2D;

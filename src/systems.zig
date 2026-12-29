@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const vec = main.vec;
 const Vec3d = vec.Vec3d;

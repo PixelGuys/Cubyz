@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const Degrees = main.rotation.Degrees;
 const Source = main.server.command.Source;

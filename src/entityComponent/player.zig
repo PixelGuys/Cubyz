@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const chunk = main.chunk;
 const Entity = main.entity.Entity;

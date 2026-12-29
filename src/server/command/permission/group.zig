@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const permission = main.server.permission;
 const Group = permission.Group;

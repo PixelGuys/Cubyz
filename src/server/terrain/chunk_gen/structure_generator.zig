@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const random = main.random;
 const ZonElement = main.ZonElement;

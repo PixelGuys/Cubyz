@@ -16,8 +16,6 @@ const Vec3f = vec.Vec3f;
 const Vec4f = vec.Vec4f;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
-const c = @import("c");
-
 interpolatedValues: utils.GenericInterpolation(6) = undefined,
 _interpolationPos: [6]f64 = undefined,
 _interpolationVel: [6]f64 = undefined,

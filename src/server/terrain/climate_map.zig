@@ -1,5 +1,4 @@
 const std = @import("std");
-const Atomic = std.atomic.Value;
 
 const main = @import("main");
 const Array2D = main.utils.Array2D;

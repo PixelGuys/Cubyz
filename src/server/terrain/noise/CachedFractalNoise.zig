@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const Array2D = main.utils.Array2D;
 const MapFragmentPosition = main.server.terrain.surface_map.MapFragmentPosition;

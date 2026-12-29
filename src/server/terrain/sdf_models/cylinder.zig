@@ -1,5 +1,3 @@
-const std = @import("std");
-
 const main = @import("main");
 const Array3D = main.utils.Array3D;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
