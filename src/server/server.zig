@@ -291,13 +291,11 @@ pub const User = struct { // MARK: User
 	}
 
 	var freeId: u32 = 0; // TODO: Use id provided by the ECS.
-	pub fn initPlayer(self: *User) void {
+	pub fn initPlayer(self: *User) !void {
 		self.id = @fromBackingInt(freeId);
 		freeId += 1;
 
-		world.?.loadPlayer(self) catch {
-			std.log.err("Error while loading player data of {s}. Discarding data.", .{self.name});
-		};
+		try world.?.loadPlayer(self);
 		if (main.entity.components.@"cubyz:model".server.get(self.id) == null) {
 			if (main.entity_model.playerEntityModels.items.len != 0) {
 				const defaultModel = main.entity_model.playerEntityModels.items[main.random.nextIntBounded(u32, &main.seed, @intCast(main.entity_model.playerEntityModels.items.len))];
@@ -801,15 +799,12 @@ pub fn stop(typ: StopType) void {
 }
 
 pub fn disconnect(user: *User) void { // MARK: disconnect()
-	if (!user.connected.load(.monotonic)) return;
+	if (!user.connected.swap(false, .acq_rel)) return;
 	removePlayer(user);
 	userDeinitList.pushBack(user);
-	user.connected.store(false, .monotonic);
 }
 
-pub fn removePlayer(user: *User) void { // MARK: removePlayer()
-	if (!user.connected.load(.monotonic)) return;
-
+fn removePlayer(user: *User) void { // MARK: removePlayer()
 	const foundUser = blk: {
 		userMutex.lock();
 		defer userMutex.unlock();
@@ -842,11 +837,6 @@ pub fn connect(user: *User) void {
 }
 
 pub fn connectInternal(user: *User) void {
-	user.initPlayer();
-	main.network.protocols.handshake.sendServerPlayerData(user.conn);
-	user.conn.handShakeState.store(.complete, .monotonic);
-
-	// TODO: addEntity(player);
 	const userList = getUserList(main.stackAllocator);
 	defer main.stackAllocator.free(userList);
 	// Check if a user with that account is already present
@@ -857,6 +847,22 @@ pub fn connectInternal(user: *User) void {
 				return;
 			}
 		}
+	}
+	// A duplicate must never acquire inventories or save over the active player.
+	user.initPlayer() catch |err| {
+		std.log.err("Could not load player {s}: {s}. Disconnecting without saving.", .{user.name, @errorName(err)});
+		user.conn.disconnect();
+		return;
+	};
+	main.network.protocols.handshake.sendServerPlayerData(user.conn);
+	// Publish the player before accepting chunk requests. Sending can disconnect
+	// the user, so do not hold userMutex while enqueueing the handshake.
+	{
+		userMutex.lock();
+		defer userMutex.unlock();
+		if (!user.connected.load(.acquire)) return;
+		users.append(user);
+		user.conn.handShakeState.store(.complete, .release);
 	}
 	// Let the other clients know about this new one.
 	{
@@ -886,10 +892,6 @@ pub fn connectInternal(user: *User) void {
 	main.network.protocols.entity.send(user.conn, initialList);
 	main.stackAllocator.free(initialList);
 	sendMessage("{s}§#ffff00 joined", .{user.name});
-
-	userMutex.lock();
-	users.append(user);
-	userMutex.unlock();
 }
 
 pub fn messageFrom(msg: []const u8, source: *User) void { // MARK: message

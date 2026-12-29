@@ -22,6 +22,33 @@ fn init(path: []const u8, loadedLocalPlayerIndex: usize) void {
 	nextPlayerIndex = .init(0);
 }
 
+pub fn readPlayerRecord(dir: main.files.Dir, path: []const u8) !ZonElement {
+	const zon = try dir.readToZonChecked(main.stackAllocator, path);
+	errdefer zon.deinit(main.stackAllocator);
+	if (zon != .object) return error.InvalidPlayerRecord;
+	// Legacy saves may omit inventories. Pre-authorized players may only have a key.
+	for ([_][]const u8{"name", "publicKey", "hand", "playerInventory"}) |field| {
+		if (zon.getChildOrNull(field)) |value| {
+			if (value.as([]const u8) == null) return error.InvalidPlayerRecord;
+		}
+	}
+	if (zon.getChildOrNull("blocked")) |value| {
+		if (value.as(bool) == null) return error.InvalidPlayerRecord;
+	}
+	if (zon.getChildOrNull("entity")) |entity| {
+		if (entity != .object) return error.InvalidPlayerRecord;
+		if (entity.getChildOrNull("components")) |components| {
+			if (components.as([]const u8) == null) return error.InvalidPlayerRecord;
+		}
+	}
+	return zon;
+}
+
+fn playerFileStem(name: []const u8) ?[]const u8 {
+	if (name.len <= ".zon".len or !std.mem.endsWith(u8, name, ".zon")) return null;
+	return name[0..name.len - ".zon".len];
+}
+
 pub fn loadPlayerLoginInfo(dir: main.files.Dir, path: []const u8, loadedLocalPlayerIndex: usize) !void {
 	init(path, loadedLocalPlayerIndex);
 
@@ -29,10 +56,8 @@ pub fn loadPlayerLoginInfo(dir: main.files.Dir, path: []const u8, loadedLocalPla
 	defer playerDir.close();
 	var iterator = playerDir.iterate();
 	while (try iterator.next(main.io)) |file| {
-		if (file.kind == .file and std.mem.endsWith(u8, file.name, ".zon")) {
-			const zon = try playerDir.readToZon(main.stackAllocator, file.name);
-			defer zon.deinit(main.stackAllocator);
-			const fileNameBase = file.name[0..std.mem.findScalar(u8, file.name, '.').?];
+		if (file.kind == .file) {
+			const fileNameBase = playerFileStem(file.name) orelse continue;
 			if (fileNameBase[0] == '0' and fileNameBase.len != 1) {
 				std.log.err("Player file {s} contains leading zeroes. Skipping.", .{file.name});
 				continue;
@@ -41,7 +66,9 @@ pub fn loadPlayerLoginInfo(dir: main.files.Dir, path: []const u8, loadedLocalPla
 				std.log.err("Couldn't parse player file {s}: {s} Skipping.", .{file.name, @errorName(err)});
 				continue;
 			};
-			_ = nextPlayerIndex.fetchMax(index + 1, .monotonic);
+			const zon = try readPlayerRecord(playerDir, file.name);
+			defer zon.deinit(main.stackAllocator);
+			_ = nextPlayerIndex.fetchMax(try std.math.add(usize, index, 1), .monotonic);
 			const blocked = zon.get(bool, "blocked") orelse false;
 			if (zon.get([]const u8, "publicKey")) |key| {
 				const keyType = key[0 .. std.mem.findScalar(u8, key, ':') orelse {
@@ -85,13 +112,14 @@ pub fn allocateNewIndex() usize {
 	return nextPlayerIndex.fetchAdd(1, .monotonic);
 }
 
-pub fn rebindKey(oldPublicKeyFromFile: ?[]const u8, oldNameFromFile: ?[]const u8, newKey: []const u8, index: usize) void {
+pub fn rebindKey(oldPublicKeyFromFile: ?[]const u8, oldNameFromFile: ?[]const u8, newKey: []const u8, index: usize) !void {
 	sync.threadContext.assertCorrectContext(.server);
 	mutex.lock();
 	defer mutex.unlock();
 	var blocked = false;
 	if (oldPublicKeyFromFile) |publicKey| {
-		blocked = playerDatabase.fetchRemove(publicKey).?.value.blocked;
+		const old = playerDatabase.fetchRemove(publicKey) orelse return error.InvalidPlayerRecord;
+		blocked = old.value.blocked;
 	} else {
 		removeOld: {
 			const nameEntry = main.stackAllocator.print("name:{s}", .{oldNameFromFile orelse break :removeOld});
@@ -147,12 +175,11 @@ fn saveBlocked(index: usize, value: bool) void {
 	const path = main.stackAllocator.print("saves/{s}/players/{}.zon", .{worldPath, index});
 	defer main.stackAllocator.free(path);
 
-	var zon: ZonElement = main.files.cubyzDir().readToZon(main.stackAllocator, path) catch .null;
+	const zon = readPlayerRecord(main.files.cubyzDir(), path) catch |err| {
+		std.log.err("Could not read player {} to update blocked state: {t}", .{index, err});
+		return;
+	};
 	defer zon.deinit(main.stackAllocator);
-	if (zon != .object) {
-		zon.deinit(main.stackAllocator);
-		zon = .initObject(main.stackAllocator);
-	}
 	zon.put("blocked", value);
 
 	main.files.cubyzDir().writeZon(path, zon) catch |err| {
@@ -229,4 +256,31 @@ test "lookupIndexDistinguishesKnownAndUnknownKeys" {
 
 	try std.testing.expectEqual(.added, add("ed25519:known"));
 	try std.testing.expectEqual(false, lookupIndex("ed25519:known").?.blocked);
+}
+
+test "player file names require a nonempty stem" {
+	try std.testing.expect(playerFileStem(".zon") == null);
+	try std.testing.expect(playerFileStem("0.zon.tmp0") == null);
+	try std.testing.expectEqualStrings("0", playerFileStem("0.zon").?);
+}
+
+test "player records preserve legacy names and reject invalid existing records" {
+	var tmp = std.testing.tmpDir(.{});
+	defer tmp.cleanup();
+	const dir = main.files.Dir.init(tmp.dir);
+	const path = "0.zon";
+	try std.testing.expectError(error.FileNotFound, readPlayerRecord(dir, path));
+	try dir.write(path, ".{.name = .legacy}");
+	const legacy = try readPlayerRecord(dir, path);
+	defer legacy.deinit(main.stackAllocator);
+	try std.testing.expectEqualStrings("legacy", legacy.get([]const u8, "name").?);
+	try dir.write(path, ".{.publicKey = \"example:abc\"}");
+	const authorized = try readPlayerRecord(dir, path);
+	defer authorized.deinit(main.stackAllocator);
+	try dir.write(path, "null");
+	try std.testing.expectError(error.InvalidPlayerRecord, readPlayerRecord(dir, path));
+	try dir.write(path, ".{.hand = 123}");
+	try std.testing.expectError(error.InvalidPlayerRecord, readPlayerRecord(dir, path));
+	try dir.write(path, ".{.entity = false}");
+	try std.testing.expectError(error.InvalidPlayerRecord, readPlayerRecord(dir, path));
 }

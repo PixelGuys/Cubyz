@@ -974,16 +974,13 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		const path = main.stackAllocator.print("saves/{s}/players/{}.zon", .{self.path, user.playerIndex});
 		defer main.stackAllocator.free(path);
 
-		const playerData = files.cubyzDir().readToZon(main.stackAllocator, path) catch .null;
+		const playerData = players.readPlayerRecord(files.cubyzDir(), path) catch |err| switch (err) {
+			error.FileNotFound => .null,
+			else => return err,
+		};
 		defer playerData.deinit(main.stackAllocator);
-		if (user.newKeyString) |userKey| {
-			const oldPublicKey = playerData.get([]const u8, "publicKey");
-			if (oldPublicKey == null or !std.mem.eql(u8, oldPublicKey.?, userKey)) {
-				players.rebindKey(oldPublicKey, playerData.get([]const u8, "name"), userKey, user.playerIndex);
-			}
-		}
 		const player = user.player();
-		const loadingError = player.loadFrom(user.id, playerData.getChild("entity"), .server, @floatFromInt(self.spawn));
+		try player.loadFrom(user.id, playerData.getChild("entity"), .server, @floatFromInt(self.spawn));
 
 		// override the name for players.
 		if (player.name) |name| {
@@ -991,31 +988,28 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 		player.name = main.globalAllocator.dupe(u8, user.name);
 
-		user.inventory = loadPlayerInventory(main.game.player.inventorySize, playerData.get([]const u8, "playerInventory") orelse "", .{.playerInventory = user.id}, path);
-		user.handInventory = loadPlayerInventory(1, playerData.get([]const u8, "hand") orelse "", .{.hand = user.id}, path);
+		// Disconnect saves only players with published inventories. Commit both
+		// together so a failure in the second one cannot overwrite the record.
+		const inventory = try loadPlayerInventory(main.game.player.inventorySize, playerData.get([]const u8, "playerInventory"), .{.playerInventory = user.id});
+		errdefer main.items.Inventory.server.destroyExternallyManagedInventory(inventory);
+		const hand = try loadPlayerInventory(1, playerData.get([]const u8, "hand"), .{.hand = user.id});
+		errdefer main.items.Inventory.server.destroyExternallyManagedInventory(hand);
 
+		if (user.newKeyString) |userKey| {
+			const oldPublicKey = playerData.get([]const u8, "publicKey");
+			if (oldPublicKey == null or !std.mem.eql(u8, oldPublicKey.?, userKey)) {
+				try players.rebindKey(oldPublicKey, playerData.get([]const u8, "name"), userKey, user.playerIndex);
+			}
+		}
+		user.inventory = inventory;
+		user.handInventory = hand;
 		user.spawnPos = playerData.get(Vec3d, "playerSpawnPos");
-
-		return loadingError;
 	}
 
-	fn loadPlayerInventory(size: usize, base64EncodedData: []const u8, source: main.items.Inventory.Source, playerDataFilePath: []const u8) main.items.Inventory.InventoryId {
-		const decodedSize = std.base64.url_safe.Decoder.calcSizeForSlice(base64EncodedData) catch |err| blk: {
-			std.log.err("Encountered incorrectly encoded inventory data ({s}) while loading data from file '{s}': '{s}'", .{@errorName(err), playerDataFilePath, base64EncodedData});
-			break :blk 0;
-		};
-
-		const bytes: []u8 = main.stackAllocator.alloc(u8, decodedSize);
-		defer main.stackAllocator.free(bytes);
-
-		var readerInput: []const u8 = bytes;
-
-		std.base64.url_safe.Decoder.decode(bytes, base64EncodedData) catch |err| {
-			std.log.err("Encountered incorrectly encoded inventory data ({s}) while loading data from file '{s}': '{s}'", .{@errorName(err), playerDataFilePath, base64EncodedData});
-			readerInput = "";
-		};
-		var reader: main.utils.BinaryReader = .init(readerInput);
-		return main.items.Inventory.server.createExternallyManagedInventory(size, source, &reader, .{});
+	fn loadPlayerInventory(size: usize, encoded: ?[]const u8, source: main.items.Inventory.Source) !main.items.Inventory.InventoryId {
+		const bytes = if (encoded) |data| try utils.fromBase64(main.stackAllocator, data) else null;
+		defer if (bytes) |data| main.stackAllocator.free(data);
+		return main.items.Inventory.server.createPlayerInventory(size, source, bytes);
 	}
 
 	fn savePlayerInventory(allocator: NeverFailingAllocator, inv: main.items.Inventory) []const u8 {
@@ -1032,13 +1026,11 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		const path = main.stackAllocator.print("saves/{s}/players/{}.zon", .{self.path, user.playerIndex});
 		defer main.stackAllocator.free(path);
 
-		var playerZon: ZonElement = files.cubyzDir().readToZon(main.stackAllocator, path) catch .null;
+		const playerZon = players.readPlayerRecord(files.cubyzDir(), path) catch |err| switch (err) {
+			error.FileNotFound => ZonElement.initObject(main.stackAllocator),
+			else => return err,
+		};
 		defer playerZon.deinit(main.stackAllocator);
-
-		if (playerZon != .object) {
-			playerZon.deinit(main.stackAllocator);
-			playerZon = ZonElement.initObject(main.stackAllocator);
-		}
 
 		playerZon.put("name", user.name);
 		if (user.newKeyString) |key| {
