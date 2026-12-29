@@ -520,7 +520,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.entityComponentPalette = try loadPalette(arena, path, "entity_component_palette", null);
 		errdefer self.entityComponentPalette.deinit();
 
-		const worldData = try dir.readToZon(arena, "world.zig.zon");
+		const worldData = try dir.readToZonChecked(arena, "world.zig.zon");
 		try self.loadWorldConfig(arena, dir, worldData);
 		try players.loadPlayerLoginInfo(dir, self.path, worldData.get(usize, "localPlayer") orelse 0);
 
@@ -546,10 +546,21 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 	pub fn loadPalette(allocator: NeverFailingAllocator, worldName: []const u8, paletteName: []const u8, firstEntry: ?[]const u8) !*Palette {
 		const path = main.stackAllocator.print("saves/{s}/{s}.zig.zon", .{worldName, paletteName});
 		defer main.stackAllocator.allocator.free(path);
-		const paletteZon = files.cubyzDir().readToZon(allocator, path) catch .null;
-		const palette = try main.assets.Palette.init(main.globalAllocator, paletteZon, firstEntry);
+		const palette = try readPalette(files.cubyzDir(), allocator, path, firstEntry);
 		std.log.info("Loaded {s} with {} entries.", .{paletteName, palette.size()});
 		return palette;
+	}
+
+	fn readPalette(dir: files.Dir, allocator: NeverFailingAllocator, path: []const u8, firstEntry: ?[]const u8) !*Palette {
+		// Only a missing file may initialize a new palette.
+		const paletteZon: ZonElement = if (dir.readToZonChecked(allocator, path)) |zon| blk: {
+			if (zon == .null) return error.InvalidPaletteFormat;
+			break :blk zon;
+		} else |err| switch (err) {
+			error.FileNotFound => .null,
+			else => return err,
+		};
+		return main.assets.Palette.init(main.globalAllocator, paletteZon, firstEntry);
 	}
 
 	pub fn deinit(self: *ServerWorld) void {
@@ -589,11 +600,42 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		main.globalAllocator.destroy(self);
 	}
 
+	fn migratePlayerFiles(arena: NeverFailingAllocator, dir: files.Dir) !void {
+		var playerDir = try dir.openIterableDir("players");
+		defer playerDir.close();
+		var fileNames: main.List([]const u8) = .empty;
+		var iterator = playerDir.iterate();
+		while (try iterator.next(main.io)) |file| {
+			if (file.kind == .file and std.mem.endsWith(u8, file.name, ".zon")) {
+				fileNames.append(arena, arena.dupe(u8, file.name));
+			}
+		}
+
+		// A legacy player can have a numeric name. Keep any already migrated
+		// slots and fill gaps without replacing another record, even on retry.
+		var next: usize = 0;
+		for (fileNames.items) |oldName| {
+			const stem = oldName[0..oldName.len - ".zon".len];
+			const index = std.fmt.parseInt(usize, stem, 10) catch fileNames.items.len;
+			if (index < fileNames.items.len and std.mem.eql(u8, oldName, arena.print("{}.zon", .{index}))) continue;
+
+			while (true) {
+				const newName = arena.print("{}.zon", .{next});
+				next += 1;
+				playerDir.dir.renamePreserve(oldName, playerDir.dir, newName, main.io) catch |err| switch (err) {
+					error.PathAlreadyExists => continue,
+					else => return err,
+				};
+				break;
+			}
+		}
+	}
+
 	pub fn loadWorldConfig(self: *ServerWorld, arena: NeverFailingAllocator, dir: main.files.Dir, worldData: ZonElement) !void { // MARK: loadWorldConfig
 		if ((worldData.get(u32, "version") orelse 0) == 2) { // TODO: #2458
 			std.log.info("Migrating old world with world version 2 to version 3", .{});
 
-			const gamerules = try dir.readToZon(arena, "gamerules.zig.zon");
+			const gamerules = try dir.readToZonChecked(arena, "gamerules.zig.zon");
 			const settings = ZonElement.initObject(arena);
 			settings.put("defaultGamemode", gamerules.getChild("default_gamemode"));
 			settings.put("allowCheats", gamerules.getChild("cheats"));
@@ -604,7 +646,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			});
 			worldData.put("settings", settings);
 
-			const generatorSettings = try dir.readToZon(arena, "generatorSettings.zig.zon");
+			const generatorSettings = try dir.readToZonChecked(arena, "generatorSettings.zig.zon");
 			worldData.put("generatorSettings", generatorSettings);
 
 			worldData.put("version", 3);
@@ -630,22 +672,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 
 		if ((worldData.get(u32, "version") orelse 0) == 4) { // TODO: #2458
 			std.log.info("Migrating old world with world version 4 to version 5", .{});
-			// Player file names are now numerical instead of based on the name.
-			var fileNames: main.List([]const u8) = .empty;
-			var playerDir = try dir.openIterableDir("players");
-			defer playerDir.close();
-			var iterator = playerDir.iterate();
-			while (try iterator.next(main.io)) |file| {
-				if (file.kind == .file and std.mem.endsWith(u8, file.name, ".zon")) {
-					fileNames.append(arena, arena.dupe(u8, file.name));
-				}
-			}
-
-			for (fileNames.items, 0..) |oldName, i| {
-				const newName = arena.print("{}.zon", .{i});
-				try playerDir.dir.rename(oldName, playerDir.dir, newName, main.io);
-			}
-
+			try migratePlayerFiles(arena, dir);
 			worldData.put("version", 5);
 			try dir.writeZon("world.zig.zon", worldData);
 		}
@@ -667,8 +694,9 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 	pub fn saveWorldConfig(self: *ServerWorld) !void {
 		const path = main.stackAllocator.print("saves/{s}/world.zig.zon", .{self.path});
 		defer main.stackAllocator.free(path);
-		const worldData = try files.cubyzDir().readToZon(main.stackAllocator, path);
+		const worldData = try files.cubyzDir().readToZonChecked(main.stackAllocator, path);
 		defer worldData.deinit(main.stackAllocator);
+		if (worldData.get(u32, "version") != worldDataVersion) return error.InvalidWorld;
 		worldData.put("version", worldDataVersion);
 		worldData.put("doGameTimeCycle", self.doGameTimeCycle);
 		worldData.put("gameTime", self.gameTime);
@@ -1355,3 +1383,37 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		self.mutex.unlock();
 	}
 };
+
+test "only a missing palette may use defaults" {
+	var tmp = std.testing.tmpDir(.{});
+	defer tmp.cleanup();
+	const dir = files.Dir.init(tmp.dir);
+	const arena = main.stackAllocator.createArena();
+	defer main.stackAllocator.destroyArena(arena);
+	const path = "palette.zig.zon";
+	const palette = try ServerWorld.readPalette(dir, arena, path, "cubyz:air");
+	defer palette.deinit();
+	try std.testing.expectEqual(@as(usize, 1), palette.size());
+
+	try dir.write(path, "null");
+	try std.testing.expectError(error.InvalidPaletteFormat, ServerWorld.readPalette(dir, arena, path, "cubyz:air"));
+	try dir.write(path, ".{\"cubyz:stone\"}");
+	try std.testing.expectError(error.FirstItemMismatch, ServerWorld.readPalette(dir, arena, path, "cubyz:air"));
+}
+
+test "version 4 migration preserves numeric player files and can resume" {
+	var tmp = std.testing.tmpDir(.{});
+	defer tmp.cleanup();
+	const dir = files.Dir.init(tmp.dir);
+	const arena = main.stackAllocator.createArena();
+	defer main.stackAllocator.destroyArena(arena);
+	try dir.makePath("players");
+	try dir.write("players/Alice.zon", "Alice");
+	try dir.write("players/0.zon", "original");
+	try dir.write("players/2.zon", "previously migrated");
+	try ServerWorld.migratePlayerFiles(arena, dir);
+	try ServerWorld.migratePlayerFiles(arena, dir);
+	try std.testing.expectEqualStrings("original", try dir.read(arena, "players/0.zon"));
+	try std.testing.expectEqualStrings("Alice", try dir.read(arena, "players/1.zon"));
+	try std.testing.expectEqualStrings("previously migrated", try dir.read(arena, "players/2.zon"));
+}

@@ -459,13 +459,14 @@ pub const Palette = struct { // MARK: Palette
 			.array, .null => try loadFromZon(allocator, zon),
 			else => return error.InvalidPaletteFormat,
 		};
+		errdefer self.deinit();
 
 		if (firstElement) |elem| {
 			if (self.palette.items.len == 0) {
 				self.palette.append(allocator, allocator.dupe(u8, elem));
 			}
 			if (!std.mem.eql(u8, self.palette.items[0], elem)) {
-				return error.FistItemMismatch;
+				return error.FirstItemMismatch;
 			}
 		}
 		return self;
