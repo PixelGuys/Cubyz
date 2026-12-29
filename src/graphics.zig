@@ -1542,7 +1542,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 		pub fn unmapRange(self: *Self, range: []Entry, allocation: SubAllocation) void {
 			if (range.len == 0) return;
 			std.debug.assert(std.meta.eql(self.stagingBuffer.?.mapping, std.mem.sliceAsBytes(range)));
-			self.ssbo.buffer.?.uploadAndDestroyStaging(self.stagingBuffer.?, @as(usize, allocation.start)*@sizeOf(Entry));
+			self.ssbo.buffer.?.uploadStaged(self.stagingBuffer.?, @as(usize, allocation.start)*@sizeOf(Entry));
 			self.stagingBuffer = null;
 		}
 

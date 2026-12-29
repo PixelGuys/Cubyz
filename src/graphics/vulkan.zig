@@ -192,8 +192,8 @@ pub fn init(window: ?*c.GLFWwindow) !void {
 
 pub fn deinit() void {
 	gpu_garbage_collection.deinit();
-	gpu_allocator.deinit();
 	upload.deinit();
+	gpu_allocator.deinit();
 	SwapChain.globalDeinit();
 	c.vkDestroyDevice(device, null);
 	c.vkDestroySurfaceKHR(instance, surface, null);
@@ -608,6 +608,7 @@ pub const upload = struct { // MARK: upload
 	// so beginRender has waited for the previous user's frame fence before reuse.
 	const frameCount = frames.len + 1;
 	var pools: [frameCount]CommandArena = undefined;
+	var staging: [frameCount]Buffer.StagingArena = @splat(.{});
 	var activePool: usize = 0;
 
 	fn init() void {
@@ -617,6 +618,7 @@ pub const upload = struct { // MARK: upload
 
 	fn deinit() void {
 		for (&pools) |*pool| pool.deinit();
+		for (&staging) |*arena| arena.deinit();
 	}
 
 	fn beginRecording() void {
@@ -625,12 +627,14 @@ pub const upload = struct { // MARK: upload
 	}
 
 	pub fn commandBuffer() main.graphics.CommandBuffer {
+		Buffer.flushUploads();
 		return commands;
 	}
 
 	fn changeFrame() void {
 		activePool = (activePool + 1)%frameCount;
 		pools[activePool].reset();
+		staging[activePool].reset();
 		beginRecording();
 	}
 };
@@ -707,6 +711,7 @@ pub const Frame = struct { // MARK: Frame
 		guiRenderingEnded: bool = false,
 	};
 	pub fn endRender(self: Frame, options: EndRenderOptions) void {
+		Buffer.flushUploads();
 		upload.commands.endRecording();
 		self.renderCommands.endRecording();
 		if (!options.guiRenderingEnded) self.guiCommands.endRendering();
@@ -1147,50 +1152,144 @@ pub const Buffer = struct { // MARK: Buffer
 		if (data.len == 0) return;
 		const staging = createStagingBuffer(data.len, .{});
 		@memcpy(staging.mapping, data);
-		self.uploadAndDestroyStaging(staging, offset);
+		self.uploadStaged(staging, offset);
 	}
 
 	pub const Staging = struct {
 		buffer: Buffer,
 		mapping: []u8,
+		offset: usize = 0,
+
+		fn flush(self: Staging) void {
+			checkResult(c.vmaFlushAllocation(gpu_allocator.handle, self.buffer.allocation, self.offset, self.mapping.len));
+		}
+
+		fn deinit(self: Staging) void {
+			c.vmaUnmapMemory(gpu_allocator.handle, self.buffer.allocation);
+			self.buffer.privateDeinit();
+		}
+	};
+
+	/// Each upload pool owns its mapped pages until the corresponding frame completes.
+	const StagingArena = struct {
+		const pageSize = 1024*1024;
+		pages: main.List(Staging) = .empty,
+		used: usize = 0,
+
+		fn deinit(self: *StagingArena) void {
+			for (self.pages.items) |page| page.deinit();
+			self.pages.deinit(main.globalAllocator);
+		}
+
+		fn reset(self: *StagingArena) void {
+			// Retain one normal page, not the peak allocation from loading a world.
+			while (self.pages.items.len > 1) self.pages.pop().deinit();
+			if (self.pages.items.len == 1 and self.pages.items[0].mapping.len > pageSize) self.pages.pop().deinit();
+			self.used = 0;
+		}
+
+		fn tryAlloc(self: *StagingArena, page: Staging, len: usize, alignment: usize) ?Staging {
+			const offset = std.mem.alignForward(usize, self.used, alignment);
+			if (offset > page.mapping.len or len > page.mapping.len - offset) return null;
+			if (@intFromPtr(page.mapping.ptr)%alignment != 0) return null;
+			self.used = offset + len;
+			return .{.buffer = page.buffer, .mapping = page.mapping[offset..self.used], .offset = offset};
+		}
+
+		fn alloc(self: *StagingArena, len: usize, alignment: usize) Staging {
+			if (self.pages.items.len != 0) {
+				const page = self.pages.items[self.pages.items.len - 1];
+				if (self.tryAlloc(page, len, alignment)) |slice| return slice;
+			}
+
+			const capacity = @max(pageSize, len);
+			const buffer: Buffer = .init(capacity, .{.usage = c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT, .hostAccessible = true, .alignment = alignment});
+			var gpuMemory: ?*anyopaque = undefined;
+			checkResult(c.vmaMapMemory(gpu_allocator.handle, buffer.allocation, &gpuMemory));
+			const mapping = @as([*]u8, @ptrCast(gpuMemory.?))[0..capacity];
+			self.pages.append(main.globalAllocator, .{.buffer = buffer, .mapping = mapping});
+			self.used = len;
+			return .{.buffer = buffer, .mapping = mapping[0..len]};
+		}
 	};
 
 	pub fn createStagingBuffer(len: usize, options: struct { alignment: usize = 0 }) Staging {
-		const stagingBuffer: Buffer = .init(len, .{.usage = c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT, .hostAccessible = true, .alignment = options.alignment});
-		var gpuMemory: ?*anyopaque = undefined;
-		checkResult(c.vmaMapMemory(gpu_allocator.handle, stagingBuffer.allocation, &gpuMemory));
-		return .{
-			.buffer = stagingBuffer,
-			.mapping = @as([*]u8, @ptrCast(gpuMemory.?))[0..len],
-		};
+		// Separate flush ranges even when an earlier submission still reads this page.
+		const atomSize: usize = @intCast(deviceProperties.v10.limits.nonCoherentAtomSize);
+		return upload.staging[upload.activePool].alloc(len, @max(16, options.alignment, atomSize));
 	}
 
-	pub fn uploadAndDestroyStaging(self: Buffer, staging: Staging, offset: usize) void {
-		checkResult(c.vmaFlushAllocation(gpu_allocator.handle, staging.buffer.allocation, 0, staging.mapping.len));
-		c.vmaUnmapMemory(gpu_allocator.handle, staging.buffer.allocation);
-		// A reused range may still be read or written by an earlier submission.
-		upload.commands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
-			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-			.srcStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-			.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
-			.dstStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
-			.dstAccessMask = c.VK_ACCESS_2_TRANSFER_WRITE_BIT,
-			.buffer = self.handle,
-			.offset = offset,
-			.size = staging.mapping.len,
-		}}});
-		upload.commands.copyBuffer(self, offset, staging.buffer, 0, staging.mapping.len);
-		staging.buffer.deferredDeinit();
-		upload.commands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
-			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-			.srcStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
-			.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
-			.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-			.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT | c.VK_ACCESS_2_MEMORY_WRITE_BIT,
-			.buffer = self.handle,
-			.offset = offset,
-			.size = staging.mapping.len,
-		}}});
+	const Upload = struct {
+		source: Staging,
+		dest: Buffer,
+		offset: usize,
+
+		fn overlaps(self: Upload, other: Upload) bool {
+			return self.dest.handle == other.dest.handle and self.offset < other.offset + other.source.mapping.len and other.offset < self.offset + self.source.mapping.len;
+		}
+	};
+	var pending: [64]Upload = undefined;
+	var pendingCount: usize = 0;
+
+	test "staging slices respect alignment and overlapping destinations split batches" {
+		var bytes: [128]u8 align(64) = undefined;
+		const buffer = std.mem.zeroes(Buffer);
+		const page: Staging = .{.buffer = buffer, .mapping = &bytes};
+		var arena: StagingArena = .{};
+		const first = arena.tryAlloc(page, 3, 64).?;
+		try std.testing.expect(arena.tryAlloc(page, 65, 64) == null);
+		const second = arena.tryAlloc(page, 64, 64).?;
+		try std.testing.expect(first.offset == 0 and second.offset == 64);
+		try std.testing.expect(arena.tryAlloc(page, 1, 64) == null);
+
+		const a: Upload = .{.source = first, .dest = buffer, .offset = 0};
+		const b: Upload = .{.source = second, .dest = buffer, .offset = 3};
+		try std.testing.expect(!a.overlaps(b) and !b.overlaps(a));
+		try std.testing.expect(a.overlaps(.{.source = second, .dest = buffer, .offset = 2}));
+	}
+
+	pub fn uploadStaged(self: Buffer, staging: Staging, offset: usize) void {
+		staging.flush();
+		const copy: Upload = .{.source = staging, .dest = self, .offset = offset};
+		// A second write to the same range needs an intervening dependency.
+		for (pending[0..pendingCount]) |previous| {
+			if (previous.overlaps(copy)) {
+				flushUploads();
+				break;
+			}
+		}
+		pending[pendingCount] = copy;
+		pendingCount += 1;
+		if (pendingCount == pending.len) flushUploads();
+	}
+
+	/// Batch consecutive independent copies before recording other upload commands.
+	fn flushUploads() void {
+		if (pendingCount == 0) return;
+		var barriers: [pending.len]c.VkBufferMemoryBarrier2 = undefined;
+		const batch = barriers[0..pendingCount];
+		for (batch, pending[0..pendingCount]) |*barrier, copy| {
+			barrier.* = .{
+				.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+				.srcStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+				.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
+				.dstStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
+				.dstAccessMask = c.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+				.buffer = copy.dest.handle,
+				.offset = copy.offset,
+				.size = copy.source.mapping.len,
+			};
+		}
+		upload.commands.pipelineBarrier(.{.bufferMemoryBarriers = batch});
+		for (batch, pending[0..pendingCount]) |*barrier, copy| {
+			upload.commands.copyBuffer(copy.dest, copy.offset, copy.source.buffer, copy.source.offset, copy.source.mapping.len);
+			barrier.srcStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT;
+			barrier.srcAccessMask = c.VK_ACCESS_2_TRANSFER_WRITE_BIT;
+			barrier.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+			barrier.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT | c.VK_ACCESS_2_MEMORY_WRITE_BIT;
+		}
+		upload.commands.pipelineBarrier(.{.bufferMemoryBarriers = batch});
+		pendingCount = 0;
 	}
 };
 
@@ -1375,34 +1474,33 @@ pub const Image = struct { // MARK: Image
 		if (data.len == 0) return;
 		const staging = Buffer.createStagingBuffer(data.len, .{});
 		@memcpy(staging.mapping, data);
+		var regions = [_]c.VkBufferImageCopy2{.{
+			.sType = c.VK_STRUCTURE_TYPE_BUFFER_IMAGE_COPY_2,
+			.imageSubresource = .{
+				.aspectMask = @backingInt(config.aspect),
+				.mipLevel = config.mipLevel,
+				.baseArrayLayer = config.arrayLayer,
+				.layerCount = 1,
+			},
+			.imageOffset = config.imageOffset,
+			.imageExtent = config.imageExtent,
+		}};
 		self.uploadStaged(staging, .{
 			.preserveContents = config.preserveContents,
 			.range = .{.aspectMask = @backingInt(config.aspect), .baseMipLevel = config.mipLevel, .levelCount = 1, .baseArrayLayer = config.arrayLayer, .layerCount = 1},
-			.regions = &.{.{
-				.sType = c.VK_STRUCTURE_TYPE_BUFFER_IMAGE_COPY_2,
-				.imageSubresource = .{
-					.aspectMask = @backingInt(config.aspect),
-					.mipLevel = config.mipLevel,
-					.baseArrayLayer = config.arrayLayer,
-					.layerCount = 1,
-				},
-				.imageOffset = config.imageOffset,
-				.imageExtent = config.imageExtent,
-			}},
+			.regions = &regions,
 		});
 	}
 
-	/// Consumes the staging allocation. The command buffer records the regions
-	/// immediately, but the GPU must retain the source buffer until completion.
+	/// Region offsets are relative to the staging slice and consumed by this call.
 	pub fn uploadStaged(self: Image, staging: Buffer.Staging, config: struct {
 		range: c.VkImageSubresourceRange,
-		regions: []const c.VkBufferImageCopy2,
+		regions: []c.VkBufferImageCopy2,
 		preserveContents: bool = false,
 	}) void {
-		defer staging.buffer.deferredDeinit();
-		checkResult(c.vmaFlushAllocation(gpu_allocator.handle, staging.buffer.allocation, 0, staging.mapping.len));
-		c.vmaUnmapMemory(gpu_allocator.handle, staging.buffer.allocation);
-		upload.commands.pipelineBarrier(.{.imageMemoryBarriers = &.{
+		staging.flush();
+		for (config.regions) |*region| region.bufferOffset += staging.offset;
+		upload.commandBuffer().pipelineBarrier(.{.imageMemoryBarriers = &.{
 			.{
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
 				.srcStageMask = if (config.preserveContents) c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT else c.VK_PIPELINE_STAGE_2_NONE,
@@ -1432,7 +1530,7 @@ pub const Image = struct { // MARK: Image
 	}
 
 	pub fn uploadImage(dest: Image, source: Image) void {
-		upload.commands.pipelineBarrier(.{.imageMemoryBarriers = &.{
+		upload.commandBuffer().pipelineBarrier(.{.imageMemoryBarriers = &.{
 			.{
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
 				.srcStageMask = c.VK_PIPELINE_STAGE_2_NONE,
