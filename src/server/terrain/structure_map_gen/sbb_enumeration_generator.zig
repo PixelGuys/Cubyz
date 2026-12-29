@@ -169,7 +169,7 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 				if (relZ < -32 or relZ >= size + 32) break :blk;
 
 				const signRow = wpy & 1023 == 0;
-				if(startZ == 256) {
+				if (startZ == 256) {
 					var blueprints: main.ListManaged(BlueprintIndex) = .init(main.stackAllocator);
 					defer blueprints.deinit();
 					var pastSbbs: main.ListManaged(*const StructureBuildingBlock) = .init(main.stackAllocator);
