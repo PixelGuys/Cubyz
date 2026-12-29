@@ -1,7 +1,5 @@
 const std = @import("std");
 
-const build_options = @import("build_options");
-
 const main = @import("main");
 const Array2D = main.utils.Array2D;
 const random = main.random;
@@ -17,8 +15,6 @@ const Vec2f = vec.Vec2f;
 
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
-// Generates the climate map using a fluidynamics simulation, with a circular heat distribution.
-
 pub const id = "cubyz:noise_based_voronoi";
 
 pub fn init(parameters: ZonElement) void {
@@ -26,28 +22,10 @@ pub fn init(parameters: ZonElement) void {
 }
 
 pub fn generateMapFragment(map: *ClimateMapFragment, worldSeed: u64) void {
-	var seed: u64 = worldSeed;
-
-	const generator = GenerationStructure.init(main.stackAllocator, map.pos.wx, map.pos.wy, ClimateMapFragment.mapSize, ClimateMapFragment.mapSize, terrain.biomes.byTypeBiomes, seed);
+	const generator = GenerationStructure.init(main.stackAllocator, map.pos.wx, map.pos.wy, ClimateMapFragment.mapSize, ClimateMapFragment.mapSize, terrain.biomes.byTypeBiomes, worldSeed);
 	defer generator.deinit(main.stackAllocator);
 
 	generator.toMap(map, worldSeed);
-
-	// TODO: Remove debug image:
-	if (!build_options.isTaggedRelease) {
-		const image = main.graphics.Image.init(main.stackAllocator, @intCast(map.map.len), @intCast(map.map[0].len));
-		defer image.deinit(main.stackAllocator);
-		var x: u31 = 0;
-		while (x < map.map.len) : (x += 1) {
-			var y: u31 = 0;
-			while (y < map.map[0].len) : (y += 1) {
-				const bp = map.map[x][y];
-				seed = std.hash.Adler32.hash(bp.biome.id) ^ 4371741;
-				image.setRGB(x, y, @bitCast(0xff000000 | main.random.nextInt(u32, &seed)));
-			}
-		}
-		image.exportToFile("test.png") catch {};
-	}
 }
 
 const BiomePoint = struct {
