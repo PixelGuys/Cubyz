@@ -49,19 +49,7 @@ layout(std430, binding = 3) buffer _faceData
 	FaceData faceData[];
 };
 
-struct QuadInfo {
-	vec3 normal;
-	float corners[4][3];
-	vec2 cornerUV[4];
-	uint textureSlot;
-	int opaqueInLod;
-	int _pad2[2]; // This padding exists to sidestep MoltenVK bug. Issue #3826
-};
-
-layout(std430, binding = 4) buffer _quads
-{
-	QuadInfo quads[];
-};
+#include "quad_info.glsl"
 
 layout(std430, binding = 10) buffer _lightData
 {
@@ -120,6 +108,7 @@ void main() {
 	gl_Position = projectionMatrix*mvPos;
 	mvVertexPos = mvPos.xyz;
 	distanceForLodCheck = length(mvPos.xyz) + voxelSize;
-	uv = quads[quadIndex].cornerUV[vertexID]*voxelSize;
+	uv = quads[quadIndex].cornerUV[vertexID];
+	if(quads[quadIndex].preserveUV == 0u) uv *= float(voxelSize);
 	opaqueInLod = quads[quadIndex].opaqueInLod;
 }

@@ -39,19 +39,7 @@ layout(std430, binding = 6) buffer _modelInfo
 	uint modelInfo[];
 };
 
-struct QuadInfo {
-	vec3 normal;
-	float corners[4][3];
-	vec2 cornerUV[4];
-	uint textureSlot;
-	int opaqueInLod;
-	int _pad2[2]; // This padding exists to sidestep MoltenVK bug. Issue #3826
-};
-
-layout(std430, binding = 4) buffer _quads
-{
-	QuadInfo quads[];
-};
+#include "quad_info.glsl"
 
 const int[24] positions = int[24](
 	0x010,

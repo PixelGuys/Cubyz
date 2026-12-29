@@ -23,6 +23,8 @@ pub const QuadInfo = extern struct {
 	cornerUV: [4][2]f32 align(8),
 	textureSlot: u32,
 	opaqueInLod: u32 = 0,
+	// Cropped texture masks must cover the quad once, even in coarse chunks.
+	preserveUV: u32 = 0,
 
 	pub fn normalVec(self: QuadInfo) Vec3f {
 		return self.normal;
@@ -30,10 +32,13 @@ pub const QuadInfo = extern struct {
 	pub fn cornerVec(self: QuadInfo, i: usize) Vec3f {
 		return self.corners[i];
 	}
-	pub fn cornerUvVec(self: QuadInfo, i: usize) Vec2f {
-		return self.cornerUV[i];
-	}
 };
+
+comptime {
+	// Match the std430 array in quad_info.glsl.
+	std.debug.assert(@offsetOf(QuadInfo, "preserveUV") == 104);
+	std.debug.assert(@sizeOf(QuadInfo) == 112);
+}
 
 const LightSample = struct {
 	weights: [4]u16,

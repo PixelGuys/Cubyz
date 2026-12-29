@@ -25,19 +25,7 @@ layout(push_constant, std430) uniform _ {
 };
 #endif
 
-struct QuadInfo {
-	vec3 normal;
-	float corners[4][3];
-	vec2 cornerUV[4];
-	uint textureSlot;
-	int opaqueInLod;
-	int _pad2[2]; // This padding exists to sidestep MoltenVK bug. Issue #3826
-};
-
-layout(std430, binding = 4) buffer _quads
-{
-	QuadInfo quads[];
-};
+#include "quad_info.glsl"
 
 void main() {
 	int faceID = gl_VertexIndex >> 2;

@@ -120,9 +120,19 @@ fn rotateQuad(originalCorners: [4]Vec2f, pattern: Pattern, min: f32, max: f32, s
 		.cornerUV = .{originalCorners[0], originalCorners[1], originalCorners[2], originalCorners[3]},
 		.normal = @as(Vec3f, @floatFromInt(side.relPos())),
 		.textureSlot = textureSlotOffset + @backingInt(pattern),
+		.preserveUV = 1,
 	};
 
 	return res;
+}
+
+test "rotated branch keeps its cropped mask at every LOD" {
+	const crop = [4]Vec2f{.{0.25, 0}, .{0.25, 0.75}, .{0.75, 0}, .{0.75, 0.75}};
+	const quad = rotateQuad(crop, .{.halfLine = .posXDir}, 0.25, 0.75, .dirUp, 0);
+	try std.testing.expectEqual(@as(u32, 1), quad.preserveUV);
+	for (quad.cornerUV, crop) |actual, expected| {
+		try std.testing.expectEqual(expected, @as(Vec2f, actual));
+	}
 }
 
 fn addQuads(pattern: Pattern, side: Neighbor, radius: f32, out: *main.ListManaged(main.models.QuadInfo), textureSlotOffset: u32) void {
