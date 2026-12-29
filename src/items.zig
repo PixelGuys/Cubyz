@@ -497,8 +497,8 @@ const block_texture = struct { // MARK: block_texture
 		depthTexture.vulkanImage.uploadData(std.mem.sliceAsBytes(&data), .{.imageExtent = .{.width = textureSize, .height = textureSize, .depth = 1}, .aspect = .{.depth = true}});
 
 		ubo = .init(.{
-			.projectionMatrix = Mat4f.perspective(0.013, 1, 64, 256).toGl(),
-			.viewMatrix = Mat4f.identity().mul(Mat4f.rotationX(std.math.pi/4.0)).mul(Mat4f.rotationZ(1.0*std.math.pi/4.0)).toGl(),
+			.projectionMatrix = Mat4f.perspective(0.013, 1, 64, 256).toGlsl(),
+			.viewMatrix = Mat4f.identity().mul(Mat4f.rotationX(std.math.pi/4.0)).mul(Mat4f.rotationZ(1.0*std.math.pi/4.0)).toGlsl(),
 			.playerPositionInteger = @splat(0),
 			.playerPositionFraction = blk: {
 				const i = 4; // Easily switch between the 8 diagonal coordinates.

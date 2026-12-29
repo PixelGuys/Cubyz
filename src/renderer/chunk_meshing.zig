@@ -232,11 +232,6 @@ pub fn bindTransparentShaderAndUniforms(commands: graphics.CommandBuffer, curren
 	});
 }
 
-fn bindBuffers(lod: usize) void {
-	faceBuffers[lod].ssbo.bind(faceBuffers[lod].binding);
-	lightBuffers[lod].ssbo.bind(lightBuffers[lod].binding);
-}
-
 pub fn drawChunksIndirect(currentFrame: *graphics.vulkan.Frame, currentFrameBuffer: *graphics.FrameBuffer, chunkIds: *const [main.settings.highestSupportedLod + 1]main.ListManaged(u32), ambient: Vec3f, transparent: bool) void {
 	for (0..chunkIds.len) |i| {
 		const lod = if (transparent) main.settings.highestSupportedLod - i else i;

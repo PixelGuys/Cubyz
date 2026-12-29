@@ -351,7 +351,7 @@ pub const particle_system = struct { // MARK: particle_system
 			.{.ssbo = .{.binding = 14, .ssbo = particle_manager.particleTypesSSBO}},
 		});
 		currentFrame.renderCommands.pushConstants(pipeline, &Uniforms{
-			.billboardMatrix = billboardMatrix.toGl(),
+			.billboardMatrix = billboardMatrix.toGlsl(),
 			.positionOffset = positionOffset,
 			.ambientLight = ambientLight,
 		});

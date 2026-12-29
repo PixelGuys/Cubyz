@@ -354,30 +354,6 @@ const ColorBlendAttachmentState = struct { // MARK: ColorBlendAttachmentState
 		oneMinusSrc1Color = c.VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR,
 		src1Alpha = c.VK_BLEND_FACTOR_SRC1_ALPHA,
 		oneMinusSrc1Alpha = c.VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA,
-
-		fn toGl(self: BlendFactor) c.GLenum {
-			return switch (self) {
-				.zero => c.GL_ZERO,
-				.one => c.GL_ONE,
-				.srcColor => c.GL_SRC_COLOR,
-				.oneMinusSrcColor => c.GL_ONE_MINUS_SRC_COLOR,
-				.dstColor => c.GL_DST_COLOR,
-				.oneMinusDstColor => c.GL_ONE_MINUS_DST_COLOR,
-				.srcAlpha => c.GL_SRC_ALPHA,
-				.oneMinusSrcAlpha => c.GL_ONE_MINUS_SRC_ALPHA,
-				.dstAlpha => c.GL_DST_ALPHA,
-				.oneMinusDstAlpha => c.GL_ONE_MINUS_DST_ALPHA,
-				.constantColor => c.GL_CONSTANT_COLOR,
-				.oneMinusConstantColor => c.GL_ONE_MINUS_CONSTANT_COLOR,
-				.constantAlpha => c.GL_CONSTANT_ALPHA,
-				.oneMinusConstantAlpha => c.GL_ONE_MINUS_CONSTANT_ALPHA,
-				.srcAlphaSaturate => c.GL_SRC_ALPHA_SATURATE,
-				.src1Color => c.GL_SRC1_COLOR,
-				.oneMinusSrc1Color => c.GL_ONE_MINUS_SRC1_COLOR,
-				.src1Alpha => c.GL_SRC1_ALPHA,
-				.oneMinusSrc1Alpha => c.GL_ONE_MINUS_SRC1_ALPHA,
-			};
-		}
 	};
 
 	const BlendOp = enum(c.VkBlendOp) {
@@ -386,16 +362,6 @@ const ColorBlendAttachmentState = struct { // MARK: ColorBlendAttachmentState
 		reverseSubtract = c.VK_BLEND_OP_REVERSE_SUBTRACT,
 		min = c.VK_BLEND_OP_MIN,
 		max = c.VK_BLEND_OP_MAX,
-
-		fn toGl(self: BlendOp) c.GLenum {
-			return switch (self) {
-				.add => c.GL_FUNC_ADD,
-				.subtract => c.GL_FUNC_SUBTRACT,
-				.reverseSubtract => c.GL_FUNC_REVERSE_SUBTRACT,
-				.min => c.GL_MIN,
-				.max => c.GL_MAX,
-			};
-		}
 	};
 
 	const ColorComponentFlags = packed struct {

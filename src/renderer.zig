@@ -218,8 +218,8 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	main.graphics.frame_uniforms.uploadNewFrame(.{
 		.playerPositionInteger = @as(Vec3i, @floor(playerPos)),
 		.playerPositionFraction = @as(Vec3f, @floatCast(@mod(playerPos, Vec3d{1, 1, 1}))),
-		.projectionMatrix = game.projectionMatrix.toGl(),
-		.viewMatrix = game.camera.viewMatrix.toGl(),
+		.projectionMatrix = game.projectionMatrix.toGlsl(),
+		.viewMatrix = game.camera.viewMatrix.toGlsl(),
 	});
 
 	// Uses FrustumCulling on the chunks.
@@ -322,7 +322,7 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 	});
 	graphics.frame_uniforms.bindToPipeline(currentFrame.guiCommands, deferredRenderPassPipeline);
 	var uniforms: DeferredUniforms = undefined;
-	uniforms.invViewMatrix = game.camera.viewMatrix.transpose().toGl();
+	uniforms.invViewMatrix = game.camera.viewMatrix.transpose().toGlsl();
 	uniforms.tanXY = .{1.0/game.projectionMatrix.rows[0][0], -1.0/game.projectionMatrix.rows[1][2]};
 	uniforms.zNear = zNear;
 	uniforms.zFar = zFar;
@@ -435,7 +435,7 @@ const bloom = struct { // MARK: bloom
 			}).toGlsl();
 		}
 
-		uniforms.invViewMatrix = viewMatrix.transpose().toGl();
+		uniforms.invViewMatrix = viewMatrix.transpose().toGlsl();
 		uniforms.zNear = zNear;
 		uniforms.zFar = zFar;
 		uniforms.tanXY = .{1.0/game.projectionMatrix.rows[0][0], 1.0/game.projectionMatrix.rows[1][2]};
@@ -628,8 +628,8 @@ pub const menu_background = struct { // MARK: menu_background
 		main.graphics.frame_uniforms.uploadNewFrame(.{
 			.playerPositionInteger = @splat(0),
 			.playerPositionFraction = @splat(0),
-			.projectionMatrix = game.projectionMatrix.toGl(),
-			.viewMatrix = viewMatrix.toGl(),
+			.projectionMatrix = game.projectionMatrix.toGlsl(),
+			.viewMatrix = viewMatrix.toGlsl(),
 		});
 		currentFrame.guiCommands.bindPipeline(currentFrame, pipeline, graphics.draw.getScissor());
 		currentFrame.guiCommands.bindDescriptors(pipeline, &.{
@@ -749,8 +749,6 @@ pub const skybox = struct { // MARK: skybox
 		mvp: [4][4]f32 align(16),
 		starOpacity: f32,
 	};
-
-	var starVao: c_uint = undefined;
 
 	var starSsbo: graphics.SSBO = undefined;
 
@@ -888,7 +886,7 @@ pub const skybox = struct { // MARK: skybox
 				.{.ssbo = .{.binding = 12, .ssbo = starSsbo}},
 			});
 			currentFrame.renderCommands.pushConstants(starPipeline, &StarUniforms{
-				.mvp = starMatrix.toGl(),
+				.mvp = starMatrix.toGlsl(),
 				.starOpacity = starOpacity,
 			});
 			graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, starPipeline);

@@ -96,7 +96,7 @@ pub const client = struct { // MARK: client
 			};
 
 			const rotatedPos = game.camera.viewMatrix.mulVec(pos4f);
-			const projectedPos = Mat4f.fromGl(main.graphics.frame_uniforms.frameData().projectionMatrix).mulVec(rotatedPos);
+			const projectedPos = Mat4f.fromGlsl(main.graphics.frame_uniforms.frameData().projectionMatrix).mulVec(rotatedPos);
 			if (projectedPos[2] < 0) continue;
 			const xCenter = (1 + projectedPos[0]/projectedPos[3])*@as(f32, @floatFromInt(main.window.width/2));
 			const yCenter = (1 + projectedPos[1]/projectedPos[3])*@as(f32, @floatFromInt(main.window.height/2));
@@ -182,7 +182,7 @@ pub const client = struct { // MARK: client
 			currentFrame.renderCommands.pushConstants(pipeline, &Uniforms{
 				.light = @bitCast(@as(u32, light)),
 				.nodeBufferOffset = @bitCast(@as(u32, component.bufferAllocation.start)),
-				.modelViewMatrix = modelViewMatrix.toGl(),
+				.modelViewMatrix = modelViewMatrix.toGlsl(),
 				.ambientLight = ambientLight,
 				.contrast = 0.12,
 			});

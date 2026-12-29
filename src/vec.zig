@@ -343,7 +343,7 @@ pub const Mat4f = struct { // MARK: Mat4f
 		};
 	}
 
-	pub fn fromGl(mat: [4][4]f32) Mat4f {
+	pub fn fromGlsl(mat: [4][4]f32) Mat4f {
 		const t: Mat4f = .{
 			.rows = .{
 				mat[0],
@@ -355,7 +355,7 @@ pub const Mat4f = struct { // MARK: Mat4f
 		return t.transpose();
 	}
 
-	pub fn toGl(self: Mat4f) [4][4]f32 {
+	pub fn toGlsl(self: Mat4f) [4][4]f32 {
 		const t = self.transpose();
 		return .{
 			t.rows[0],
