@@ -945,7 +945,7 @@ pub const TextBuffer = struct { // MARK: TextBuffer
 			.fontSize = .{@floatFromInt(text_rendering.textureWidth), @floatFromInt(text_rendering.textureHeight)},
 		});
 		currentFrame.guiCommands.bindDescriptors(text_rendering.pipeline, &.{
-			.{.image = .{.binding = 0, .image = text_rendering.glyphTexture[0].vulkanImage}},
+			.{.image = .{.binding = 0, .image = text_rendering.glyphTexture.vulkanImage}},
 		});
 
 		currentFrame.guiCommands.bindVertexArray(draw.rectVao);
@@ -1018,7 +1018,7 @@ pub const TextBuffer = struct { // MARK: TextBuffer
 			.fontSize = .{@floatFromInt(text_rendering.textureWidth), @floatFromInt(text_rendering.textureHeight)},
 		});
 		currentFrame.guiCommands.bindDescriptors(text_rendering.pipeline, &.{
-			.{.image = .{.binding = 0, .image = text_rendering.glyphTexture[0].vulkanImage}},
+			.{.image = .{.binding = 0, .image = text_rendering.glyphTexture.vulkanImage}},
 		});
 
 		currentFrame.guiCommands.bindVertexArray(draw.rectVao);
@@ -1095,7 +1095,7 @@ const text_rendering = struct { // MARK: text_rendering
 	var harfbuzzFont: ?*c.hb_font_t = undefined;
 	var glyphMapping: main.ListManaged(u31) = undefined;
 	var glyphData: main.ListManaged(Glyph) = undefined;
-	var glyphTexture: [2]Texture = undefined;
+	var glyphTexture: Texture = undefined;
 	var textureWidth: i32 = 1024;
 	const textureHeight: i32 = 16;
 	var textureOffset: i32 = 0;
@@ -1134,12 +1134,8 @@ const text_rendering = struct { // MARK: text_rendering
 		glyphMapping = .init(main.globalAllocator);
 		glyphData = .init(main.globalAllocator);
 		glyphData.append(undefined); // 0 is a reserved value.
-		glyphTexture = .{
-			undefined,
-			.initFromImage(Image.emptyImage),
-		};
 
-		glyphTexture[0] = .{
+		glyphTexture = .{
 			.vulkanImage = vulkan.Image.init(.{textureWidth, textureHeight, 1}, .{
 				.format = c.VK_FORMAT_R8_UNORM,
 				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
@@ -1152,20 +1148,19 @@ const text_rendering = struct { // MARK: text_rendering
 		ftError(c.FT_Done_FreeType(freetypeLib)) catch {};
 		glyphMapping.deinit();
 		glyphData.deinit();
-		glyphTexture[0].deinit();
-		glyphTexture[1].deinit();
+		glyphTexture.deinit();
 		c.hb_font_destroy(harfbuzzFont);
 	}
 
 	fn resizeTexture(newWidth: i32) void {
 		textureWidth = newWidth;
 
-		const old = glyphTexture[0];
-		glyphTexture[0].vulkanImage = vulkan.Image.init(.{textureWidth, textureHeight, 1}, .{
+		const old = glyphTexture;
+		glyphTexture.vulkanImage = vulkan.Image.init(.{textureWidth, textureHeight, 1}, .{
 			.format = c.VK_FORMAT_R8_UNORM,
 			.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
 		});
-		glyphTexture[0].vulkanImage.uploadImage(old.vulkanImage);
+		glyphTexture.vulkanImage.uploadImage(old.vulkanImage);
 		old.vulkanImage.deferredDeinit();
 	}
 
@@ -1175,7 +1170,7 @@ const text_rendering = struct { // MARK: text_rendering
 		if (textureOffset + @as(i32, @intCast(bitmap.width)) > textureWidth) {
 			resizeTexture(textureWidth*2);
 		}
-		glyphTexture[0].vulkanImage.uploadData(buffer[0 .. pitch*bitmap.rows], .{
+		glyphTexture.vulkanImage.uploadData(buffer[0 .. pitch*bitmap.rows], .{
 			.imageOffset = .{.x = textureOffset},
 			.imageExtent = .{.width = bitmap.width, .height = bitmap.rows, .depth = 1},
 		});
