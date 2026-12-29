@@ -891,7 +891,6 @@ pub const skybox = struct { // MARK: skybox
 		}
 
 		starSsbo = graphics.SSBO.initStatic(f32, &starData);
-
 	}
 
 	pub fn deinit() void {

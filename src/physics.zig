@@ -375,7 +375,8 @@ pub fn calculateVolumeProperties(comptime side: main.sync.Side, volumeProperties
 	const defaults = airProperties(airTerminalVelocity);
 	volumeProperties.* = if (main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null)
 		collision.calculateVolumeProperties(side, pos, hitBox, defaults)
-	else defaults;
+	else
+		defaults;
 }
 
 fn frictionForVolume(volume: collision.VolumeProperties, groundFriction: f32) FrictionState {
@@ -388,7 +389,8 @@ fn frictionForVolume(volume: collision.VolumeProperties, groundFriction: f32) Fr
 pub fn calculateFriction(comptime side: main.sync.Side, volumeProperties: *const collision.VolumeProperties, friction: *FrictionState, pos: @Vector(3, f64), hitBox: collision.Box, onGround: bool) void {
 	const groundFriction = if (onGround and main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null)
 		collision.calculateSurfaceProperties(side, pos, hitBox, 20).friction
-	else 0;
+	else
+		0;
 	friction.* = frictionForVolume(volumeProperties.*, groundFriction);
 }
 

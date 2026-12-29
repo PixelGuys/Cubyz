@@ -214,7 +214,6 @@ fn bindVulkan(selectedPipeline: graphics.Pipeline, commands: graphics.CommandBuf
 }
 
 pub fn bindShaderAndUniforms(commands: graphics.CommandBuffer, currentFrame: *graphics.vulkan.Frame, frameUbo: ?graphics.frame_uniforms.StaticUbo, ambient: Vec3f, contrast: f32, lod: usize) void {
-
 	var vulkanUniforms: Uniforms = undefined;
 	vulkanUniforms.fog = std.mem.zeroes(graphics.Fog.GlslData);
 	bindCommonUniforms(&vulkanUniforms, ambient, contrast);
@@ -223,7 +222,6 @@ pub fn bindShaderAndUniforms(commands: graphics.CommandBuffer, currentFrame: *gr
 }
 
 pub fn bindTransparentShaderAndUniforms(commands: graphics.CommandBuffer, currentFrame: *graphics.vulkan.Frame, frameUbo: ?graphics.frame_uniforms.StaticUbo, depthTexture: graphics.vulkan.Image, ambient: Vec3f, contrast: f32, lod: usize) void {
-
 	var vulkanUniforms: Uniforms = undefined;
 	vulkanUniforms.fog = game.world.?.dayTime.fog.toGlsl();
 
@@ -302,18 +300,20 @@ fn drawChunksOfLod(currentFrame: *graphics.vulkan.Frame, currentFrameBuffer: *gr
 	currentFrame.renderCommands.bindVertexArray(vertexArray);
 	currentFrame.renderCommands.drawIndexed(@intCast(6*6*chunkIDs.len), .{.firstVertex = chunkIDAllocation.start*24});
 	currentFrame.renderCommands.endRendering();
-	currentFrame.renderCommands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
-		.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-		// Both occlusion stages mark visible chunks. The previous draw must also
-		// finish reading the indirect commands before compute rewrites them.
-		.srcStageMask = c.VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | c.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
-		.srcAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-		.dstStageMask = c.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
-		.dstAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_READ_BIT | c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-		.buffer = chunkBuffer.ssbo.buffer.?.handle,
-		.offset = 0,
-		.size = c.VK_WHOLE_SIZE,
-	}}});
+	currentFrame.renderCommands.pipelineBarrier(.{
+		.bufferMemoryBarriers = &.{.{
+			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+			// Both occlusion stages mark visible chunks. The previous draw must also
+			// finish reading the indirect commands before compute rewrites them.
+			.srcStageMask = c.VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | c.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | c.VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT,
+			.srcAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+			.dstStageMask = c.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+			.dstAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_READ_BIT | c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+			.buffer = chunkBuffer.ssbo.buffer.?.handle,
+			.offset = 0,
+			.size = c.VK_WHOLE_SIZE,
+		}},
+	});
 
 	// Draw again:
 	vulkanUniforms.onlyDrawPreviouslyInvisible = c.VK_TRUE;

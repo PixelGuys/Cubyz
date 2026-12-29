@@ -1192,7 +1192,7 @@ const text_rendering = struct { // MARK: text_rendering
 		for (0..rows) |y| {
 			const row = if (pitch < 0) rows - 1 - y else y;
 			const start = row*@abs(pitch);
-			@memcpy(dest[y*width..][0..width], source[start..][0..width]);
+			@memcpy(dest[y*width ..][0..width], source[start..][0..width]);
 		}
 	}
 

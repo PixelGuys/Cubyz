@@ -558,7 +558,6 @@ const block_texture = struct { // MARK: block_texture
 	}
 
 	pub fn generateBlockTexture(block: main.blocks.Block) ItemTexture {
-
 		var fakeFrame: graphics.vulkan.Frame = undefined;
 		fakeFrame.extent = .{.width = textureSize, .height = textureSize};
 		fakeFrame.minDepth = 0;

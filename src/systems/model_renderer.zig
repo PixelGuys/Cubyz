@@ -190,7 +190,6 @@ pub const client = struct { // MARK: client
 			});
 			currentFrame.renderCommands.drawIndexed(@intCast(entModel.indexCount), .{});
 		}
-
 	}
 };
 // ############################# Server only stuff ################################

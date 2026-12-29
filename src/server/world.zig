@@ -636,7 +636,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		// slots and fill gaps without replacing another record, even on retry.
 		var next: usize = 0;
 		for (fileNames.items) |oldName| {
-			const stem = oldName[0..oldName.len - ".zon".len];
+			const stem = oldName[0 .. oldName.len - ".zon".len];
 			const index = std.fmt.parseInt(usize, stem, 10) catch fileNames.items.len;
 			if (index < fileNames.items.len and std.mem.eql(u8, oldName, arena.print("{}.zon", .{index}))) continue;
 

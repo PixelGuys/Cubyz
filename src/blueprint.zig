@@ -190,7 +190,7 @@ pub const Blueprint = struct { // MARK: Blueprint
 		const end = @min(width - pos[2], @as(i32, @intCast(self.blocks.height)));
 		if (start >= end) return null;
 		const column = (@as(usize, @intCast(origin[0]))*self.blocks.depth + @as(usize, @intCast(origin[1])))*self.blocks.height;
-		return self.blocks.mem[column + start..column + @as(usize, @intCast(end))];
+		return self.blocks.mem[column + start .. column + @as(usize, @intCast(end))];
 	}
 
 	fn crownIndex(column: []const Block, stride: u31, leaves: Mask.Entry.Inner) ?usize {

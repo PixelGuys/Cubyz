@@ -46,7 +46,7 @@ pub fn readPlayerRecord(dir: main.files.Dir, path: []const u8) !ZonElement {
 
 fn playerFileStem(name: []const u8) ?[]const u8 {
 	if (name.len <= ".zon".len or !std.mem.endsWith(u8, name, ".zon")) return null;
-	return name[0..name.len - ".zon".len];
+	return name[0 .. name.len - ".zon".len];
 }
 
 pub fn loadPlayerLoginInfo(dir: main.files.Dir, path: []const u8, loadedLocalPlayerIndex: usize) !void {

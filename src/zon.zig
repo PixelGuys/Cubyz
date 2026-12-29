@@ -1023,8 +1023,9 @@ test "checked save parsing rejects partial values and releases them" {
 	var wrap = main.heap.ErrorHandlingAllocator.init(std.testing.allocator);
 	const allocator = wrap.allocator();
 	const invalid = [_][]const u8{
-		"", "/", "\xe2", ".{.name = \"unfinished", ".{\"unfinished\\", ".{.a = .{1, 2}",
-		".{.a = 1, .a = 2}", ".{.a = 1, .b}", ".{1 2}", ".{.a = tru}", ".{} trailing", "1e+", "0x", "-",
+		"",                  "/",             "\xe2",   ".{.name = \"unfinished", ".{\"unfinished\\", ".{.a = .{1, 2}",
+		".{.a = 1, .a = 2}", ".{.a = 1, .b}", ".{1 2}", ".{.a = tru}",            ".{} trailing",     "1e+",
+		"0x",                "-",
 	};
 	for (invalid) |text| {
 		try std.testing.expectError(error.InvalidZon, ZonElement.parseFromStringChecked(allocator, null, text));

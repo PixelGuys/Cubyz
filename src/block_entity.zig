@@ -482,7 +482,6 @@ pub const block_entity_types = struct { // MARK: block_entity_types
 		}
 
 		pub fn renderAll(currentFrame: *graphics.vulkan.Frame, ambientLight: Vec3f) void {
-
 			StorageClient.mutex.lock();
 			defer StorageClient.mutex.unlock();
 

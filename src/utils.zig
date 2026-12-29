@@ -1522,7 +1522,8 @@ pub fn GenericInterpolation(comptime elements: comptime_int) type { // MARK: Gen
 			// Add intervals after widening. Their sum can exceed the signed 16-bit clock range.
 			const tScale = if (self.currentPoint) |target|
 				deltaTime + @as(f64, @floatFromInt(self.lastTimes[target].? -% time))/1000
-			else 0;
+			else
+				0;
 			const drag = if (self.currentPoint == null) std.math.pow(f64, 0.5, deltaTime) else 1;
 			for (indices) |index| {
 				const base = @as(usize, index)*stride;
