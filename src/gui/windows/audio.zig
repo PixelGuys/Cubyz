@@ -8,7 +8,6 @@ const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 const gui = @import("../gui.zig");
 const GuiComponent = gui.GuiComponent;
 const GuiWindow = gui.GuiWindow;
-const Button = @import("../components/Button.zig");
 const ContinuousSlider = @import("../components/ContinuousSlider.zig");
 const VerticalList = @import("../components/VerticalList.zig");
 
@@ -18,7 +17,7 @@ pub var window = GuiWindow{
 };
 
 fn musicCallback(newValue: f32) void {
-	settings.musicVolume = deziBelToLinear(newValue);
+	main.audio.setMusicVolume(deziBelToLinear(newValue));
 	settings.save();
 }
 

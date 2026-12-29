@@ -51,7 +51,7 @@ fn handleError(miniaudioError: c.ma_result) !void {
 const AudioData = struct {
 	audioId: []const u8,
 	data: []f32 = &.{},
-	channelType: enum { mono, stereo } = .stereo,
+	references: std.atomic.Value(u32) = .init(1),
 
 	fn open_vorbis_file_by_id(id: []const u8, subPath: []const u8) ?*c.stb_vorbis {
 		const colonIndex = std.mem.indexOfScalar(u8, id, ':') orelse {
@@ -78,45 +78,60 @@ const AudioData = struct {
 		const self = main.globalAllocator.create(AudioData);
 		self.* = .{.audioId = main.globalAllocator.dupe(u8, musicId)};
 
-		const channels = 2;
-		if (open_vorbis_file_by_id(musicId, subPath)) |ogg_stream| {
-			defer c.stb_vorbis_close(ogg_stream);
-			const ogg_info: c.stb_vorbis_info = c.stb_vorbis_get_info(ogg_stream);
-			const samples = c.stb_vorbis_stream_length_in_samples(ogg_stream);
-			if (sampleRate != @as(f32, @floatFromInt(ogg_info.sample_rate))) {
-				const tempData = main.stackAllocator.alloc(f32, samples*channels);
-				defer main.stackAllocator.free(tempData);
-				self.channelType = if (ogg_info.channels == 2) .stereo else .mono;
-				_ = c.stb_vorbis_get_samples_float_interleaved(ogg_stream, channels, tempData.ptr, @as(c_int, @intCast(samples))*ogg_info.channels);
-				var stepWidth = @as(f32, @floatFromInt(ogg_info.sample_rate))/sampleRate;
-				const newSamples: usize = @trunc(@as(f32, @floatFromInt(tempData.len/2))/stepWidth);
-				stepWidth = @as(f32, @floatFromInt(samples))/@as(f32, @floatFromInt(newSamples));
-				self.data = main.globalAllocator.alloc(f32, newSamples*channels);
-				for (0..newSamples) |s| {
-					const samplePosition = @as(f32, @floatFromInt(s))*stepWidth;
-					const firstSample: usize = @floor(samplePosition);
-					const interpolation = samplePosition - @floor(samplePosition);
-					for (0..channels) |ch| {
-						if (firstSample >= samples - 1) {
-							self.data[s*channels + ch] = tempData[(samples - 1)*channels + ch];
-						} else {
-							self.data[s*channels + ch] = tempData[firstSample*channels + ch]*(1 - interpolation) + tempData[(firstSample + 1)*channels + ch]*interpolation;
-						}
+		if (open_vorbis_file_by_id(musicId, subPath)) |stream| {
+			defer c.stb_vorbis_close(stream);
+			const info = c.stb_vorbis_get_info(stream);
+			const frames: usize = c.stb_vorbis_stream_length_in_samples(stream);
+			if (frames > 0 and frames <= std.math.maxInt(c_int)/2 and info.sample_rate > 0) {
+				const decoded = main.globalAllocator.alloc(f32, frames*2);
+				// stb counts the destination in floats but returns frames. For mono it zeroes the right channel.
+				const count: usize = @intCast(c.stb_vorbis_get_samples_float_interleaved(stream, 2, decoded.ptr, @intCast(decoded.len)));
+				if (count > 0) {
+					const stereo = decoded[0 .. count*2];
+					if (info.channels == 1) duplicateMono(stereo);
+					if (info.sample_rate == sampleRate) {
+						self.data = if (count == frames) decoded else main.globalAllocator.realloc(decoded, stereo.len);
+						return self;
 					}
+					self.data = resampleStereo(stereo, info.sample_rate);
 				}
-			} else {
-				self.channelType = if (ogg_info.channels == 2) .stereo else .mono;
-				self.data = main.globalAllocator.alloc(f32, samples*@as(c_uint, @intCast(ogg_info.channels)));
-				_ = c.stb_vorbis_get_samples_float_interleaved(ogg_stream, ogg_info.channels, self.data.ptr, @as(c_int, @intCast(samples))*ogg_info.channels);
+				main.globalAllocator.free(decoded);
+				if (self.data.len != 0) return self;
 			}
-		} else {
-			self.data = main.globalAllocator.alloc(f32, channels);
-			@memset(self.data, 0);
 		}
+		// The mixer always consumes a complete stereo frame, even for missing or empty tracks.
+		self.data = main.globalAllocator.alloc(f32, 2);
+		@memset(self.data, 0);
 		return self;
 	}
 
-	fn deinit(self: *const AudioData) void {
+	fn duplicateMono(stereo: []f32) void {
+		for (0..stereo.len/2) |i| stereo[2*i + 1] = stereo[2*i];
+	}
+
+	fn resampleStereo(stereo: []const f32, sourceRate: u32) []f32 {
+		const frames = stereo.len/2;
+		const newFrames = @max(1, frames*sampleRate/sourceRate);
+		const result = main.globalAllocator.alloc(f32, newFrames*2);
+		for (0..newFrames) |i| {
+			const position = i*sourceRate;
+			const first = position/sampleRate;
+			const second = @min(first + 1, frames - 1);
+			const fraction = @as(f32, @floatFromInt(position%sampleRate))/sampleRate;
+			inline for (0..2) |ch| {
+				result[2*i + ch] = stereo[2*first + ch]*(1 - fraction) + stereo[2*second + ch]*fraction;
+			}
+		}
+		return result;
+	}
+
+	// Cache.find calls this while holding the bucket lock. A playing track can outlive eviction.
+	fn retain(self: *AudioData) void {
+		_ = self.references.fetchAdd(1, .monotonic);
+	}
+
+	fn release(self: *AudioData) void {
+		if (self.references.fetchSub(1, .acq_rel) != 1) return;
 		main.globalAllocator.free(self.data);
 		main.globalAllocator.free(self.audioId);
 		main.globalAllocator.destroy(self);
@@ -140,14 +155,14 @@ const AudioData = struct {
 var activeTasks: main.List([]const u8) = .empty; // MARK: Music
 var taskMutex: main.utils.Mutex = .{};
 
-var musicCache: utils.Cache(AudioData, 4, 4, AudioData.deinit) = .{};
+var musicCache: utils.Cache(AudioData, 4, 4, AudioData.release) = .{};
 
-fn findMusic(musicId: []const u8) ?[]f32 {
+fn findMusic(musicId: []const u8) ?*AudioData {
 	{
 		taskMutex.lock();
 		defer taskMutex.unlock();
-		if (musicCache.find(AudioData{.audioId = musicId}, null)) |musicData| {
-			return musicData.data;
+		if (musicCache.find(AudioData{.audioId = musicId}, AudioData.retain)) |musicData| {
+			return musicData;
 		}
 		for (activeTasks.items) |taskFileName| {
 			if (std.mem.eql(u8, musicId, taskFileName)) {
@@ -175,10 +190,10 @@ const MusicLoadTask = struct {
 		task.* = MusicLoadTask{
 			.musicId = main.globalAllocator.dupe(u8, musicId),
 		};
-		main.threadPool.addTask(task, &vtable);
 		taskMutex.lock();
-		defer taskMutex.unlock();
 		activeTasks.append(main.globalAllocator, task.musicId);
+		taskMutex.unlock();
+		main.threadPool.addTask(task, &vtable);
 	}
 
 	pub fn getPriority(_: *MusicLoadTask) f32 {
@@ -194,7 +209,7 @@ const MusicLoadTask = struct {
 		const data = AudioData.init(self.musicId, "music");
 		const hasOld = musicCache.addToCache(data, data.hashCode());
 		if (hasOld) |old| {
-			old.deinit();
+			old.release();
 		}
 	}
 
@@ -214,49 +229,65 @@ const MusicLoadTask = struct {
 // TODO: Proper sound and music system
 
 var device: c.ma_device = undefined;
+var deviceStarted = false;
 
-var sampleRate: f32 = 0;
+const sampleRate = 44100;
 
 pub fn init() error{miniaudioError}!void {
 	var config = c.ma_device_config_init(c.ma_device_type_playback);
 	config.playback.format = c.ma_format_f32;
 	config.playback.channels = 2;
-	config.sampleRate = 44100;
+	config.sampleRate = sampleRate;
 	config.dataCallback = &miniaudioCallback;
-	config.pUserData = undefined;
+	config.pUserData = null;
 
 	try handleError(c.ma_device_init(null, &config, &device));
 
+	errdefer c.ma_device_uninit(&device);
 	try handleError(c.ma_device_start(&device));
-
-	sampleRate = 44100;
+	deviceStarted = true;
 }
 
 pub fn deinit() void {
-	handleError(c.ma_device_stop(&device)) catch {};
-	c.ma_device_uninit(&device);
+	if (deviceStarted) {
+		c.ma_device_uninit(&device);
+		deviceStarted = false;
+	}
 	mutex.lock();
 	defer mutex.unlock();
 	main.threadPool.closeAllTasksOfType(&MusicLoadTask.vtable);
-	musicCache.clear();
+	// A worker can have dequeued a task before publishing it in ThreadPool.currentTasks.
+	while (true) {
+		taskMutex.lock();
+		const done = activeTasks.items.len == 0;
+		taskMutex.unlock();
+		if (done) break;
+		main.io.sleep(.fromMilliseconds(1), .awake) catch {};
+	}
 	activeTasks.deinit(main.globalAllocator);
+	activeTasks = .empty;
+	current_music.stop();
+	musicCache.clear();
 	main.globalAllocator.free(preferredMusic);
-	preferredMusic.len = 0;
-	main.globalAllocator.free(activeMusicId);
-	activeMusicId.len = 0;
+	preferredMusic = "";
 }
 
 const current_music = struct {
-	var buffer: []const f32 = undefined;
+	var track: ?*AudioData = null;
 	var animationAmplitude: f32 = undefined;
 	var animationVelocity: f32 = undefined;
 	var animationDecaying: bool = undefined;
 	var animationProgress: f32 = undefined;
 	var interpolationPolynomial: [4]f32 = undefined;
-	var pos: u32 = undefined;
+	var pos: usize = undefined;
 
-	fn init(musicBuffer: []const f32) void {
-		buffer = musicBuffer;
+	fn stop() void {
+		if (track) |data| data.release();
+		track = null;
+	}
+
+	fn init(data: *AudioData) void {
+		track = data;
 		animationAmplitude = 0;
 		animationVelocity = 0;
 		animationDecaying = false;
@@ -275,11 +306,16 @@ const current_music = struct {
 	}
 };
 
-var activeMusicId: []const u8 = &.{};
 const animationLengthInSeconds = 5.0;
 
 var mutex: main.utils.Mutex = .{};
 var preferredMusic: []const u8 = "";
+
+pub fn setMusicVolume(volume: f32) void {
+	mutex.lock();
+	defer mutex.unlock();
+	main.settings.musicVolume = volume;
+}
 
 pub fn setMusic(music: []const u8) void {
 	mutex.lock();
@@ -292,15 +328,17 @@ pub fn setMusic(music: []const u8) void {
 fn mixMusic(buffer: []f32) void {
 	mutex.lock();
 	defer mutex.unlock();
-	if (!std.mem.eql(u8, preferredMusic, activeMusicId)) {
-		if (activeMusicId.len == 0) {
-			if (findMusic(preferredMusic)) |musicBuffer| {
-				current_music.init(musicBuffer);
-				main.globalAllocator.free(activeMusicId);
-				activeMusicId = main.globalAllocator.dupe(u8, preferredMusic);
+	if (current_music.track == null) {
+		if (preferredMusic.len == 0) return;
+		current_music.init(findMusic(preferredMusic) orelse return);
+	}
+	const track = current_music.track.?;
+	if (!std.mem.eql(u8, preferredMusic, track.audioId)) {
+		if (!current_music.animationDecaying) {
+			if (preferredMusic.len != 0) {
+				// Prefetch only. The cache retains its own reference.
+				if (findMusic(preferredMusic)) |next| next.release();
 			}
-		} else if (!current_music.animationDecaying) {
-			_ = findMusic(preferredMusic); // Start loading the next music into the cache ahead of time.
 			current_music.animationDecaying = true;
 			current_music.animationProgress = 0;
 			current_music.interpolationPolynomial = utils.unitIntervalSpline(f32, current_music.animationAmplitude, current_music.animationVelocity, 0, 0);
@@ -310,7 +348,6 @@ fn mixMusic(buffer: []f32) void {
 		current_music.animationProgress = 0;
 		current_music.interpolationPolynomial = utils.unitIntervalSpline(f32, current_music.animationAmplitude, current_music.animationVelocity, 1, 0);
 	}
-	if (activeMusicId.len == 0) return;
 
 	// Copy the music to the buffer.
 	var i: usize = 0;
@@ -319,18 +356,17 @@ fn mixMusic(buffer: []f32) void {
 		var amplitude: f32 = main.settings.musicVolume;
 		if (current_music.animationProgress > 1) {
 			if (current_music.animationDecaying) {
-				main.globalAllocator.free(activeMusicId);
-				activeMusicId = &.{};
-				amplitude = 0;
+				current_music.stop();
+				return;
 			}
 		} else {
 			current_music.evaluatePolynomial();
 			amplitude *= current_music.animationAmplitude;
 		}
-		buffer[i] += amplitude*current_music.buffer[current_music.pos];
-		buffer[i + 1] += amplitude*current_music.buffer[current_music.pos + 1];
+		buffer[i] += amplitude*track.data[current_music.pos];
+		buffer[i + 1] += amplitude*track.data[current_music.pos + 1];
 		current_music.pos += 2;
-		if (current_music.pos >= current_music.buffer.len) {
+		if (current_music.pos >= track.data.len) {
 			current_music.pos = 0;
 		}
 	}
@@ -348,4 +384,31 @@ fn miniaudioCallback(
 	const buffer = @as([*]f32, @ptrCast(@alignCast(output)))[0..valuesPerBuffer];
 	@memset(buffer, 0);
 	mixMusic(buffer);
+}
+
+test "mono decode and interpolation keep paired channels and the last frame" {
+	var decoded = [_]f32{0, 0, 1, 0, -1, 0};
+	AudioData.duplicateMono(&decoded);
+	const stereo = AudioData.resampleStereo(&decoded, 22050);
+	defer main.globalAllocator.free(stereo);
+	try std.testing.expectEqualSlices(f32, &.{0, 0, 0.5, 0.5, 1, 1, 0, 0, -1, -1, -1, -1}, stereo);
+
+	const short = AudioData.resampleStereo(&.{0.25, -0.5}, 48000);
+	defer main.globalAllocator.free(short);
+	try std.testing.expectEqualSlices(f32, &.{0.25, -0.5}, short);
+}
+
+test "a playing track remains alive after the cache releases it" {
+	var cache: utils.Cache(AudioData, 1, 1, AudioData.release) = .{};
+	defer cache.clear();
+	const data = main.globalAllocator.create(AudioData);
+	data.* = .{
+		.audioId = main.globalAllocator.dupe(u8, "test:track"),
+		.data = main.globalAllocator.dupe(f32, &.{0.25, -0.5}),
+	};
+	try std.testing.expect(cache.addToCache(data, data.hashCode()) == null);
+	const playing = cache.find(AudioData{.audioId = "test:track"}, AudioData.retain) orelse return error.TrackNotFound;
+	defer playing.release();
+	cache.clear();
+	try std.testing.expectEqualSlices(f32, &.{0.25, -0.5}, playing.data);
 }

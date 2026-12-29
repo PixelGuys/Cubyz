@@ -18,13 +18,6 @@ pub const MusicTrack = struct {
 				.sanity = zon.get(f32, "sanity") orelse 0.7,
 			};
 		}
-
-		pub fn distanceTo(self: Mood, other: Mood) f32 {
-			const da = self.anxiety - other.anxiety;
-			const de = self.energy - other.energy;
-			const ds = self.sanity - other.sanity;
-			return @sqrt(da*da + de*de + ds*ds);
-		}
 	};
 
 	id: []const u8,
@@ -57,10 +50,6 @@ pub fn registerTracks(tracksZon: *Assets.ZonHashMap) void {
 	while (iterator.next()) |entry| {
 		register(entry.key_ptr.*, entry.value_ptr.*);
 	}
-}
-
-pub fn getSlice() []const MusicTrack {
-	return tracks.items;
 }
 
 pub fn reset() void {
