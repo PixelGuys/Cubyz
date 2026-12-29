@@ -31,7 +31,8 @@ const messageFade = 1000;
 const reusableHistoryMaxSize = 8192;
 
 var history: main.ListManaged(*Label) = undefined;
-var messageQueue: main.utils.ConcurrentQueue([]const u8) = undefined;
+const Message = union(enum) { add: []const u8, clear };
+var messageQueue: main.utils.ConcurrentQueue(Message) = undefined;
 var expirationTime: main.ListManaged(i32) = undefined;
 var historyStart: u32 = 0;
 var fadeOutEnd: u32 = 0;
@@ -108,13 +109,26 @@ pub const History = struct {
 };
 
 pub fn clearChat() void {
+	// The network thread must not rebuild a window while the GUI is closing it.
+	messageQueue.pushBack(.clear);
+}
+
+fn clearHistory() void {
 	while (history.popOrNull()) |label| {
 		label.deinit();
 	}
 	historyStart = 0;
 	fadeOutEnd = 0;
 	expirationTime.clearRetainingCapacity();
-	refresh();
+}
+
+pub fn reset() void {
+	clearHistory();
+	while (messageQueue.popFront()) |msg| {
+		if (msg == .add) main.globalAllocator.free(msg.add);
+	}
+	messageHistory.clear();
+	hideInput = true;
 }
 
 pub fn init() void {
@@ -125,13 +139,8 @@ pub fn init() void {
 }
 
 pub fn deinit() void {
-	for (history.items) |label| {
-		label.deinit();
-	}
+	reset();
 	history.deinit();
-	while (messageQueue.popFront()) |msg| {
-		main.globalAllocator.free(msg);
-	}
 	messageHistory.deinit();
 	messageQueue.deinit();
 	expirationTime.deinit();
@@ -195,13 +204,10 @@ pub fn loadPreviousHistoryEntry() void {
 }
 
 pub fn onClose() void {
-	clearChat();
-	while (messageQueue.popFront()) |msg| {
-		main.globalAllocator.free(msg);
-	}
-	messageHistory.clear();
-	input.deinit();
+	// The list borrows the labels and input. Detach them before releasing their owners.
 	window.rootComponent.?.verticalList.children.clearRetainingCapacity();
+	input.deinit();
+	reset();
 	window.rootComponent.?.deinit();
 	window.rootComponent = null;
 }
@@ -210,8 +216,12 @@ pub fn update() void {
 	if (!messageQueue.isEmpty()) {
 		const currentTime: i32 = @truncate(main.timestamp().toMilliseconds());
 		while (messageQueue.popFront()) |msg| {
-			history.append(Label.init(.{0, 0}, 256, msg, .left));
-			main.globalAllocator.free(msg);
+			if (msg == .clear) {
+				clearHistory();
+				continue;
+			}
+			history.append(Label.init(.{0, 0}, 256, msg.add, .left));
+			main.globalAllocator.free(msg.add);
 			expirationTime.append(currentTime +% messageTimeout);
 		}
 		refresh();
@@ -247,7 +257,7 @@ pub fn render(currentFrame: *main.graphics.vulkan.Frame) void {
 }
 
 pub fn addMessage(msg: []const u8) void {
-	messageQueue.pushBack(main.globalAllocator.dupe(u8, msg));
+	messageQueue.pushBack(.{.add = main.globalAllocator.dupe(u8, msg)});
 }
 
 pub fn sendMessage() void {

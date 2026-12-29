@@ -168,17 +168,43 @@ pub fn init() void { // MARK: init()
 	gamepad_cursor.init();
 }
 
-pub fn deinit() void {
-	save();
-	gamepad_cursor.deinit();
+/// Close windows while their inventories and the local server are still available.
+pub fn closeAll() void {
 	selectedWindow = null;
 	modalWindow = null;
 	setSelectedTextInput(null);
 	hoveredItemSlot = null;
+	hoveredAWindow = false;
+	hideGui = false;
+	reorderWindows = false;
+	GuiWindow.cancelDrag();
 	for (openWindows.items) |window| {
 		window.onCloseFn();
+		window.rootComponent = null;
+		window.titleBar = null;
+		window.shiftClickableInventory = null;
 	}
 	openWindows.clearRetainingCapacity();
+
+	// Commands can be pending before the first frame or queued by close callbacks.
+	windowlist.chest.discardPendingInventory();
+	windowlist.connecting.deinit();
+	while (gui_command_queue.commands.popFront() != null) {}
+}
+
+/// Reload may skip the early close. Keep process-wide textures and pipelines alive.
+pub fn resetWorld() void {
+	closeAll();
+	inventory.deinit();
+	windowlist.chat.reset();
+	windowlist.notification.deinit();
+	windowlist.sign_editor.deinit();
+}
+
+pub fn deinit() void {
+	save();
+	closeAll();
+	gamepad_cursor.deinit();
 	GuiWindow.globalDeinit();
 	GuiComponent.BagSlot.globalDeinit();
 	Button.globalDeinit();
@@ -195,8 +221,6 @@ pub fn deinit() void {
 			WindowStruct.deinit();
 		}
 	}
-	// Commands queued by the previous world or its close callbacks are no longer valid.
-	while (gui_command_queue.commands.popFront() != null) {}
 }
 
 pub fn save() void { // MARK: save()
@@ -382,6 +406,8 @@ pub fn beginWorld() void {
 }
 
 pub fn openHud() void {
+	// Capturing the mouse releases menu buttons. Discard a held Cancel.
+	selectedWindow = null;
 	closeWindowFromRef(&windowlist.loading.window);
 	for (windowList.items) |window| {
 		if (window.isHud) {
@@ -627,7 +653,7 @@ pub fn updateAndRenderGui(currentFrame: *graphics.vulkan.Frame) void {
 			}
 			window.render(currentFrame, mousePos);
 		}
-		inventory.render(currentFrame, mousePos);
+		if (!main.game.isLoading()) inventory.render(currentFrame, mousePos);
 	}
 	const oldScale = draw.setScale(scale);
 	defer draw.restoreScale(oldScale);
@@ -680,7 +706,11 @@ pub const inventory = struct { // MARK: inventory
 	}
 
 	pub fn deinit() void {
+		if (!initialized) return;
 		initialized = false;
+		recipeItem.deinit();
+		recipeItem = .null;
+		isCrafting = false;
 		carried.deinit(main.globalAllocator);
 		carriedItemSlot.deinit();
 		leftClickSlots.clearAndFree();

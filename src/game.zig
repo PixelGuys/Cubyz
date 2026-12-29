@@ -338,6 +338,7 @@ pub const World = struct { // MARK: World
 	}
 
 	pub fn deinit(self: *World) void {
+		main.gui.closeAll();
 		main.server.stop(.stopAndWait);
 
 		self.conn.deinit();
@@ -347,7 +348,7 @@ pub const World = struct { // MARK: World
 		self.manager.deinit();
 	}
 	pub fn pause(self: *World) void {
-		// Both reload and disconnect recreate the GUI's Vulkan query pools.
+		// Retire draws that reference the outgoing world's resources.
 		graphics.vulkan.waitForDeviceToFinish();
 		main.threadPool.pause();
 		defer main.threadPool.@"continue"();
@@ -360,10 +361,7 @@ pub const World = struct { // MARK: World
 		player.selectionPosition1 = null;
 		player.selectionPosition2 = null;
 
-		// TODO: Close all world related guis.
-		main.gui.inventory.deinit();
-		main.gui.deinit();
-		main.gui.init();
+		main.gui.resetWorld();
 		player.inventory.deinit(main.globalAllocator);
 		main.sync.client.reset();
 

@@ -73,7 +73,7 @@ onOpenFn: *const fn () void = &defaultFunction,
 
 onCloseFn: *const fn () void = &defaultFunction,
 
-var grabbedWindow: *const GuiWindow = undefined;
+var grabbedWindow: ?*const GuiWindow = null;
 var windowMoving: bool = false;
 var grabPosition: ?Vec2f = null;
 var selfPositionWhenGrabbed: Vec2f = undefined;
@@ -184,6 +184,12 @@ pub fn getButtonPositions(self: *const GuiWindow) [3]f32 {
 	return .{closePos, zoomOutPos, zoomInPos};
 }
 
+pub fn cancelDrag() void {
+	grabPosition = null;
+	grabbedWindow = null;
+	windowMoving = false;
+}
+
 pub fn mainButtonReleased(self: *GuiWindow, mousePosition: Vec2f) void {
 	if (grabPosition != null and grabbedWindow == self and (self.showTitleBar or gui.reorderWindows)) {
 		const btnPos = self.getButtonPositions();
@@ -221,8 +227,7 @@ pub fn mainButtonReleased(self: *GuiWindow, mousePosition: Vec2f) void {
 			}
 		}
 	}
-	grabPosition = null;
-	grabbedWindow = undefined;
+	cancelDrag();
 	if (self.titleBar) |titleBar| {
 		titleBar.mainButtonReleased((mousePosition - self.pos)/@as(Vec2f, @splat(self.scale)));
 	}

@@ -83,9 +83,8 @@ pub fn onOpen() void {
 }
 
 pub fn onClose() void {
-	if (main.server.world != null) {
-		lastLen = 0;
-	}
+	lastLen = 0;
+	entityCount = 0;
 	if (window.rootComponent) |*comp| {
 		comp.deinit();
 	}

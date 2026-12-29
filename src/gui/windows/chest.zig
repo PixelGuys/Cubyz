@@ -38,10 +38,18 @@ pub fn deinit() void {
 	itemSlots.clearAndFree(main.globalAllocator);
 }
 
-pub var openInventory: main.items.Inventory.ClientInventory = undefined;
+var openInventory: main.items.Inventory.ClientInventory = undefined;
+var pendingInventory: ?main.items.Inventory.ClientInventory = null;
+
+pub fn discardPendingInventory() void {
+	if (pendingInventory) |pending| pending.deinit(main.globalAllocator);
+	pendingInventory = null;
+}
 
 pub fn setInventory(selectedInventory: main.items.Inventory.ClientInventory) void {
-	openInventory = selectedInventory;
+	if (pendingInventory == null and window.rootComponent != null) gui.closeWindowFromRef(&window);
+	discardPendingInventory();
+	pendingInventory = selectedInventory;
 }
 
 fn sortItems() void {
@@ -50,6 +58,11 @@ fn sortItems() void {
 }
 
 pub fn onOpen() void {
+	openInventory = pendingInventory orelse {
+		gui.closeWindowFromRef(&window);
+		return;
+	};
+	pendingInventory = null;
 	window.titleBar = HorizontalList.init();
 	window.titleBar.?.add(Button.initIcon(.{0, 0}, .{16, 16}, sortIcon, .{.onAction = .init(sortItems), .hideBackground = true, .border = 0}));
 
@@ -73,6 +86,8 @@ pub fn onOpen() void {
 }
 
 pub fn onClose() void {
+	if (window.rootComponent == null) return;
+	window.shiftClickableInventory = null;
 	openInventory.deinit(main.globalAllocator);
 
 	itemSlots.clearRetainingCapacity();
@@ -81,4 +96,5 @@ pub fn onClose() void {
 		window.rootComponent = null;
 	}
 	window.titleBar.?.deinit();
+	window.titleBar = null;
 }
