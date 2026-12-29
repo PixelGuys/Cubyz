@@ -89,6 +89,7 @@ pub const std_options: std.Options = .{ // MARK: std_options
 
 // MARK: Callbacks
 fn escape(mods: window.Key.Modifiers) void {
+	if (game.isLoading()) return exitToMenu();
 	if (gui.isWindowOpen("connecting")) return gui.windowlist.connecting.cancel();
 	if (gui.selectedTextInput != null) gui.setSelectedTextInput(null);
 	inventory(mods);
@@ -436,9 +437,16 @@ pub fn clientMain() void { // MARK: clientMain()
 		gui.openWindow("main");
 	} else {
 		// Speed up the dev process by entering the world directly.
+		if (graphics.vulkan.beginRender()) |frame| {
+			gui.openModalWindowFromRef(&gui.windowlist.loading.window);
+			gui.GuiWindow.drawBackground(frame, window.getWindowSize());
+			gui.updateAndRenderGui(frame);
+			graphics.vulkan.endRender();
+		}
 		gui.windowlist.save_selection.mode = .singleplayer;
 		gui.windowlist.save_selection.openWorld(settings.launch_config.autoEnterWorld) catch {
 			std.log.err("Failed to open world, continuing through main menu instead.", .{});
+			gui.closeWindowFromRef(&gui.windowlist.loading.window);
 			gui.openWindow("main");
 		};
 	}
@@ -494,9 +502,23 @@ pub fn clientMain() void { // MARK: clientMain()
 		const isHidden = window.width == 0 or window.height == 0 or c.glfwGetWindowAttrib(window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
 		const pendingFrame = if (isHidden) null else graphics.vulkan.beginRender();
 		if (pendingFrame) |currentFrame| {
-			if (game.world != null) {
-				renderer.updateFov(settings.fov);
-				renderer.render(currentFrame, game.player.getEyePosBlocking(), deltaTime);
+			if (game.world) |world| {
+				const eye = game.player.getEyePosBlocking();
+				if (world.loading) {
+					gui.windowlist.loading.progress = renderer.prepareSpawn(world, eye);
+					if (gui.windowlist.loading.progress == 1) {
+						world.loading = false;
+						gui.openHud();
+						window.setMouseGrabbed(true);
+						std.log.info("Spawn terrain and lighting ready", .{});
+					}
+				}
+				if (world.loading) {
+					gui.GuiWindow.drawBackground(currentFrame, window.getWindowSize());
+				} else {
+					renderer.updateFov(settings.fov);
+					renderer.render(currentFrame, eye, deltaTime);
+				}
 			} else {
 				renderer.updateFov(70.0);
 				renderer.menu_background.render(currentFrame, deltaTime);

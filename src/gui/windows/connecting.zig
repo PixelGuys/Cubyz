@@ -121,7 +121,7 @@ pub fn update() void {
 			for (gui.openWindows.items) |openWindow| {
 				gui.closeWindowFromRef(openWindow);
 			}
-			gui.openHud();
+			gui.beginWorld();
 		},
 		.failed => {
 			if (connectFuture) |*future| {

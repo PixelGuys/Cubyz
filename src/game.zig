@@ -281,6 +281,7 @@ pub const World = struct { // MARK: World
 	dayTime: DayTime = .{},
 	connected: bool = true,
 	paused: bool = true,
+	loading: bool = true,
 	blockPalette: *assets.Palette = undefined,
 	itemPalette: *assets.Palette = undefined,
 	proceduralItemPalette: *assets.Palette = undefined,
@@ -437,7 +438,7 @@ pub const World = struct { // MARK: World
 
 		try player.loadFrom(zon.getChild("player"));
 		main.audio.setMusic(self.playerBiome.raw.preferredMusic);
-		main.window.setMouseGrabbed(true);
+		main.window.setMouseGrabbed(false);
 		self.paused = false;
 		main.network.protocols.handshake.signalLoadedAssets(self.conn, true);
 	}
@@ -658,6 +659,10 @@ pub fn getBlockWithSide(comptime side: main.sync.Side, x: i32, y: i32, z: i32) ?
 	}
 }
 
+pub fn isLoading() bool {
+	return if (world) |w| w.loading else false;
+}
+
 pub fn update(deltaTime: f64) void { // MARK: update()
 	if (world.?.shouldRestart.load(.acquire)) {
 		restart();
@@ -669,6 +674,12 @@ pub fn update(deltaTime: f64) void { // MARK: update()
 		return;
 	};
 
+	// Keep the simulation connected while the render thread prepares nearby
+	// chunks. Don't move the player or apply inputs in an incomplete world.
+	if (world.?.loading) {
+		world.?.update(deltaTime);
+		return;
+	}
 	physics.calculateVolumeProperties(.client, &player.volumeProperties, player.super.pos, player.outerBoundingBox, physics.playerAirTerminalVelocity);
 	if (player.isFlying.load(.monotonic)) {
 		player.friction = .{.current = 20, .mobile = 20};
@@ -920,6 +931,6 @@ pub fn restart() void {
 
 			break;
 		}
-		main.gui.openHud();
+		main.gui.beginWorld();
 	}
 }

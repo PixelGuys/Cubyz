@@ -78,7 +78,7 @@ pub fn openWorld(name: []const u8) !void {
 	for (gui.openWindows.items) |openWindow| {
 		gui.closeWindowFromRef(openWindow);
 	}
-	gui.openHud();
+	gui.beginWorld();
 }
 
 fn openWorldWrap(index: usize) void { // TODO: Improve this situation. Maybe it makes sense to always use 2 arguments in the Callback.

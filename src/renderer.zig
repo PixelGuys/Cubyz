@@ -182,6 +182,14 @@ pub fn updateViewport(width: u31, height: u31) void {
 	worldFrameBuffer = .init(lastWidth, lastHeight, worldFrameBufferFormat, true, .nearest, .clampToEdge);
 }
 
+pub fn prepareSpawn(world: *World, eye: Vec3d) f32 {
+	// Prioritize the camera's chunks before expanding to the chosen view distance.
+	// Allow room for all eight children and their lighting neighbors.
+	mesh_storage.requestChunks(world.conn, eye, std.math.clamp(settings.renderDistance, 4, 5));
+	mesh_storage.updateMeshes(main.timestamp().addDuration(maximumMeshTime));
+	return mesh_storage.loadingProgress(eye);
+}
+
 pub fn render(currentFrame: *vulkan.Frame, playerPosition: Vec3d, deltaTime: f64) void {
 	// TODO: player bobbing
 	// TODO: Handle colors and sun position in the world.

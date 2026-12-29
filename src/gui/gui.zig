@@ -373,14 +373,21 @@ pub fn toggleWindow(id: []const u8) void {
 	std.log.err("Could not find window with id {s}.", .{id});
 }
 
-pub fn openHud() void {
+pub fn beginWorld() void {
 	inventory.init();
+	hideGui = false;
+	reorderWindows = false;
+	windowlist.loading.progress = 0;
+	openModalWindowFromRef(&windowlist.loading.window);
+}
+
+pub fn openHud() void {
+	closeWindowFromRef(&windowlist.loading.window);
 	for (windowList.items) |window| {
 		if (window.isHud) {
 			openWindowFromRef(window);
 		}
 	}
-	reorderWindows = false;
 }
 
 pub fn openWindowCallback(comptime id: []const u8) main.callbacks.SimpleCallback {
@@ -491,6 +498,7 @@ pub const text_callbacks = struct {
 };
 
 pub fn mainButtonPressed(_: main.window.Key.Modifiers) void {
+	if (main.game.isLoading() and modalWindow != &windowlist.loading.window) return;
 	inventory.update();
 	selectedWindow = null;
 	setSelectedTextInput(null);
@@ -525,6 +533,7 @@ pub fn mainButtonPressed(_: main.window.Key.Modifiers) void {
 }
 
 pub fn mainButtonReleased(_: main.window.Key.Modifiers) void {
+	if (main.game.isLoading() and modalWindow != &windowlist.loading.window) return;
 	inventory.applyChanges(true);
 	const oldWindow = selectedWindow;
 	selectedWindow = null;

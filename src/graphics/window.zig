@@ -470,6 +470,8 @@ pub const Key = struct { // MARK: Key
 	}
 
 	fn setPressed(self: *Key, newPressed: bool, isGrabbed: bool, mods: Modifiers, textKeyPressedInTextField: bool) void {
+		if (newPressed and main.game.isLoading() and self.notifyRequirement != .inMenu and
+			self != main.keyboard.key("escape") and self != main.keyboard.key("fullscreen")) return;
 		if (self.isToggling == .yes) {
 			if (newPressed) {
 				self.pressed = !self.pressed;
@@ -490,6 +492,7 @@ pub const Key = struct { // MARK: Key
 	}
 
 	fn action(self: *Key, typ: enum { press, release, repeat }, isGrabbed: bool, mods: Modifiers, textKeyPressedInTextField: bool) void {
+		if (typ == .repeat and main.game.isLoading()) return;
 		if (typ == .press) self.grabbedOnPress = isGrabbed;
 		if (!self.notifyRequirement.met(self.grabbedOnPress)) return;
 		if (!self.requiredModifiers.satisfiedBy(mods)) return;

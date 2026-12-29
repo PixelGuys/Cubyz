@@ -1,0 +1,86 @@
+const main = @import("main");
+const graphics = main.graphics;
+const draw = graphics.draw;
+const Vec2f = main.vec.Vec2f;
+const Texture = graphics.Texture;
+
+const gui = @import("../gui.zig");
+const GuiWindow = gui.GuiWindow;
+const Button = @import("../components/Button.zig");
+const Icon = @import("../components/Icon.zig");
+const Label = @import("../components/Label.zig");
+const VerticalList = @import("../components/VerticalList.zig");
+
+pub var window = GuiWindow{
+	.contentSize = Vec2f{192, 128},
+	.showTitleBar = false,
+	.closeable = false,
+};
+
+const padding: f32 = 16;
+const width: f32 = 208;
+const barHeight: f32 = 10;
+const spacing: f32 = 12;
+var logo: Texture = undefined;
+var wood: Texture = undefined;
+var label: *Label = undefined;
+var lastPercent: u8 = 0;
+pub var progress: f32 = 0;
+
+pub fn init() void {
+	logo = Texture.initFromFile("assets/cubyz/logo.png");
+	wood = Texture.initFromFile("assets/cubyz/ui/oak_log_side.png");
+}
+
+pub fn deinit() void {
+	logo.deinit();
+	wood.deinit();
+}
+
+pub fn onOpen() void {
+	lastPercent = 0;
+	const loading = main.game.isLoading();
+	const list = VerticalList.init(.{padding, padding}, width, spacing);
+	list.add(Icon.init(.{0, 0}, .{48, 48}, logo));
+	label = Label.init(.{0, 0}, width, if (loading) "Loading world..." else "Opening world...", .center);
+	list.add(label);
+	list.add(Button.initText(.{0, barHeight + spacing}, 112, "Cancel", .{
+		.onAction = .init(main.exitToMenu),
+		.disabled = !loading,
+	}));
+	list.finish(.center);
+	window.rootComponent = list.toComponent();
+	window.contentSize = window.rootComponent.?.pos() + window.rootComponent.?.size() + @as(Vec2f, @splat(padding));
+	gui.updateWindowPositions();
+}
+
+pub fn update() void {
+	const percent: u8 = @trunc(progress*100);
+	if (percent == lastPercent) return;
+	lastPercent = percent;
+	const text = main.stackAllocator.print("Loading world... {}%", .{percent});
+	defer main.stackAllocator.free(text);
+	label.updateText(text);
+}
+
+pub fn render(currentFrame: *graphics.vulkan.Frame) void {
+	const pos = Vec2f{padding, padding + label.pos[1] + label.size[1] + spacing};
+	const size = Vec2f{width, barHeight};
+	{
+		const oldColor = draw.setColor(0xff2d2d2d);
+		defer draw.restoreColor(oldColor);
+		draw.rect(currentFrame, pos - Vec2f{2, 2}, size + Vec2f{4, 4});
+	}
+	const filled = @floor(width*progress);
+	if (filled == 0) return;
+	const fill = Vec2f{filled, barHeight};
+	draw.subImage(currentFrame, wood, pos, fill, .{0, 0}, fill/Vec2f{32, 32});
+	const highlight = draw.setColor(0x50ffffff);
+	defer draw.restoreColor(highlight);
+	draw.rect(currentFrame, pos, .{filled, 2});
+}
+
+pub fn onClose() void {
+	if (window.rootComponent) |*component| component.deinit();
+	window.rootComponent = null;
+}

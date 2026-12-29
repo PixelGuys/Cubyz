@@ -567,6 +567,53 @@ pub fn requestChunks(conn: *network.Connection, playerPos: Vec3d, renderDistance
 	network.protocols.chunk_request.sendRequest(conn, meshRequests.items, .{lastPx, lastPy, lastPz}, lastRD);
 }
 
+fn readyUploads(node: *const ChunkMeshNode, lod: u3, pos: chunk.ChunkPosition) usize {
+	// The traversal keeps the parent until all eight children are uploaded.
+	const children: usize = if (lod == 0) 0 else @popCount(node.finishedMeshingHigherResolution);
+	if (!node.finishedMeshing and children == 0) return 0;
+	if (!node.pos.equals(pos)) return 0;
+	return children + @intFromBool(node.finishedMeshing);
+}
+
+test "spawn waits for uploaded chunks and complete sets of children" {
+	var node: ChunkMeshNode = .{};
+	const pos = chunk.ChunkPosition.initFromWorldPos(@splat(0), 2);
+	try std.testing.expectEqual(0, readyUploads(&node, 0, pos));
+	node.pos = pos;
+	node.finishedMeshing = true;
+	try std.testing.expectEqual(1, readyUploads(&node, 0, pos));
+	node.finishedMeshingHigherResolution = 0x7f;
+	try std.testing.expectEqual(8, readyUploads(&node, 1, pos));
+	node.finishedMeshingHigherResolution = 0xff;
+	try std.testing.expectEqual(9, readyUploads(&node, 1, pos));
+	node.finishedMeshing = false;
+	try std.testing.expectEqual(8, readyUploads(&node, 1, pos));
+	node.pos.wx += storageSize*chunk.chunkSize*2;
+	try std.testing.expectEqual(0, readyUploads(&node, 1, pos));
+}
+
+/// Check the chunks surrounding the camera, including the ground and the
+/// held item's light samples. A fully lit air chunk can have no faces.
+pub fn loadingProgress(playerPos: Vec3d) f32 {
+	const center: Vec3i = @floor(playerPos);
+	// A diameter no greater than one chunk touches at most two chunks per axis.
+	const radius: i32 = if (lastRD >= 5) chunk.chunkSize/2 else 4;
+	var ready: usize = 0;
+	for (0..8) |corner| {
+		const offset: Vec3i = .{
+			if (corner & 1 == 0) -radius else radius,
+			if (corner & 2 == 0) -radius else radius,
+			if (corner & 4 == 0) -radius else radius,
+		};
+		for (0..settings.highestLod + 1) |lod| {
+			const pos = chunk.ChunkPosition.initFromWorldPos(center +% offset, @as(u31, 1) << @intCast(lod));
+			const node = getNodePointer(pos);
+			ready += readyUploads(node, @intCast(lod), pos);
+		}
+	}
+	return @as(f32, @floatFromInt(ready))/@as(f32, @floatFromInt(8*(9*@as(usize, settings.highestLod) + 1)));
+}
+
 pub noinline fn getRenderChunks(frustum: *const main.renderer.Frustum, playerPos: Vec3d) []*chunk_meshing.ChunkMesh {
 	meshList.clearRetainingCapacity();
 	const playerPosInt: Vec3i = @floor(playerPos);
