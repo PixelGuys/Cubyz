@@ -382,12 +382,6 @@ pub fn FixedSizeCircularBuffer(T: type, capacity: comptime_int) type { // MARK: 
 			self.len += 1;
 		}
 
-		pub fn forcePushFront(self: *Self, elem: T) ?T {
-			const result = if (self.len >= capacity) self.popBack() else null;
-			self.pushFrontAssumeCapacity(elem);
-			return result;
-		}
-
 		pub fn pushBackSlice(self: *Self, elems: []const T) !void {
 			if (elems.len + self.len > capacity) {
 				return error.OutOfMemory;
@@ -675,15 +669,6 @@ pub fn ConcurrentMaxHeap(comptime T: type) type { // MARK: ConcurrentMaxHeap
 				self.array[parentIndex] = self.array[i];
 				self.array[i] = local;
 				i = parentIndex;
-			}
-		}
-
-		/// Needs to be called after updating the priority of all elements.
-		pub fn updatePriority(self: *@This()) void {
-			self.mutex.lock();
-			defer self.mutex.unlock();
-			for (0..self.size) |i| {
-				self.siftUp(i);
 			}
 		}
 
@@ -1141,23 +1126,6 @@ pub fn PaletteCompressedRegion(T: type, size: comptime_int) type { // MARK: Pale
 			};
 			impl.palette[0] = .init(std.mem.zeroes(T));
 			impl.paletteOccupancy[0] = size;
-		}
-
-		pub fn initCopy(self: *Self, template: *const Self) void {
-			const impl = main.globalAllocator.create(Impl);
-			const templateImpl = template.impl.load(.acquire);
-			const dataDupe = DynamicPackedIntArray(size).initCapacity(templateImpl.data.bitSize);
-			@memcpy(dataDupe.data, templateImpl.data.data);
-			self.* = .{
-				.impl = .init(impl),
-			};
-			impl.* = .{
-				.data = dataDupe,
-				.palette = main.globalAllocator.dupe(Atomic(T), templateImpl.palette),
-				.paletteOccupancy = main.globalAllocator.dupe(u32, templateImpl.paletteOccupancy),
-				.paletteLength = templateImpl.paletteLength,
-				.activePaletteEntries = templateImpl.activePaletteEntries,
-			};
 		}
 
 		pub fn initCapacity(self: *Self, paletteLength: u32) void {
@@ -1723,12 +1691,6 @@ pub const BinaryReader = struct { // MARK: BinaryReader
 		return int != 0;
 	}
 
-	pub fn readUntilDelimiter(self: *BinaryReader, comptime delimiter: u8) ![:delimiter]const u8 {
-		const len = std.mem.indexOfScalar(u8, self.remaining, delimiter) orelse return error.OutOfBounds;
-		defer self.remaining = self.remaining[len + 1 ..];
-		return self.remaining[0..len :delimiter];
-	}
-
 	pub fn readSlice(self: *BinaryReader, length: usize) error{ OutOfBounds, IntOutOfBounds }![]const u8 {
 		if (self.remaining.len < length) return error.OutOfBounds;
 		defer self.remaining = self.remaining[length..];
@@ -1752,10 +1714,6 @@ pub const BinaryWriter = struct { // MARK: BinaryWriter
 
 	pub fn deinit(self: *BinaryWriter) void {
 		self.data.deinit();
-	}
-
-	pub fn clearRetainingCapcity(self: *BinaryWriter) void {
-		self.data.clearRetainingCapacity();
 	}
 
 	pub fn writeVec(self: *BinaryWriter, T: type, value: T) void {
@@ -1815,12 +1773,6 @@ pub const BinaryWriter = struct { // MARK: BinaryWriter
 	pub fn writeSliceWithSize(self: *BinaryWriter, slice: []const u8) void {
 		self.writeVarInt(usize, slice.len);
 		self.writeSlice(slice);
-	}
-
-	pub fn writeWithDelimiter(self: *BinaryWriter, slice: []const u8, delimiter: u8) void {
-		std.debug.assert(!std.mem.containsAtLeast(u8, slice, 1, &.{delimiter}));
-		self.writeSlice(slice);
-		self.data.append(delimiter);
 	}
 };
 
@@ -2221,11 +2173,6 @@ test "SparseSet/reusing" {
 
 	try std.testing.expectEqual(set.get(secondId).?.*, expectSecond);
 	try std.testing.expectEqual(set.get(firstId).?.*, expectNew);
-}
-
-pub fn panicWithMessage(comptime fmt: []const u8, args: anytype) noreturn {
-	const message = main.stackAllocator.print(fmt, args);
-	@panic(message);
 }
 
 pub const obfuscationChar = "∗".*;

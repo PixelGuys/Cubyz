@@ -102,14 +102,6 @@ pub fn nextDoubleVector(len: comptime_int, seed: *u64) @Vector(len, f64) {
 	return result;
 }
 
-pub fn nextDoubleVectorSigned(len: comptime_int, seed: *u64) @Vector(len, f64) {
-	var result: @Vector(len, f64) = undefined;
-	inline for (0..len) |i| {
-		result[i] = nextDoubleSigned(seed);
-	}
-	return result;
-}
-
 pub fn nextPointInUnitCircle(seed: *u64) Vec2f {
 	while (true) {
 		const x: f32 = nextFloatSigned(seed);

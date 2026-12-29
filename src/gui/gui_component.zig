@@ -47,14 +47,6 @@ pub const GuiComponent = union(enum) { // MARK: GuiComponent
 		}
 	}
 
-	pub fn mutSize(self: GuiComponent) *Vec2f {
-		switch (self) {
-			inline else => |impl| {
-				return &impl.size;
-			},
-		}
-	}
-
 	pub fn pos(self: GuiComponent) Vec2f {
 		switch (self) {
 			inline else => |impl| {

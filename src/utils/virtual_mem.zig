@@ -97,11 +97,6 @@ pub fn VirtualList(T: type, maxSize: u32) type {
 			self.ensureCapacity(freeCapacity + self.len);
 		}
 
-		pub fn resizeAssumeCapacity(self: *@This(), new_len: usize) void {
-			self.len = new_len;
-			std.debug.assert(self.len <= self.committedCapacity);
-		}
-
 		pub fn resize(self: *@This(), new_len: usize) void {
 			self.ensureCapacity(new_len);
 			self.len = new_len;
@@ -137,10 +132,6 @@ pub fn VirtualList(T: type, maxSize: u32) type {
 			self.addOne().* = elem;
 		}
 
-		pub fn appendNTimesAssumeCapacity(self: *@This(), elem: T, n: usize) void {
-			@memset(self.addManyAssumeCapacity(n), elem);
-		}
-
 		pub fn appendNTimes(self: *@This(), elem: T, n: usize) void {
 			@memset(self.addMany(n), elem);
 		}
@@ -151,30 +142,6 @@ pub fn VirtualList(T: type, maxSize: u32) type {
 
 		pub fn appendSlice(self: *@This(), elems: []const T) void {
 			@memcpy(self.addMany(elems.len), elems);
-		}
-
-		pub fn insertAssumeCapacity(self: *@This(), i: usize, elem: T) void {
-			std.debug.assert(i <= self.len);
-			if (i == self.len) return self.appendAssumeCapacity(elem);
-			_ = self.addOneAssumeCapacity();
-			std.mem.copyBackwards(T, self.items()[i + 1 ..], self.items()[0 .. self.len - 1][i..]);
-			self.mem[i] = elem;
-		}
-
-		pub fn insert(self: *@This(), i: usize, elem: T) void {
-			std.debug.assert(i <= self.len);
-			if (i == self.len) return self.append(elem);
-			_ = self.addOne();
-			std.mem.copyBackwards(T, self.items()[i + 1 ..], self.items()[0 .. self.len - 1][i..]);
-			self.mem[i] = elem;
-		}
-
-		pub fn insertSliceAssumeCapacity(self: *@This(), i: usize, elems: []const T) void {
-			std.debug.assert(i <= self.len);
-			if (i == self.len) return self.appendSliceAssumeCapacity(elems);
-			_ = self.addManyAssumeCapacity(elems.len);
-			std.mem.copyBackwards(T, self.items()[i + elems.len ..], self.items()[0 .. self.len - elems.len][i..]);
-			@memcpy(self.items()[i..][0..elems.len], elems);
 		}
 
 		pub fn insertSlice(self: *@This(), i: usize, elems: []const T) void {

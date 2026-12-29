@@ -32,10 +32,6 @@ pub fn toComponent(self: *Icon) GuiComponent {
 	return .{.icon = self};
 }
 
-pub fn updateTexture(self: *Icon, newTexture: Texture) !void {
-	self.texture = newTexture;
-}
-
 pub fn render(self: *Icon, currentFrame: *graphics.vulkan.Frame, _: Vec2f) void {
 	self.texture.render(currentFrame, self.pos, self.size);
 }

@@ -70,11 +70,6 @@ pub fn ListManaged(comptime T: type) type {
 			self.ensureCapacity(growCapacity(self.capacity, freeCapacity + self.items.len));
 		}
 
-		pub fn resizeAssumeCapacity(self: *@This(), new_len: usize) void {
-			self.items.len = new_len;
-			std.debug.assert(self.items.len <= self.capacity);
-		}
-
 		pub fn resize(self: *@This(), new_len: usize) void {
 			self.ensureCapacity(new_len);
 			self.items.len = new_len;
@@ -110,10 +105,6 @@ pub fn ListManaged(comptime T: type) type {
 			self.addOne().* = elem;
 		}
 
-		pub fn appendNTimesAssumeCapacity(self: *@This(), elem: T, n: usize) void {
-			@memset(self.addManyAssumeCapacity(n), elem);
-		}
-
 		pub fn appendNTimes(self: *@This(), elem: T, n: usize) void {
 			@memset(self.addMany(n), elem);
 		}
@@ -124,30 +115,6 @@ pub fn ListManaged(comptime T: type) type {
 
 		pub fn appendSlice(self: *@This(), elems: []const T) void {
 			@memcpy(self.addMany(elems.len), elems);
-		}
-
-		pub fn insertAssumeCapacity(self: *@This(), i: usize, elem: T) void {
-			std.debug.assert(i <= self.items.len);
-			if (i == self.items.len) return self.appendAssumeCapacity(elem);
-			_ = self.addOneAssumeCapacity();
-			std.mem.copyBackwards(T, self.items[i + 1 ..], self.items[0 .. self.items.len - 1][i..]);
-			self.items[i] = elem;
-		}
-
-		pub fn insert(self: *@This(), i: usize, elem: T) void {
-			std.debug.assert(i <= self.items.len);
-			if (i == self.items.len) return self.append(elem);
-			_ = self.addOne();
-			std.mem.copyBackwards(T, self.items[i + 1 ..], self.items[0 .. self.items.len - 1][i..]);
-			self.items[i] = elem;
-		}
-
-		pub fn insertSliceAssumeCapacity(self: *@This(), i: usize, elems: []const T) void {
-			std.debug.assert(i <= self.items.len);
-			if (i == self.items.len) return self.appendSliceAssumeCapacity(elems);
-			_ = self.addManyAssumeCapacity(elems.len);
-			std.mem.copyBackwards(T, self.items[i + elems.len ..], self.items[0 .. self.items.len - elems.len][i..]);
-			@memcpy(self.items[i..][0..elems.len], elems);
 		}
 
 		pub fn insertSlice(self: *@This(), i: usize, elems: []const T) void {
@@ -273,11 +240,6 @@ pub fn List(comptime T: type) type {
 			self.ensureCapacity(allocator, growCapacity(self.capacity, freeCapacity + self.items.len));
 		}
 
-		pub fn resizeAssumeCapacity(self: *@This(), new_len: usize) void {
-			self.items.len = new_len;
-			std.debug.assert(self.items.len <= self.capacity);
-		}
-
 		pub fn resize(self: *@This(), allocator: NeverFailingAllocator, new_len: usize) void {
 			self.ensureCapacity(allocator, new_len);
 			self.items.len = new_len;
@@ -313,10 +275,6 @@ pub fn List(comptime T: type) type {
 			self.addOne(allocator).* = elem;
 		}
 
-		pub fn appendNTimesAssumeCapacity(self: *@This(), elem: T, n: usize) void {
-			@memset(self.addManyAssumeCapacity(n), elem);
-		}
-
 		pub fn appendNTimes(self: *@This(), allocator: NeverFailingAllocator, elem: T, n: usize) void {
 			@memset(self.addMany(allocator, n), elem);
 		}
@@ -327,30 +285,6 @@ pub fn List(comptime T: type) type {
 
 		pub fn appendSlice(self: *@This(), allocator: NeverFailingAllocator, elems: []const T) void {
 			@memcpy(self.addMany(allocator, elems.len), elems);
-		}
-
-		pub fn insertAssumeCapacity(self: *@This(), i: usize, elem: T) void {
-			std.debug.assert(i <= self.items.len);
-			if (i == self.items.len) return self.appendAssumeCapacity(elem);
-			_ = self.addOneAssumeCapacity();
-			std.mem.copyBackwards(T, self.items[i + 1 ..], self.items[0 .. self.items.len - 1][i..]);
-			self.items[i] = elem;
-		}
-
-		pub fn insert(self: *@This(), i: usize, elem: T) void {
-			std.debug.assert(i <= self.items.len);
-			if (i == self.items.len) return self.append(elem);
-			_ = self.addOne();
-			std.mem.copyBackwards(T, self.items[i + 1 ..], self.items[0 .. self.items.len - 1][i..]);
-			self.items[i] = elem;
-		}
-
-		pub fn insertSliceAssumeCapacity(self: *@This(), i: usize, elems: []const T) void {
-			std.debug.assert(i <= self.items.len);
-			if (i == self.items.len) return self.appendSliceAssumeCapacity(elems);
-			_ = self.addManyAssumeCapacity(elems.len);
-			std.mem.copyBackwards(T, self.items[i + elems.len ..], self.items[0 .. self.items.len - elems.len][i..]);
-			@memcpy(self.items[i..][0..elems.len], elems);
 		}
 
 		pub fn insertSlice(self: *@This(), i: usize, elems: []const T) void {

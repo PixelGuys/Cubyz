@@ -329,54 +329,6 @@ pub const NeverFailingAllocator = struct { // MARK: NeverFailingAllocator
 		return self.allocator.alloc(T, n) catch unreachable;
 	}
 
-	pub fn allocWithOptions(
-		self: NeverFailingAllocator,
-		comptime Elem: type,
-		n: usize,
-		/// null means naturally aligned
-		comptime optional_alignment: ?u29,
-		comptime optional_sentinel: ?Elem,
-	) AllocWithOptionsPayload(Elem, optional_alignment, optional_sentinel) {
-		return self.allocator.allocWithOptions(Elem, n, optional_alignment, optional_sentinel) catch unreachable;
-	}
-
-	pub fn allocWithOptionsRetAddr(
-		self: NeverFailingAllocator,
-		comptime Elem: type,
-		n: usize,
-		/// null means naturally aligned
-		comptime optional_alignment: ?u29,
-		comptime optional_sentinel: ?Elem,
-		return_address: usize,
-	) AllocWithOptionsPayload(Elem, optional_alignment, optional_sentinel) {
-		return self.allocator.allocWithOptionsRetAddr(Elem, n, optional_alignment, optional_sentinel, return_address) catch unreachable;
-	}
-
-	fn AllocWithOptionsPayload(comptime Elem: type, comptime alignment: ?u29, comptime sentinel: ?Elem) type {
-		if (sentinel) |s| {
-			return [:s]align(alignment orelse @alignOf(Elem)) Elem;
-		} else {
-			return []align(alignment orelse @alignOf(Elem)) Elem;
-		}
-	}
-
-	/// Allocates an array of `n + 1` items of type `T` and sets the first `n`
-	/// items to `undefined` and the last item to `sentinel`. Depending on the
-	/// Allocator implementation, it may be required to call `free` once the
-	/// memory is no longer needed, to avoid a resource leak. If the
-	/// `Allocator` implementation is unknown, then correct code will
-	/// call `free` when done.
-	///
-	/// For allocating a single item, see `create`.
-	pub fn allocSentinel(
-		self: NeverFailingAllocator,
-		comptime Elem: type,
-		n: usize,
-		comptime sentinel: Elem,
-	) [:sentinel]Elem {
-		return self.allocator.allocSentinel(Elem, n, sentinel) catch unreachable;
-	}
-
 	pub fn alignedAlloc(
 		self: NeverFailingAllocator,
 		comptime T: type,
@@ -385,25 +337,6 @@ pub const NeverFailingAllocator = struct { // MARK: NeverFailingAllocator
 		n: usize,
 	) []align(if (alignment) |a| a.toByteUnits() else @alignOf(T)) T {
 		return self.allocator.alignedAlloc(T, alignment, n) catch unreachable;
-	}
-
-	pub inline fn allocAdvancedWithRetAddr(
-		self: NeverFailingAllocator,
-		comptime T: type,
-		/// null means naturally aligned
-		comptime alignment: ?Alignment,
-		n: usize,
-		return_address: usize,
-	) []align(if (alignment) |a| a.toByteUnits() else @alignOf(T)) T {
-		return self.allocator.allocAdvancedWithRetAddr(T, alignment, n, return_address) catch unreachable;
-	}
-
-	fn allocWithSizeAndAlignment(self: NeverFailingAllocator, comptime size: usize, comptime alignment: u29, n: usize, return_address: usize) [*]align(alignment) u8 {
-		return self.allocator.allocWithSizeAndAlignment(alignment, size, alignment, n, return_address) catch unreachable;
-	}
-
-	fn allocBytesWithAlignment(self: NeverFailingAllocator, comptime alignment: u29, byte_count: usize, return_address: usize) [*]align(alignment) u8 {
-		return self.allocator.allocBytesWithAlignment(alignment, byte_count, return_address) catch unreachable;
 	}
 
 	/// Request to modify the size of an allocation.
@@ -452,15 +385,6 @@ pub const NeverFailingAllocator = struct { // MARK: NeverFailingAllocator
 	///   change the size without relocating the allocation.
 	pub fn realloc(self: NeverFailingAllocator, old_mem: anytype, new_n: usize) std.meta.Slice(std.meta.AbsorbSentinel(@TypeOf(old_mem))) {
 		return self.allocator.realloc(old_mem, new_n) catch unreachable;
-	}
-
-	pub fn reallocAdvanced(
-		self: NeverFailingAllocator,
-		old_mem: anytype,
-		new_n: usize,
-		return_address: usize,
-	) std.meta.Slice(std.meta.AbsorbSentinel(@TypeOf(old_mem))) {
-		return self.allocator.reallocAdvanced(old_mem, new_n, return_address) catch unreachable;
 	}
 
 	/// Free an array allocated with `alloc`.

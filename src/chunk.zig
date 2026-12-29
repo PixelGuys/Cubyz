@@ -11,7 +11,6 @@ const Vec3d = vec.Vec3d;
 
 pub const chunkShift: u5 = 5;
 pub const chunkSize: u31 = 1 << chunkShift;
-pub const chunkSizeIterator: [chunkSize]u0 = undefined;
 pub const chunkVolume: u31 = 1 << 3*chunkShift;
 pub const chunkMask: i32 = chunkSize - 1;
 
@@ -73,18 +72,6 @@ pub const Neighbor = enum(u3) { // MARK: Neighbor
 	}
 	/// To iterate over all neighbors easily
 	pub const iterable = [_]Neighbor{@fromBackingInt(0), @fromBackingInt(1), @fromBackingInt(2), @fromBackingInt(3), @fromBackingInt(4), @fromBackingInt(5)};
-	/// Marks the two dimension that are orthogonal
-	pub fn orthogonalComponents(self: Neighbor) Vec3i {
-		const arr = [_]Vec3i{
-			.{1, 1, 0},
-			.{1, 1, 0},
-			.{0, 1, 1},
-			.{0, 1, 1},
-			.{1, 0, 1},
-			.{1, 0, 1},
-		};
-		return arr[@backingInt(self)];
-	}
 	pub fn textureX(self: Neighbor) Vec3i {
 		const arr = [_]Vec3i{
 			.{-1, 0, 0},
@@ -283,27 +270,6 @@ pub const ChunkPosition = struct { // MARK: ChunkPosition
 		dx = @max(0, dx - halfWidth);
 		dy = @max(0, dy - halfWidth);
 		dz = @max(0, dz - halfWidth);
-		return dx*dx + dy*dy + dz*dz;
-	}
-
-	pub fn getMaxDistanceSquared(self: ChunkPosition, playerPosition: Vec3d) f64 {
-		const adjustedPosition = @mod(playerPosition + @as(Vec3d, @splat(1 << 31)), @as(Vec3d, @splat(1 << 32))) - @as(Vec3d, @splat(1 << 31));
-		const halfWidth: f64 = @floatFromInt(self.voxelSize*@divExact(chunkSize, 2));
-		var dx = @abs(@as(f64, @floatFromInt(self.wx)) + halfWidth - adjustedPosition[0]);
-		var dy = @abs(@as(f64, @floatFromInt(self.wy)) + halfWidth - adjustedPosition[1]);
-		var dz = @abs(@as(f64, @floatFromInt(self.wz)) + halfWidth - adjustedPosition[2]);
-		dx = dx + halfWidth;
-		dy = dy + halfWidth;
-		dz = dz + halfWidth;
-		return dx*dx + dy*dy + dz*dz;
-	}
-
-	pub fn getCenterDistanceSquared(self: ChunkPosition, playerPosition: Vec3d) f64 {
-		const adjustedPosition = @mod(playerPosition + @as(Vec3d, @splat(1 << 31)), @as(Vec3d, @splat(1 << 32))) - @as(Vec3d, @splat(1 << 31));
-		const halfWidth: f64 = @floatFromInt(self.voxelSize*@divExact(chunkSize, 2));
-		const dx = @as(f64, @floatFromInt(self.wx)) + halfWidth - adjustedPosition[0];
-		const dy = @as(f64, @floatFromInt(self.wy)) + halfWidth - adjustedPosition[1];
-		const dz = @as(f64, @floatFromInt(self.wz)) + halfWidth - adjustedPosition[2];
 		return dx*dx + dy*dy + dz*dz;
 	}
 
