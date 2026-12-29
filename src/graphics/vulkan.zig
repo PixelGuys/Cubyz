@@ -1263,18 +1263,21 @@ pub const Buffer = struct { // MARK: Buffer
 			self.used = 0;
 		}
 
-		fn tryAlloc(self: *StagingArena, page: Staging, len: usize, alignment: usize) ?Staging {
+		fn tryAlloc(self: *StagingArena, page: Staging, len: usize, alignment: usize, hostAlignment: usize) ?Staging {
 			const offset = std.mem.alignForward(usize, self.used, alignment);
 			if (offset > page.mapping.len or len > page.mapping.len - offset) return null;
-			if (@intFromPtr(page.mapping.ptr)%alignment != 0) return null;
+			if (@intFromPtr(page.mapping.ptr)%hostAlignment != 0) return null;
 			self.used = offset + len;
 			return .{.buffer = page.buffer, .mapping = page.mapping[offset..self.used], .offset = offset};
 		}
 
-		fn alloc(self: *StagingArena, len: usize, alignment: usize) Staging {
+		fn alloc(self: *StagingArena, len: usize, hostAlignment: usize) Staging {
+			// Noncoherent atoms constrain buffer offsets, not host addresses.
+			const atomSize: usize = @intCast(deviceProperties.v10.limits.nonCoherentAtomSize);
+			const alignment = @max(16, hostAlignment, atomSize);
 			if (self.pages.items.len != 0) {
 				const page = self.pages.items[self.pages.items.len - 1];
-				if (self.tryAlloc(page, len, alignment)) |slice| return slice;
+				if (self.tryAlloc(page, len, alignment, hostAlignment)) |slice| return slice;
 			}
 
 			const capacity = @max(pageSize, len);
@@ -1289,9 +1292,7 @@ pub const Buffer = struct { // MARK: Buffer
 	};
 
 	pub fn createStagingBuffer(len: usize, options: struct { alignment: usize = 0 }) Staging {
-		// Separate flush ranges even when an earlier submission still reads this page.
-		const atomSize: usize = @intCast(deviceProperties.v10.limits.nonCoherentAtomSize);
-		return upload.staging[upload.activePool].alloc(len, @max(16, options.alignment, atomSize));
+		return upload.staging[upload.activePool].alloc(len, @max(1, options.alignment));
 	}
 
 	const Upload = struct {
@@ -1307,15 +1308,15 @@ pub const Buffer = struct { // MARK: Buffer
 	var pendingCount: usize = 0;
 
 	test "staging slices respect alignment and overlapping destinations split batches" {
-		var bytes: [128]u8 align(64) = undefined;
+		var bytes: [132]u8 align(64) = undefined;
 		const buffer = std.mem.zeroes(Buffer);
-		const page: Staging = .{.buffer = buffer, .mapping = &bytes};
+		const page: Staging = .{.buffer = buffer, .mapping = bytes[4..]};
 		var arena: StagingArena = .{};
-		const first = arena.tryAlloc(page, 3, 64).?;
-		try std.testing.expect(arena.tryAlloc(page, 65, 64) == null);
-		const second = arena.tryAlloc(page, 64, 64).?;
+		const first = arena.tryAlloc(page, 3, 64, 4).?;
+		try std.testing.expect(arena.tryAlloc(page, 65, 64, 4) == null);
+		const second = arena.tryAlloc(page, 64, 64, 4).?;
 		try std.testing.expect(first.offset == 0 and second.offset == 64);
-		try std.testing.expect(arena.tryAlloc(page, 1, 64) == null);
+		try std.testing.expect(arena.tryAlloc(page, 1, 64, 4) == null);
 
 		const a: Upload = .{.source = first, .dest = buffer, .offset = 0};
 		const b: Upload = .{.source = second, .dest = buffer, .offset = 3};
