@@ -16,7 +16,9 @@ const Assets = main.assets.Assets;
 var structureList: List(StructureBuildingBlock) = .empty;
 var structureMap: std.StringHashMapUnmanaged(StructureIndex) = .{};
 
-var blueprintList: List([4]BlueprintEntry) = .empty;
+var blueprintList: [][4]BlueprintEntry = &.{};
+var blueprintIds: [][]const u8 = &.{};
+var blueprintOriginals: []Blueprint = &.{};
 var blueprintMap: std.StringHashMapUnmanaged(BlueprintIndex) = .{};
 
 var childrenToResolve: ListManaged(struct { structureId: []const u8, structure: *?*StructureBuildingBlock }) = undefined;
@@ -35,7 +37,13 @@ pub const BlueprintIndex = enum(u32) {
 		return blueprintMap.get(_id);
 	}
 	pub fn get(self: BlueprintIndex) [4]BlueprintEntry {
-		return blueprintList.items[@backingInt(self)];
+		return blueprintList[@backingInt(self)];
+	}
+	pub fn id(self: BlueprintIndex) []const u8 {
+		return blueprintIds[@backingInt(self)];
+	}
+	pub fn originalBlueprint(self: BlueprintIndex) Blueprint {
+		return blueprintOriginals[@backingInt(self)];
 	}
 };
 
@@ -64,7 +72,7 @@ pub const LocalBlockIndex = enum(u16) {
 pub const GlobalBlockIndex = u16;
 
 const Blueprints = struct {
-	items: ?[4]BlueprintEntry,
+	items: ?BlueprintIndex,
 	chance: f32,
 };
 
@@ -261,7 +269,7 @@ pub const StructureBuildingBlock = struct { // MARK: StructureBuildingBlock
 						std.log.err("['{s}'] Could not find blueprint '{s}'.", .{stringId, _id});
 						return error.MissingBlueprint;
 					};
-					blueprintArray[index] = Blueprints{.items = blueprints.get(), .chance = chance};
+					blueprintArray[index] = Blueprints{.items = blueprints, .chance = chance};
 				},
 				.null => blueprintArray[index] = Blueprints{.items = null, .chance = chance},
 				else => |e| std.log.err("['{s}'] Blueprint entry must be an object, found {s}.", .{stringId, @tagName(e)}),
@@ -315,7 +323,7 @@ pub const StructureBuildingBlock = struct { // MARK: StructureBuildingBlock
 		for (self.blueprints.items, 0..) |blueprints, blueprintIndex| {
 			if (blueprints.items == null) continue;
 
-			for (blueprints.items.?[0].childBlocks) |child| {
+			for (blueprints.items.?.get()[0].childBlocks) |child| {
 				if (std.mem.containsAtLeastScalar(LocalBlockIndex, childBlocksInBlueprints.items, child.index, 1)) continue;
 				childBlocksInBlueprints.append(main.stackAllocator, child.index);
 				// Check that all child blocks present in any of the blueprints have corresponding configurations.
@@ -330,7 +338,7 @@ pub const StructureBuildingBlock = struct { // MARK: StructureBuildingBlock
 			std.log.err("['{s}'] None of the blueprints contains a child '{s}' but configuration for it was specified.", .{self.id, @as(LocalBlockIndex, @fromBackingInt(@intCast(childBlockIndex))).name()});
 		}
 	}
-	pub fn getBlueprints(self: StructureBuildingBlock, seed: *u64) *?[4]BlueprintEntry {
+	pub fn getBlueprints(self: StructureBuildingBlock, seed: *u64) *?BlueprintIndex {
 		return &self.blueprints.sample(seed).items;
 	}
 	pub fn getChildStructure(self: StructureBuildingBlock, block: BlueprintEntry.StructureBlock) ?*const StructureBuildingBlock {
@@ -390,10 +398,12 @@ pub fn registerChildBlock(numericId: u16, stringId: []const u8) void {
 }
 
 pub fn registerBlueprints(blueprints: *Assets.BytesHashMap) void {
-	std.debug.assert(blueprintList.items.len == 0);
+	std.debug.assert(blueprintList.len == 0);
 	std.debug.assert(blueprintMap.capacity() == 0);
 
-	blueprintList.resize(main.worldArena, blueprints.count());
+	blueprintList = main.worldArena.alloc([4]BlueprintEntry, blueprints.count());
+	blueprintIds = main.worldArena.alloc([]const u8, blueprints.count());
+	blueprintOriginals = main.worldArena.alloc(Blueprint, blueprints.count());
 	blueprintMap.ensureTotalCapacity(main.worldArena.allocator, blueprints.count()) catch unreachable;
 
 	originBlockNumericId = main.blocks.parseBlock(originBlockStringId).typ;
@@ -404,7 +414,7 @@ pub fn registerBlueprints(blueprints: *Assets.BytesHashMap) void {
 	while (iterator.next()) |entry| {
 		defer index += 1;
 
-		const stringId = entry.key_ptr.*;
+		const stringId = main.worldArena.dupe(u8, entry.key_ptr.*);
 
 		// Rotated copies need to be made before initializing BlueprintEntry as to removes origin and child blocks.
 		const blueprint0 = Blueprint.load(main.worldArena, entry.value_ptr.*) catch |err| {
@@ -415,12 +425,15 @@ pub fn registerBlueprints(blueprints: *Assets.BytesHashMap) void {
 		const blueprint180 = blueprint0.rotateZ(main.worldArena, .@"180");
 		const blueprint270 = blueprint0.rotateZ(main.worldArena, .@"270");
 
-		blueprintList.items[index][0] = BlueprintEntry.init(blueprint0, stringId) catch continue;
-		blueprintList.items[index][1] = BlueprintEntry.init(blueprint90, stringId) catch continue;
-		blueprintList.items[index][2] = BlueprintEntry.init(blueprint180, stringId) catch continue;
-		blueprintList.items[index][3] = BlueprintEntry.init(blueprint270, stringId) catch continue;
+		blueprintIds[index] = stringId;
+		blueprintOriginals[index] = blueprint0.clone(main.worldArena);
 
-		blueprintMap.put(main.worldArena.allocator, main.worldArena.dupe(u8, stringId), @fromBackingInt(index)) catch unreachable;
+		blueprintList[index][0] = BlueprintEntry.init(blueprint0, stringId) catch continue;
+		blueprintList[index][1] = BlueprintEntry.init(blueprint90, stringId) catch continue;
+		blueprintList[index][2] = BlueprintEntry.init(blueprint180, stringId) catch continue;
+		blueprintList[index][3] = BlueprintEntry.init(blueprint270, stringId) catch continue;
+
+		blueprintMap.put(main.worldArena.allocator, stringId, @fromBackingInt(index)) catch unreachable;
 		std.log.debug("Registered blueprint: '{s}'", .{stringId});
 	}
 }
@@ -442,6 +455,7 @@ pub fn reset() void {
 	structureList = .empty;
 	structureMap = .{};
 
-	blueprintList = .empty;
+	blueprintList = &.{};
+	blueprintIds = &.{};
 	blueprintMap = .{};
 }
