@@ -851,6 +851,12 @@ pub const meshes = struct { // MARK: meshes
 			.{.ssbo = .{.binding = 0, .ssbo = animationSsbo.?}},
 			.{.ssbo = .{.binding = 1, .ssbo = animatedTextureSsbo.?}},
 		});
+		// Finish sampling the old frame indices in icons and terrain before overwriting them.
+		currentFrame.renderCommands.pipelineBarrier(.{.memoryBarriers = &.{.{
+			.sType = c.VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
+			.srcStageMask = c.VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+			.dstStageMask = c.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+		}}});
 		currentFrame.renderCommands.dispatchCompute(@intCast(@divCeil(animationData.len, 64)), 1, 1);
 		currentFrame.renderCommands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
 			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
@@ -929,7 +935,13 @@ pub const meshes = struct { // MARK: meshes
 			ssbo.deinit();
 		}
 		animationSsbo = SSBO.initStatic(AnimationData, animationData);
-		animatedTextureSsbo = SSBO.initStaticSize(u32, animationData.len);
+		// Cached icons can be rendered by the upload command buffer before the first animation dispatch.
+		const firstFrames = main.stackAllocator.alloc(f32, animationData.len);
+		defer main.stackAllocator.free(firstFrames);
+		for (firstFrames, animationData) |*frame, animation| {
+			frame.* = @floatFromInt(animation.startFrame);
+		}
+		animatedTextureSsbo = SSBO.initStatic(f32, firstFrames);
 		fogSsbo = SSBO.initStatic(FogData, textureFogData.items);
 	}
 };
