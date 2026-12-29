@@ -23,6 +23,7 @@ var scrollOffsetFraction: f32 = 0;
 var windowWidth: u31 = 1280;
 var windowHeight: u31 = 720;
 var framebufferResized = false;
+var frameTimer: ?*anyopaque = null;
 
 pub const gamepad = struct { // MARK: gamepad
 	pub var gamepadState: std.AutoHashMap(c_int, *c.GLFWgamepadstate) = undefined;
@@ -737,6 +738,9 @@ pub fn init() void { // MARK: init()
 	initIcon();
 	reloadSettings();
 	gamepad.init();
+	if (builtin.target.os.tag == .windows) {
+		frameTimer = c.CreateWaitableTimerExW(null, null, c.CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, c.SYNCHRONIZE | c.TIMER_MODIFY_STATE);
+	}
 }
 
 // Pipeline creation happens on the window thread. Let the OS service the
@@ -757,6 +761,10 @@ pub fn startEvents() void {
 }
 
 pub fn deinit() void {
+	if (builtin.target.os.tag == .windows and frameTimer != null) {
+		_ = c.CloseHandle(frameTimer);
+		frameTimer = null;
+	}
 	gamepad.deinit();
 	vulkan.deinit();
 	c.glfwDestroyWindow(window);
@@ -793,6 +801,27 @@ fn setCursorVisible(visible: bool) void {
 	if (cursorVisible != visible) {
 		cursorVisible = visible;
 		updateCursor();
+	}
+}
+
+pub fn waitForFrame(start: std.Io.Timestamp, fpsCap: u32) void {
+	if (fpsCap == 0) return;
+	const target = start.addDuration(.fromNanoseconds(std.time.ns_per_s/fpsCap));
+	const remaining = main.timestamp().durationTo(target);
+	if (remaining.nanoseconds <= 0) return;
+	if (builtin.target.os.tag == .windows and frameTimer != null) {
+		// Sleep until just before the deadline. Windows relative times are negative, in 100 ns units.
+		const sleep = remaining.nanoseconds - 500*std.time.ns_per_us;
+		if (sleep >= 100) {
+			const due: c.LARGE_INTEGER = .{.QuadPart = @intCast(@divTrunc(-sleep, 100))};
+			if (c.SetWaitableTimer(frameTimer, &due, 0, null, null, 0) == 0 or c.WaitForSingleObject(frameTimer, c.INFINITE) != c.WAIT_OBJECT_0) {
+				main.io.sleep(remaining, .awake) catch {};
+				return;
+			}
+		}
+		while (main.timestamp().nanoseconds < target.nanoseconds) std.atomic.spinLoopHint();
+	} else {
+		main.io.sleep(remaining, .awake) catch {};
 	}
 }
 

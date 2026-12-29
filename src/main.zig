@@ -455,16 +455,7 @@ pub fn clientMain() void { // MARK: clientMain()
 		const frameTime = @as(f64, @floatFromInt(endRendering.nanoseconds -% lastBeginRendering.nanoseconds))/1.0e9;
 		lastFrameTime.store(frameTime, .monotonic);
 
-		if (settings.fpsCap) |fpsCap| {
-			const minFrameTime = @divFloor(1000*1000*1000, fpsCap);
-			const sleep = @min(minFrameTime, @max(0, minFrameTime - (endRendering.nanoseconds -% lastBeginRendering.nanoseconds)));
-			if (builtin.target.os.tag == .windows and minFrameTime < 20_000_000) { // Windows can oversleep a lot, so we waste power instead
-				const targetTime = timestamp().addDuration(.fromNanoseconds(sleep));
-				while (timestamp().durationTo(targetTime).nanoseconds > 0) {}
-			} else {
-				io.sleep(.fromNanoseconds(sleep), .awake) catch {};
-			}
-		}
+		if (settings.fpsCap) |fpsCap| window.waitForFrame(lastBeginRendering, fpsCap);
 		const begin = timestamp();
 		const deltaTime = @as(f64, @floatFromInt(begin.nanoseconds -% lastBeginRendering.nanoseconds))/1.0e9;
 		lastDeltaTime.store(deltaTime, .monotonic);
