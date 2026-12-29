@@ -22,21 +22,6 @@ pub fn endRecording(self: CommandBuffer) void {
 	vulkan.checkResult(c.vkEndCommandBuffer(self.handle));
 }
 
-pub fn submit(self: CommandBuffer, queue: c.VkQueue, waitSemaphores: []const c.VkSemaphore, waitStages: []const c.VkPipelineStageFlags, signalSemaphores: []const c.VkSemaphore, fence: c.VkFence) void {
-	std.debug.assert(waitSemaphores.len == waitStages.len);
-	const submitInfo = c.VkSubmitInfo{
-		.sType = c.VK_STRUCTURE_TYPE_SUBMIT_INFO,
-		.waitSemaphoreCount = @intCast(waitSemaphores.len),
-		.pWaitSemaphores = waitSemaphores.ptr,
-		.pWaitDstStageMask = waitStages.ptr,
-		.commandBufferCount = 1,
-		.pCommandBuffers = &self.handle,
-		.signalSemaphoreCount = @intCast(signalSemaphores.len),
-		.pSignalSemaphores = signalSemaphores.ptr,
-	};
-	vulkan.checkResult(c.vkQueueSubmit(queue, 1, &submitInfo, fence));
-}
-
 const PipelineBarrierOptions = struct {
 	memoryBarriers: []const c.VkMemoryBarrier2 = &.{},
 	bufferMemoryBarriers: []const c.VkBufferMemoryBarrier2 = &.{},

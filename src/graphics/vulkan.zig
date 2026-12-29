@@ -604,34 +604,24 @@ pub const Fence = struct { // MARK: Fence
 
 pub const upload = struct { // MARK: upload
 	var commands: main.graphics.CommandBuffer = undefined;
-	const frameCount = 3;
+	// Uploads can start before the next image is acquired. Keep one spare pool
+	// so beginRender has waited for the previous user's frame fence before reuse.
+	const frameCount = frames.len + 1;
 	var pools: [frameCount]CommandArena = undefined;
-	var fences: [frameCount]Fence = undefined;
 	var activePool: usize = 0;
 
 	fn init() void {
-		for (0..frameCount) |i| {
-			pools[i] = .init();
-			fences[i] = .init(true);
-		}
-		fences[activePool].waitAndReset();
-		commands = pools[activePool].createBuffer();
-		commands.beginRecording(0);
+		for (&pools) |*pool| pool.* = .init();
+		beginRecording();
 	}
 
 	fn deinit() void {
-		for (0..frameCount) |i| {
-			pools[i].deinit();
-			fences[i].privateDeinit();
-		}
+		for (&pools) |*pool| pool.deinit();
 	}
 
-	pub fn submitCommands() void {
-		commands.endRecording();
-		commands.submit(graphicsQueue, &.{}, &.{}, &.{}, null);
-
+	fn beginRecording() void {
 		commands = pools[activePool].createBuffer();
-		commands.beginRecording(0);
+		commands.beginRecording(c.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
 	}
 
 	pub fn commandBuffer() main.graphics.CommandBuffer {
@@ -639,15 +629,9 @@ pub const upload = struct { // MARK: upload
 	}
 
 	fn changeFrame() void {
-		commands.endRecording();
-		commands.submit(graphicsQueue, &.{}, &.{}, &.{}, fences[activePool].handle);
-
 		activePool = (activePool + 1)%frameCount;
-		fences[activePool].waitAndReset();
 		pools[activePool].reset();
-
-		commands = pools[activePool].createBuffer();
-		commands.beginRecording(0);
+		beginRecording();
 	}
 };
 
@@ -723,17 +707,8 @@ pub const Frame = struct { // MARK: Frame
 		guiRenderingEnded: bool = false,
 	};
 	pub fn endRender(self: Frame, options: EndRenderOptions) void {
-		upload.submitCommands();
-
+		upload.commands.endRecording();
 		self.renderCommands.endRecording();
-		self.renderCommands.submit(
-			graphicsQueue,
-			&.{},
-			&.{},
-			&.{},
-			null,
-		);
-
 		if (!options.guiRenderingEnded) self.guiCommands.endRendering();
 		if (options.transitionToPresent) {
 			self.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
@@ -751,13 +726,31 @@ pub const Frame = struct { // MARK: Frame
 			}});
 		}
 		self.guiCommands.endRecording();
-		self.guiCommands.submit(
-			graphicsQueue,
-			if (options.imageAvailable) |semaphore| &.{semaphore.handle} else &.{},
-			if (options.imageAvailable != null) &.{c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT} else &.{},
-			if (options.renderFinished) |renderFinished| &.{renderFinished.handle} else &.{},
-			self.fence.handle,
-		);
+		// Only the GUI touches the acquired image. Keep its semaphore wait
+		// separate so uploads and offscreen rendering can start immediately.
+		const commands = [_]c.VkCommandBuffer{upload.commands.handle, self.renderCommands.handle};
+		const waitStage: c.VkPipelineStageFlags = c.VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+		const submits = [_]c.VkSubmitInfo{
+			.{
+				.sType = c.VK_STRUCTURE_TYPE_SUBMIT_INFO,
+				.commandBufferCount = commands.len,
+				.pCommandBuffers = &commands,
+			},
+			.{
+				.sType = c.VK_STRUCTURE_TYPE_SUBMIT_INFO,
+				.waitSemaphoreCount = @intFromBool(options.imageAvailable != null),
+				.pWaitSemaphores = if (options.imageAvailable) |*semaphore| &semaphore.handle else null,
+				.pWaitDstStageMask = &waitStage,
+				.commandBufferCount = 1,
+				.pCommandBuffers = &self.guiCommands.handle,
+				.signalSemaphoreCount = @intFromBool(options.renderFinished != null),
+				.pSignalSemaphores = if (options.renderFinished) |*semaphore| &semaphore.handle else null,
+			},
+		};
+		checkResult(c.vkQueueSubmit(graphicsQueue, submits.len, &submits, self.fence.handle));
+
+		// Panorama faces are submitted between screen frames and share the pool.
+		if (options.transitionToPresent) upload.changeFrame() else upload.beginRecording();
 	}
 };
 
@@ -1007,7 +1000,6 @@ pub const SwapChain = struct { // MARK: SwapChain
 		};
 		const result = c.vkQueuePresentKHR(presentQueue, &presentInfo);
 		frameIndex = (frameIndex + 1)%frames.len;
-		upload.changeFrame();
 		if (result == c.VK_ERROR_OUT_OF_DATE_KHR or result == c.VK_SUBOPTIMAL_KHR) {
 			requiresSwapChainRecreation = true;
 		} else {
@@ -1069,7 +1061,7 @@ pub const CommandArena = struct { // MARK: CommandArena
 	}
 
 	fn reset(self: *CommandArena) void {
-		checkResult(c.vkResetCommandPool(device, self.handle, c.VK_COMMAND_POOL_RESET_RELEASE_RESOURCES_BIT));
+		checkResult(c.vkResetCommandPool(device, self.handle, 0));
 		self.currentBuffer = 0;
 	}
 };
