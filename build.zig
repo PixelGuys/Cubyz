@@ -98,6 +98,7 @@ pub fn addModFeatureModule(b: *std.Build, modFinderStep: *std.Build.Step.Run, ex
 			.root_module = module,
 			.test_runner = exe.test_runner,
 		});
+		exe_tests.step.dependOn(&modFinderStep.step);
 		const run_exe_tests = b.addRunArtifact(exe_tests);
 		exe.step.dependOn(&run_exe_tests.step);
 	}
@@ -106,7 +107,7 @@ pub fn addModFeatureModule(b: *std.Build, modFinderStep: *std.Build.Step.Run, ex
 	exe.root_module.addImport(name, module);
 }
 
-fn addModFeatures(b: *std.Build, exe: *std.Build.Step.Compile) !void {
+fn addModFinder(b: *std.Build) *std.Build.Step.Run {
 	const modFinder = b.addExecutable(.{
 		.name = "mod_finder",
 		.root_module = b.createModule(.{
@@ -117,8 +118,7 @@ fn addModFeatures(b: *std.Build, exe: *std.Build.Step.Compile) !void {
 	const modFinderStep = b.addRunArtifact(modFinder);
 	modFinderStep.addDirectoryArg(b.path("mods"));
 	modFinderStep.addDirectoryArg(b.path("mods"));
-
-	try addModFeatureModule(b, modFinderStep, exe, b.path("mods"), "rotations");
+	return modFinderStep;
 }
 
 fn createLaunchConfig(b: *std.Build) !void {
@@ -207,7 +207,8 @@ pub fn build(b: *std.Build) !void {
 	});
 	exe.root_module.addOptions("build_options", options);
 	exe.root_module.addImport("main", mainModule);
-	try addModFeatures(b, exe);
+	const modFinderStep = addModFinder(b);
+	try addModFeatureModule(b, modFinderStep, exe, b.path("mods"), "rotations");
 
 	if (isRelease and target.result.os.tag == .windows) {
 		exe.subsystem = .windows;
@@ -267,7 +268,7 @@ pub fn build(b: *std.Build) !void {
 	linkLibraries(b, exe_tests, useLocalDeps);
 	exe_tests.root_module.addOptions("build_options", options);
 	exe_tests.root_module.addImport("main", mainModule);
-	try addModFeatures(b, exe_tests);
+	try addModFeatureModule(b, modFinderStep, exe_tests, b.path("mods"), "rotations");
 	const run_exe_tests = b.addRunArtifact(exe_tests);
 
 	const test_step = b.step("test", "Run unit tests");
@@ -277,6 +278,7 @@ pub fn build(b: *std.Build) !void {
 		.name = "cubyz",
 		.root_module = mainModule,
 	});
+	exe_check.step.dependOn(&modFinderStep.step);
 
 	const check = b.step("check", "Check if Cubyz compiles");
 	check.dependOn(&exe_check.step);
