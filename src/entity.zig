@@ -213,9 +213,30 @@ pub fn loadComponentsFromBase64(base64Data: []const u8, entity: Entity, comptime
 		const componentVersion: u32 = reader.readVarInt(u32) catch return EntityComponentLoadError.UnreadableVersion;
 		const componentData = reader.readSliceWithSize() catch return EntityComponentLoadError.UnreadableComponentData;
 
-		lastError = loadComponent(side, componentId, entity, componentData, componentVersion);
+		// Continue loading independent components, but never let success erase an error.
+		loadComponent(side, componentId, entity, componentData, componentVersion) catch |err| {
+			lastError = err;
+		};
 	}
 	return lastError;
+}
+
+test "a valid component does not hide an earlier load error" {
+	const Mock = struct {
+		fn load(_: Entity, _: *main.utils.BinaryReader, version: u32) EntityComponentLoadError!void {
+			if (version != 0) return error.InvalidComponentVersion;
+		}
+	};
+	var table = [_]?EntityComponentVTable{.{
+		.serverLoad = Mock.load,
+		.clientLoad = Mock.load,
+		.serverUnload = undefined,
+		.clientUnload = undefined,
+	}};
+	componentList = &table;
+	defer componentList = undefined;
+	// Component 0 with versions 1 and 0, both with empty payloads.
+	try std.testing.expectError(error.InvalidComponentVersion, loadComponentsFromBase64("AAEAAAAA", .noValue, .server));
 }
 
 // Depending on who the audience is, we want to serialize different informations.

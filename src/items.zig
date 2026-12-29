@@ -1436,6 +1436,7 @@ pub const Item = union(ItemType) { // MARK: Item
 		switch (typ) {
 			.baseItem => {
 				const index = try reader.readEnum(BaseItemIndex);
+				if (@backingInt(index) >= itemListSize) return error.InvalidItemIndex;
 				return .{.baseItem = itemDeduplicationMap[@backingInt(index)]};
 			},
 			.proceduralItem => {
@@ -1660,6 +1661,11 @@ var proceduralItemTypeIdToIndex: std.StringHashMapUnmanaged(ProceduralItemTypeIn
 var reverseIndices: std.StringHashMapUnmanaged(BaseItemIndex) = .{};
 var modifiers: std.StringHashMapUnmanaged(*const Modifier.VTable) = .{};
 var modifierRestrictions: std.StringHashMapUnmanaged(*const ModifierRestriction.VTable) = .{};
+test "saved items must refer to a registered base item" {
+	var reader = BinaryReader.init(&.{@backingInt(ItemType.baseItem), 0xff, 0xff});
+	try std.testing.expectError(error.InvalidItemIndex, Item.fromBytes(&reader));
+}
+
 pub var itemListSize: u16 = 0;
 pub var itemList: [65536]BaseItem = undefined;
 

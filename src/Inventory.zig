@@ -208,13 +208,52 @@ pub const server = struct { // MARK: server
 		freeIdList.append(main.globalAllocator, id);
 	}
 
+	fn initExternal(len: usize, source: Source, callbacks: Callbacks) *ServerInventory {
+		const inventory = ServerInventory.init(len, source, .externallyManaged, callbacks);
+		const slot = &inventories.items()[@backingInt(inventory.inv.id)];
+		slot.* = inventory;
+		return slot;
+	}
+
 	pub fn createExternallyManagedInventory(len: usize, source: Source, data: *BinaryReader, callbacks: Callbacks) InventoryId {
 		inventoryCreationMutex.lock();
 		defer inventoryCreationMutex.unlock();
-		const inventory = ServerInventory.init(len, source, .externallyManaged, callbacks);
-		inventories.items()[@backingInt(inventory.inv.id)] = inventory;
+		const inventory = initExternal(len, source, callbacks);
 		inventory.inv.fromBytes(data);
 		return inventory.inv.id;
+	}
+
+	// Player saves must not silently replace unreadable stacks with empty slots.
+	pub fn createPlayerInventory(len: usize, source: Source, data: ?[]const u8) !InventoryId {
+		inventoryCreationMutex.lock();
+		defer inventoryCreationMutex.unlock();
+		const inventory = initExternal(len, source, .{});
+		errdefer inventory.deinit();
+		if (data) |bytes| try readPlayerSlots(inventory.inv._items, bytes);
+		return inventory.inv.id;
+	}
+
+	fn readPlayerSlots(slots: []ItemStack, bytes: []const u8) !void {
+		var reader = BinaryReader.init(bytes);
+		const count = try reader.readVarInt(u32);
+		for (0..count) |i| {
+			var stack = try ItemStack.fromBytes(&reader);
+			if (i < slots.len) {
+				slots[i] = stack;
+			} else if (stack.item != .null) {
+				stack.deinit();
+				return error.PlayerInventoryTooLarge;
+			}
+		}
+		if (reader.remaining.len != 0) return error.InvalidPlayerInventory;
+	}
+
+	test "player inventory accepts old slot counts but rejects incomplete stacks" {
+		var slots = [_]ItemStack{.{}, .{}};
+		try readPlayerSlots(&slots, "\x01\x00");
+		try readPlayerSlots(&slots, "\x03\x00\x00\x00");
+		try std.testing.expectError(error.OutOfBounds, readPlayerSlots(&slots, "\x01"));
+		try std.testing.expectError(error.InvalidPlayerInventory, readPlayerSlots(&slots, "\x01\x00\x00"));
 	}
 
 	pub fn destroyExternallyManagedInventory(invId: InventoryId) void {

@@ -49,6 +49,7 @@ pub const client = struct {
 		if (version != 0) return error.InvalidComponentVersion;
 
 		const entityModel = reader.readVarInt(u32) catch return error.UnreadableComponentData;
+		if (entityModel >= main.entity_model.entityModels.items.len) return error.UnreadableComponentData;
 
 		var ptr: *Component = undefined;
 		if (components.get(entity)) |p| {

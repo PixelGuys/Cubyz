@@ -100,13 +100,16 @@ pub const ItemDropManager = struct { // MARK: ItemDropManager
 	pub fn loadFromBytes(self: *ItemDropManager, reader: *main.utils.BinaryReader) !void {
 		const version = try reader.readInt(u8);
 		if (version != 0) return error.UnsupportedVersion;
-		var i: u16 = 0;
+		var i: usize = 0;
 		while (reader.remaining.len != 0) : (i += 1) {
-			try self.addFromBytes(reader, i);
+			if (i >= maxCapacity) return error.TooManyItemDrops;
+			try self.addFromBytes(reader, @intCast(i));
 		}
 	}
 
 	pub fn storeToBytes(self: *ItemDropManager, writer: *main.utils.BinaryWriter) void {
+		// The world may close before the next tick processes the final drops.
+		self.processChanges();
 		const version = 0;
 		writer.writeInt(u8, version);
 		for (self.indices[0..self.size]) |i| {
