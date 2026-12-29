@@ -592,21 +592,45 @@ test "spawn waits for uploaded chunks and complete sets of children" {
 	try std.testing.expectEqual(0, readyUploads(&node, 1, pos));
 }
 
+// A parent is only replaced when its children and their lighting neighbors
+// fit in the request sphere. Keep the horizontal area wide enough for trees.
+fn spawnRadius(voxelSize: u31, renderDistance: u16) Vec3i {
+	const size = chunk.chunkSize*voxelSize;
+	if (renderDistance < 5) return @splat(size/8);
+	const horizontal = @min(size/2, 4*chunk.chunkSize);
+	return .{horizontal, horizontal, if (voxelSize == 1) horizontal else horizontal/2};
+}
+
+test "spawn coverage stays inside the requested lighting neighborhood" {
+	for (4..6) |rd| {
+		for (0..settings.highestSupportedLod + 1) |lod| {
+			const voxelSize: u31 = @as(u31, 1) << @intCast(lod);
+			const size: i32 = voxelSize*chunk.chunkSize;
+			const radius = spawnRadius(voxelSize, @intCast(rd));
+			// Eight corners only cover the interior if no axis skips a chunk.
+			try std.testing.expect(@reduce(.Max, radius)*2 <= size);
+			const reach = radius + @as(Vec3i, @splat(size));
+			const requested = @as(i32, @intCast(rd))*(if (lod == 0) size else @divExact(size, 2));
+			try std.testing.expect(@reduce(.Add, reach*reach) < requested*requested);
+		}
+	}
+}
+
 /// Check the chunks surrounding the camera, including the ground and the
 /// held item's light samples. A fully lit air chunk can have no faces.
 pub fn loadingProgress(playerPos: Vec3d) f32 {
 	const center: Vec3i = @floor(playerPos);
-	// A diameter no greater than one chunk touches at most two chunks per axis.
-	const radius: i32 = if (lastRD >= 5) chunk.chunkSize/2 else 4;
 	var ready: usize = 0;
-	for (0..8) |corner| {
-		const offset: Vec3i = .{
-			if (corner & 1 == 0) -radius else radius,
-			if (corner & 2 == 0) -radius else radius,
-			if (corner & 4 == 0) -radius else radius,
-		};
-		for (0..settings.highestLod + 1) |lod| {
-			const pos = chunk.ChunkPosition.initFromWorldPos(center +% offset, @as(u31, 1) << @intCast(lod));
+	for (0..settings.highestLod + 1) |lod| {
+		const voxelSize = @as(u31, 1) << @intCast(lod);
+		const radius = spawnRadius(voxelSize, lastRD);
+		for (0..8) |corner| {
+			const offset: Vec3i = .{
+				if (corner & 1 == 0) -radius[0] else radius[0],
+				if (corner & 2 == 0) -radius[1] else radius[1],
+				if (corner & 4 == 0) -radius[2] else radius[2],
+			};
+			const pos = chunk.ChunkPosition.initFromWorldPos(center +% offset, voxelSize);
 			const node = getNodePointer(pos);
 			ready += readyUploads(node, @intCast(lod), pos);
 		}

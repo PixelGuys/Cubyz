@@ -93,13 +93,18 @@ pub fn render(currentFrame: *graphics.vulkan.Frame) void {
 		defer draw.restoreColor(oldColor);
 		draw.rect(currentFrame, pos - Vec2f{2, 2}, size + Vec2f{4, 4});
 	}
-	const filled = @floor(width*progress);
-	if (filled == 0) return;
-	const fill = Vec2f{filled, barHeight};
-	draw.subImage(currentFrame, wood, pos, fill, .{0, 0}, fill/Vec2f{32, 32});
+	var start = pos;
+	var fill = Vec2f{@max(1, @floor(width*progress)), barHeight};
+	if (progress == 0) {
+		// Show activity until the first upload gives us measurable progress.
+		const t: f32 = @floatFromInt(@abs(@mod(main.timestamp().toMilliseconds(), 2400) - 1200));
+		fill[0] = width/4;
+		start[0] += @floor((width - fill[0])*t/1200);
+	}
+	draw.subImage(currentFrame, wood, start, fill, .{0, 0}, fill/Vec2f{32, 32});
 	const highlight = draw.setColor(0x50ffffff);
 	defer draw.restoreColor(highlight);
-	draw.rect(currentFrame, pos, .{filled, 2});
+	draw.rect(currentFrame, start, .{fill[0], 2});
 }
 
 pub fn onClose() void {
