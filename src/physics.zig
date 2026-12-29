@@ -1,13 +1,11 @@
 const std = @import("std");
 
-const items = @import("items.zig");
 const main = @import("main");
 const vec = @import("vec.zig");
 const Vec2f = vec.Vec2f;
 const Vec3f = vec.Vec3f;
 const Vec3d = vec.Vec3d;
 const Vec3i = vec.Vec3i;
-const settings = @import("settings.zig");
 const player = main.game.player;
 const camera = main.game.camera;
 
@@ -233,6 +231,7 @@ pub const collision = struct { // MARK: collision
 						.max = @floatFromInt(Vec3i{x + 1, y + 1, z + 1}),
 					};
 					const gridVolume = overlapVolume(boundingBox, totalBox);
+					if (gridVolume == 0) continue;
 					volumeSum += gridVolume;
 
 					if (main.game.getBlockWithSide(side, x, y, z)) |block| {
@@ -245,8 +244,9 @@ pub const collision = struct { // MARK: collision
 						invTerminalVelocitySum += emptyVolume/defaults.terminalVelocity;
 						mobileFrictionSum += emptyVolume*defaults.mobileFriction;
 						densitySum += emptyVolume*defaults.density;
-						invTerminalVelocitySum += filledVolume/block.terminalVelocity();
-						mobileFrictionSum += filledVolume*block.mobility()/block.terminalVelocity();
+						const terminalVelocity = validTerminalVelocity(block.terminalVelocity(), defaults.terminalVelocity);
+						invTerminalVelocitySum += filledVolume/terminalVelocity;
+						mobileFrictionSum += filledVolume*block.mobility()/terminalVelocity;
 						densitySum += filledVolume*block.density();
 						maxDensity = @max(maxDensity, block.density());
 					} else {
@@ -258,6 +258,7 @@ pub const collision = struct { // MARK: collision
 			}
 		}
 
+		if (volumeSum <= 0 or invTerminalVelocitySum <= 0 or !std.math.isFinite(invTerminalVelocitySum)) return defaults;
 		return .{
 			.terminalVelocity = volumeSum/invTerminalVelocitySum,
 			.density = densitySum/volumeSum,
@@ -355,20 +356,54 @@ pub const FrictionState = struct {
 	mobile: f32,
 };
 
+fn validTerminalVelocity(value: f64, fallback: f64) f64 {
+	return if (value > 0 and std.math.isFinite(value)) value else fallback;
+}
+
+fn airProperties(airTerminalVelocity: f64) collision.VolumeProperties {
+	const terminalVelocity = validTerminalVelocity(airTerminalVelocity, playerAirTerminalVelocity);
+	return .{
+		.density = airDensity,
+		.terminalVelocity = terminalVelocity,
+		.maxDensity = airDensity,
+		.mobileFriction = 1.0/terminalVelocity,
+	};
+}
+
 pub fn calculateVolumeProperties(comptime side: main.sync.Side, volumeProperties: *collision.VolumeProperties, pos: @Vector(3, f64), hitBox: collision.Box, airTerminalVelocity: f64) void {
-	if (main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null) {
-		volumeProperties.* = collision.calculateVolumeProperties(side, pos, hitBox, .{.density = airDensity, .terminalVelocity = airTerminalVelocity, .maxDensity = airDensity, .mobileFriction = 1.0/airTerminalVelocity});
-	}
+	// The chunk can load between sampling the volume and integrating motion.
+	const defaults = airProperties(airTerminalVelocity);
+	volumeProperties.* = if (main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null)
+		collision.calculateVolumeProperties(side, pos, hitBox, defaults)
+	else defaults;
+}
+
+fn frictionForVolume(volume: collision.VolumeProperties, groundFriction: f32) FrictionState {
+	return .{
+		.current = groundFriction + @as(f32, @floatCast(baseGravity/volume.terminalVelocity)),
+		.mobile = groundFriction + @as(f32, @floatCast(baseGravity*volume.mobileFriction)),
+	};
 }
 
 pub fn calculateFriction(comptime side: main.sync.Side, volumeProperties: *const collision.VolumeProperties, friction: *FrictionState, pos: @Vector(3, f64), hitBox: collision.Box, onGround: bool) void {
-	if (main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null) {
-		const groundFriction = if (!onGround) 0 else collision.calculateSurfaceProperties(side, pos, hitBox, 20).friction;
-		const volumeFrictionCoeffecient: f32 = @floatCast(baseGravity/volumeProperties.terminalVelocity);
-		const mobileFriction: f32 = @floatCast(baseGravity*volumeProperties.mobileFriction);
-		friction.current = groundFriction + volumeFrictionCoeffecient;
-		friction.mobile = groundFriction + mobileFriction;
+	const groundFriction = if (onGround and main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null)
+		collision.calculateSurfaceProperties(side, pos, hitBox, 20).friction
+	else 0;
+	friction.* = frictionForVolume(volumeProperties.*, groundFriction);
+}
+
+// Integrate dv/dt = acceleration - drag*v and dx/dt = v over one frame.
+fn integrateAxis(dt: f64, velocity: *f64, acceleration: f64, drag: f64) f64 {
+	const initial = velocity.*;
+	const scaledDrag = drag*dt;
+	if (@abs(scaledDrag) < 1e-8) {
+		// Constant acceleration is the zero-drag limit. Avoid cancellation near it.
+		velocity.* = initial + acceleration*dt;
+		return (initial + 0.5*acceleration*dt)*dt;
 	}
+	const response = -std.math.expm1(-scaledDrag)/drag;
+	velocity.* = initial + (acceleration - drag*initial)*response;
+	return initial*response + acceleration*(dt - response)/drag;
 }
 
 pub fn calculateMotion(comptime side: main.sync.Side, deltaTime: f64, friction: FrictionState, volumeProperties: collision.VolumeProperties, density: f64, pos: Vec3d, velocity: *Vec3d, inputAcc: Vec3d, gravity: f64, jumpHeight: f64) Vec3d {
@@ -376,45 +411,51 @@ pub fn calculateMotion(comptime side: main.sync.Side, deltaTime: f64, friction: 
 
 	if (main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null) {
 		const effectiveGravity = gravity*(density - volumeProperties.density)/density;
-		const volumeFrictionCoeffecient: f32 = @floatCast(baseGravity/volumeProperties.terminalVelocity);
 
 		var acc = inputAcc;
 		acc[2] -= effectiveGravity;
 
-		const baseFrictionCoefficient: f32 = friction.current;
-
-		// This our model for movement on a single frame:
-		// dv/dt = a - λ·v
-		// dx/dt = v
-		// Where a is the acceleration and λ is the friction coefficient
 		inline for (0..3) |i| {
-			var frictionCoefficient = baseFrictionCoefficient;
-			if (i == 2 and jumpHeight > 0.0) { // No friction while jumping
+			var frictionCoefficient = friction.current;
+			if (i == 2 and jumpHeight > 0.0) {
 				// Here we want to ensure a specified jump height under air friction.
 				const jumpVelocity = @sqrt(jumpHeight*baseGravity*2);
 				velocity[i] = @max(jumpVelocity, velocity[i] + jumpVelocity);
-				frictionCoefficient = volumeFrictionCoeffecient;
+				frictionCoefficient = @floatCast(baseGravity/volumeProperties.terminalVelocity);
 			}
-			const v_0 = velocity[i];
-			const a = acc[i];
-			// Here the solution can be easily derived:
-			// dv/dt = a - λ·v
-			// (1 - a)/v dv = -λ dt
-			// (1 - a)ln(v) + C = -λt
-			// v(t) = a/λ + c_1 e^(λ (-t))
-			// v(0) = a/λ + c_1 = v₀
-			// c_1 = v₀ - a/λ
-			// x(t) = ∫v(t) dt
-			// x(t) = ∫a/λ + c_1 e^(λ (-t)) dt
-			// x(t) = a/λt - c_1/λ e^(λ (-t)) + C
-			// With x(0) = 0 we get C = c_1/λ
-			// x(t) = a/λt - c_1/λ e^(λ (-t)) + c_1/λ
-			const c_1 = v_0 - a/frictionCoefficient;
-			velocity[i] = a/frictionCoefficient + c_1*@exp(-frictionCoefficient*deltaTime);
-			move[i] = a/frictionCoefficient*deltaTime - c_1/frictionCoefficient*@exp(-frictionCoefficient*deltaTime) + c_1/frictionCoefficient;
+			var axisVelocity = velocity[i];
+			move[i] = integrateAxis(deltaTime, &axisVelocity, acc[i], frictionCoefficient);
+			velocity[i] = axisVelocity;
 		}
 	}
 	return move;
+}
+
+test "air fallback supplies player and item drop friction without terrain" {
+	for ([_]f64{playerAirTerminalVelocity, 40, 0}) |speed| {
+		const volume = airProperties(speed);
+		const expected = if (speed > 0) speed else playerAirTerminalVelocity;
+		try std.testing.expectEqual(expected, volume.terminalVelocity);
+		try std.testing.expectEqual(@as(f64, airDensity), volume.density);
+		try std.testing.expectEqual(volume.density, volume.maxDensity);
+		const friction = frictionForVolume(volume, 0);
+		try std.testing.expectEqual(@as(f32, @floatCast(baseGravity/expected)), friction.current);
+		try std.testing.expectEqual(friction.current, friction.mobile);
+	}
+}
+
+test "zero drag preserves uniform motion and integrates acceleration" {
+	var velocity: f64 = 3;
+	try std.testing.expectEqual(@as(f64, 1.5), integrateAxis(0.5, &velocity, 0, 0));
+	try std.testing.expectEqual(@as(f64, 3), velocity);
+	try std.testing.expectEqual(@as(f64, 1), integrateAxis(0.5, &velocity, -4, 0));
+	try std.testing.expectEqual(@as(f64, 1), velocity);
+}
+
+test "linear drag preserves terminal velocity" {
+	var velocity: f64 = -40;
+	try std.testing.expectApproxEqAbs(@as(f64, -2), integrateAxis(0.05, &velocity, -30, 0.75), 1e-12);
+	try std.testing.expectApproxEqAbs(@as(f64, -40), velocity, 1e-12);
 }
 
 pub fn calculateEyeMovement(comptime side: main.sync.Side, deltaTime: f64, pos: Vec3d, vel: Vec3d, eye: *player.EyeData, stepAmount: f64) void {
