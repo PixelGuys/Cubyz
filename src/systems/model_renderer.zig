@@ -149,7 +149,8 @@ pub const client = struct { // MARK: client
 		for (entity.components.@"cubyz:model".client.components.dense.items, entity.components.@"cubyz:model".client.components.denseToSparseIndex.items) |component, id| {
 			if (id == game.player.id) continue; // don't render local player
 
-			const entModel = component.entityModel.get();
+			const model = component.entityModel.get();
+			const entModel = if (model.fallbackModel) |fallback| fallback.get() else model;
 			const vertexArray = entModel.vertexArray orelse continue;
 			const texture = entModel.defaultTexture orelse continue;
 			if (component.bufferAllocation.len != entModel.nodeCount) continue;
