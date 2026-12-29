@@ -767,13 +767,22 @@ pub const SwapChain = struct { // MARK: SwapChain
 	imageViews: []c.VkImageView,
 	renderFinished: []Semaphore,
 	imageAvailable: [frames.len]Semaphore,
-	extent: c.VkExtent2D,
+	config: Configuration,
 	currentImageIndex: u32,
+	suboptimal: bool,
 
 	pub var imageFormat: c.VkFormat = undefined;
 	var instance: ?*SwapChain = null;
 	var vsync: bool = undefined;
-	var requiresSwapChainRecreation: bool = false;
+	var state: enum { ready, check, outdated } = .outdated;
+
+	const Configuration = struct {
+		extent: c.VkExtent2D,
+		transform: c.VkSurfaceTransformFlagBitsKHR,
+		compositeAlpha: c.VkCompositeAlphaFlagBitsKHR,
+		presentMode: c.VkPresentModeKHR,
+		imageCount: u32,
+	};
 
 	const SupportDetails = struct {
 		capabilities: c.VkSurfaceCapabilitiesKHR,
@@ -793,22 +802,38 @@ pub const SwapChain = struct { // MARK: SwapChain
 			allocator.free(self.presentModes);
 		}
 
-		fn chooseFormat(self: SupportDetails) c.VkSurfaceFormatKHR {
-			for (self.formats) |format| {
-				if (format.format == c.VK_FORMAT_B8G8R8A8_UNORM and format.colorSpace == c.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
-					return format;
+		fn chooseFormat(self: SupportDetails) c.VkFormat {
+			for ([_]c.VkFormat{c.VK_FORMAT_B8G8R8A8_UNORM, c.VK_FORMAT_R8G8B8A8_UNORM}) |preferred| {
+				for (self.formats) |format| {
+					if (format.colorSpace != c.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) continue;
+					if (format.format == preferred or format.format == c.VK_FORMAT_UNDEFINED) return preferred;
 				}
 			}
-			@panic("Couldn't find swapchain format BGRA8 UNORM");
+			@panic("Couldn't find a compatible UNORM swapchain format");
 		}
 
-		fn chooseSwapPresentMode(self: SupportDetails) c.VkPresentModeKHR {
-			if (!vsync) {
-				for (self.presentModes) |presentMode| {
-					if (presentMode == c.VK_PRESENT_MODE_MAILBOX_KHR) return presentMode;
+		fn chooseSwapPresentMode(self: SupportDetails, sync: bool) c.VkPresentModeKHR {
+			if (!sync) {
+				for ([_]c.VkPresentModeKHR{c.VK_PRESENT_MODE_MAILBOX_KHR, c.VK_PRESENT_MODE_IMMEDIATE_KHR}) |mode| {
+					if (std.mem.indexOfScalar(c.VkPresentModeKHR, self.presentModes, mode) != null) return mode;
 				}
 			}
 			return c.VK_PRESENT_MODE_FIFO_KHR;
+		}
+
+		fn chooseImageCount(self: SupportDetails) u32 {
+			// Keep one image available for presentation while both frame slots are in use.
+			const count = @max(self.capabilities.minImageCount, frames.len + 1);
+			const limit = self.capabilities.maxImageCount;
+			return if (limit == 0) count else @min(count, limit);
+		}
+
+		fn chooseCompositeAlpha(self: SupportDetails) c.VkCompositeAlphaFlagBitsKHR {
+			const supported = self.capabilities.supportedCompositeAlpha;
+			if (supported & c.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR != 0) return c.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+			if (supported & c.VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR != 0) return c.VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+			if (supported & c.VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR != 0) return c.VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR;
+			return c.VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR;
 		}
 
 		fn chooseSwapExtent(self: SupportDetails) c.VkExtent2D {
@@ -857,7 +882,12 @@ pub const SwapChain = struct { // MARK: SwapChain
 			frame.* = .init();
 		}
 
-		SwapChain.instance = .init(null);
+		// Pipelines need the format even when startup is minimized.
+		const support = SupportDetails.init(main.stackAllocator, physicalDevice);
+		defer support.deinit(main.stackAllocator);
+		imageFormat = support.chooseFormat();
+		state = .outdated;
+		recreate(support);
 	}
 
 	fn globalDeinit() void {
@@ -868,35 +898,23 @@ pub const SwapChain = struct { // MARK: SwapChain
 		}
 	}
 
-	fn init(oldInstance: ?*SwapChain) ?*SwapChain {
-		const support = SupportDetails.init(main.stackAllocator, physicalDevice);
-		defer support.deinit(main.stackAllocator);
-
-		const surfaceFormat = support.chooseFormat();
-		imageFormat = surfaceFormat.format;
-
-		// Pipelines need the format even when startup is minimized.
-		const extent = support.chooseSwapExtent();
-		if (extent.width == 0 or extent.height == 0) return null;
-		const presentMode = support.chooseSwapPresentMode();
+	fn init(oldInstance: ?*SwapChain, config: Configuration) ?*SwapChain {
 		var self: *SwapChain = main.globalAllocator.create(SwapChain);
-		self.extent = extent;
-		std.log.info("Creating swapchain of size {}×{}", .{self.extent.width, self.extent.height});
-		const maxImages = support.capabilities.maxImageCount;
-		const imageCount = @min(@max(2, support.capabilities.minImageCount), if (maxImages == 0) std.math.maxInt(u32) else maxImages);
+		self.config = config;
+		self.suboptimal = false;
 
 		var createInfo: c.VkSwapchainCreateInfoKHR = .{
 			.sType = c.VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
 			.surface = surface,
-			.minImageCount = imageCount,
-			.imageFormat = surfaceFormat.format,
-			.imageColorSpace = surfaceFormat.colorSpace,
-			.imageExtent = self.extent,
+			.minImageCount = config.imageCount,
+			.imageFormat = imageFormat,
+			.imageColorSpace = c.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+			.imageExtent = config.extent,
 			.imageArrayLayers = 1,
 			.imageUsage = c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
-			.preTransform = support.capabilities.currentTransform,
-			.compositeAlpha = c.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
-			.presentMode = presentMode,
+			.preTransform = config.transform,
+			.compositeAlpha = config.compositeAlpha,
+			.presentMode = config.presentMode,
 			.clipped = c.VK_TRUE,
 			.oldSwapchain = if (oldInstance) |swapChain| swapChain.handle else null,
 		};
@@ -916,10 +934,16 @@ pub const SwapChain = struct { // MARK: SwapChain
 			return null;
 		}
 		checkResult(result);
-		var newImageCount = imageCount;
+		var newImageCount: u32 = undefined;
 		checkResult(c.vkGetSwapchainImagesKHR(device, self.handle, &newImageCount, null));
 		self.images = main.globalAllocator.alloc(c.VkImage, newImageCount);
 		checkResult(c.vkGetSwapchainImagesKHR(device, self.handle, &newImageCount, self.images.ptr));
+		const mode = switch (config.presentMode) {
+			c.VK_PRESENT_MODE_MAILBOX_KHR => "Mailbox",
+			c.VK_PRESENT_MODE_IMMEDIATE_KHR => "Immediate",
+			else => "FIFO",
+		};
+		std.log.info("Creating swapchain of size {}×{} with {} images ({s})", .{config.extent.width, config.extent.height, newImageCount, mode});
 
 		self.imageViews = main.globalAllocator.alloc(c.VkImageView, newImageCount);
 		for (0..self.images.len) |i| {
@@ -952,17 +976,47 @@ pub const SwapChain = struct { // MARK: SwapChain
 		main.globalAllocator.destroy(self);
 	}
 
-	fn recreate() void {
-		requiresSwapChainRecreation = false;
+	fn recreate(support: SupportDetails) void {
+		const config: Configuration = .{
+			.extent = support.chooseSwapExtent(),
+			.transform = support.capabilities.currentTransform,
+			.compositeAlpha = support.chooseCompositeAlpha(),
+			.presentMode = support.chooseSwapPresentMode(vsync),
+			.imageCount = support.chooseImageCount(),
+		};
+		if (config.extent.width == 0 or config.extent.height == 0) return;
 		const old = SwapChain.instance;
-		if (old != null) waitForDeviceToFinish();
-		SwapChain.instance = .init(old);
+		if (old) |chain| {
+			// OUT_OF_DATE requires a new swapchain even if its parameters match.
+			if (state == .check and std.meta.eql(chain.config, config)) {
+				state = .ready;
+				return;
+			}
+			waitForDeviceToFinish();
+		}
+		SwapChain.instance = .init(old, config);
+		state = if (SwapChain.instance == null) .outdated else .ready;
 		// Passing oldSwapchain retires it even if creation fails.
 		if (old) |chain| chain.privateDeinit();
 	}
 
+	pub fn requestResize() void {
+		if (state == .ready) state = .check;
+	}
+
+	fn handleSuboptimal(self: *SwapChain) void {
+		// Some drivers keep returning SUBOPTIMAL even at the preferred extent.
+		if (!self.suboptimal) requestResize();
+		self.suboptimal = true;
+	}
+
 	fn beginRender() ?*Frame {
-		if (requiresSwapChainRecreation or SwapChain.instance == null) recreate();
+		if (state != .ready) {
+			const support = SupportDetails.init(main.stackAllocator, physicalDevice);
+			defer support.deinit(main.stackAllocator);
+			recreate(support);
+			if (state != .ready) return null;
+		}
 		const chain = SwapChain.instance orelse return null;
 		const frame = &frames[frameIndex];
 		// Wait before reusing the acquire semaphore. Reset only when we are
@@ -971,18 +1025,18 @@ pub const SwapChain = struct { // MARK: SwapChain
 		const result = c.vkAcquireNextImageKHR(device, chain.handle, 100*std.time.ns_per_ms, chain.imageAvailable[frameIndex].handle, null, &chain.currentImageIndex);
 		switch (result) {
 			c.VK_ERROR_OUT_OF_DATE_KHR => {
-				requiresSwapChainRecreation = true;
+				state = .outdated;
 				return null;
 			},
 			c.VK_TIMEOUT, c.VK_NOT_READY => return null,
 			// SUBOPTIMAL still acquired an image and signaled its semaphore.
-			c.VK_SUBOPTIMAL_KHR => requiresSwapChainRecreation = true,
+			c.VK_SUBOPTIMAL_KHR => chain.handleSuboptimal(),
 			else => checkResult(result),
 		}
 		checkResult(c.vkResetFences(device, 1, &frame.fence.handle));
 		frame.swapChainImage = chain.images[chain.currentImageIndex];
 		frame.swapChainImageView = chain.imageViews[chain.currentImageIndex];
-		frame.extent = chain.extent;
+		frame.extent = chain.config.extent;
 		frame.beginRender();
 		return frame;
 	}
@@ -1005,18 +1059,39 @@ pub const SwapChain = struct { // MARK: SwapChain
 		};
 		const result = c.vkQueuePresentKHR(presentQueue, &presentInfo);
 		frameIndex = (frameIndex + 1)%frames.len;
-		if (result == c.VK_ERROR_OUT_OF_DATE_KHR or result == c.VK_SUBOPTIMAL_KHR) {
-			requiresSwapChainRecreation = true;
-		} else {
-			checkResult(result);
+		switch (result) {
+			c.VK_ERROR_OUT_OF_DATE_KHR => state = .outdated,
+			c.VK_SUBOPTIMAL_KHR => chain.handleSuboptimal(),
+			else => checkResult(result),
 		}
 	}
 
 	pub fn setVsync(value: bool) void {
 		if (vsync != value) {
 			vsync = value;
-			requiresSwapChainRecreation = true;
+			requestResize();
 		}
+	}
+
+	test "VSync off prefers mailbox, then immediate, then FIFO" {
+		const modes = [_]c.VkPresentModeKHR{c.VK_PRESENT_MODE_FIFO_KHR, c.VK_PRESENT_MODE_IMMEDIATE_KHR, c.VK_PRESENT_MODE_MAILBOX_KHR};
+		var support: SupportDetails = .{.formats = &.{}, .capabilities = .{}, .presentModes = &modes};
+		try std.testing.expect(support.chooseSwapPresentMode(true) == c.VK_PRESENT_MODE_FIFO_KHR);
+		try std.testing.expect(support.chooseSwapPresentMode(false) == c.VK_PRESENT_MODE_MAILBOX_KHR);
+		support.presentModes = modes[0..2];
+		try std.testing.expect(support.chooseSwapPresentMode(false) == c.VK_PRESENT_MODE_IMMEDIATE_KHR);
+		support.presentModes = modes[0..1];
+		try std.testing.expect(support.chooseSwapPresentMode(false) == c.VK_PRESENT_MODE_FIFO_KHR);
+	}
+
+	test "swapchain image count respects surface limits including an unbounded maximum" {
+		var support: SupportDetails = .{.formats = &.{}, .presentModes = &.{}, .capabilities = .{.minImageCount = 2, .maxImageCount = 16}};
+		try std.testing.expectEqual(@as(u32, 3), support.chooseImageCount());
+		support.capabilities.maxImageCount = 2;
+		try std.testing.expectEqual(@as(u32, 2), support.chooseImageCount());
+		support.capabilities.maxImageCount = 0;
+		support.capabilities.minImageCount = 4;
+		try std.testing.expectEqual(@as(u32, 4), support.chooseImageCount());
 	}
 };
 

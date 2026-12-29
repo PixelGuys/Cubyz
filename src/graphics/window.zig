@@ -22,6 +22,7 @@ pub var scrollOffsetInteger: i32 = 0;
 var scrollOffsetFraction: f32 = 0;
 var windowWidth: u31 = 1280;
 var windowHeight: u31 = 720;
+var framebufferResized = false;
 
 pub const gamepad = struct { // MARK: gamepad
 	pub var gamepadState: std.AutoHashMap(c_int, *c.GLFWgamepadstate) = undefined;
@@ -556,13 +557,9 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 	}
 
 	pub fn framebufferSize(_: ?*c.GLFWwindow, newWidth: c_int, newHeight: c_int) callconv(.c) void {
-		std.log.info("Framebuffer: {}, {}", .{newWidth, newHeight});
 		width = @intCast(newWidth);
 		height = @intCast(newHeight);
-		if (width == 0 or height == 0) return;
-		main.renderer.updateViewport(width, height);
-		main.gui.updateGuiScale();
-		main.gui.updateWindowPositions();
+		framebufferResized = true;
 	}
 
 	pub fn windowSize(_: ?*c.GLFWwindow, newWidth: c_int, newHeight: c_int) callconv(.c) void {
@@ -755,7 +752,8 @@ pub fn startEvents() void {
 	starting = false;
 	initContentScale();
 	glfw_callbacks.init();
-	glfw_callbacks.framebufferSize(window, width, height);
+	framebufferResized = true;
+	applyFramebufferSize();
 }
 
 pub fn deinit() void {
@@ -798,10 +796,22 @@ fn setCursorVisible(visible: bool) void {
 	}
 }
 
+// A single poll can deliver many sizes. Only allocate attachments for the final one.
+fn applyFramebufferSize() void {
+	if (!framebufferResized or width == 0 or height == 0 or c.glfwGetWindowAttrib(window, c.GLFW_ICONIFIED) == c.GLFW_TRUE) return;
+	framebufferResized = false;
+	std.log.info("Framebuffer: {}, {}", .{width, height});
+	vulkan.SwapChain.requestResize();
+	main.renderer.updateViewport(width, height);
+	main.gui.updateGuiScale();
+	main.gui.updateWindowPositions();
+}
+
 pub fn handleEvents(deltaTime: f64) void {
 	scrollOffset = 0;
 	scrollOffsetInteger = 0;
 	c.glfwPollEvents();
+	applyFramebufferSize();
 	gamepad.update(deltaTime);
 	glfw_callbacks.applyCursorPositionChanges();
 }
