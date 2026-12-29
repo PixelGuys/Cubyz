@@ -171,6 +171,32 @@ pub const Blueprint = struct { // MARK: Blueprint
 		}
 	}
 
+	// A thin trunk can lie entirely between the normal blueprint samples.
+	// Inspect just the tree's origin column, clipped to this chunk.
+	fn stemColumn(self: Blueprint, pos: Vec3i, origin: Vec3i, width: i32, stride: u31) ?[]const Block {
+		if (stride == 1 or stride >= self.blocks.height) return null;
+		const x = pos[0] + origin[0];
+		const y = pos[1] + origin[1];
+		if (x < 0 or x >= width or y < 0 or y >= width) return null;
+		const start = @max(0, -pos[2]);
+		const end = @min(width - pos[2], @as(i32, @intCast(self.blocks.height)));
+		if (start >= end) return null;
+		const column = (@as(usize, @intCast(origin[0]))*self.blocks.depth + @as(usize, @intCast(origin[1])))*self.blocks.height;
+		return self.blocks.mem[column + start..column + @as(usize, @intCast(end))];
+	}
+
+	pub fn restoreTreeStem(self: Blueprint, pos: Vec3i, origin: Vec3i, chunk: *ServerChunk) void {
+		const column = self.stemColumn(pos, origin, chunk.super.width, chunk.super.pos.voxelSize) orelse return;
+		const logTag = Tag.get("log") orelse return;
+		const x = pos[0] + origin[0];
+		const y = pos[1] + origin[1];
+		for (column, 0..) |block, i| {
+			if (!block.hasTag(logTag)) continue;
+			const z = @max(pos[2], 0) + @as(i32, @intCast(i));
+			if (chunk.getBlock(x, y, z).typ == 0) chunk.updateBlockInGeneration(x, y, z, block);
+		}
+	}
+
 	pub fn paste(self: Blueprint, pos: Vec3i, options: PasteOptions) void {
 		switch (options) {
 			inline else => |comptimeOptions| _paste(self, pos, comptimeOptions),
@@ -599,6 +625,26 @@ const @"test" = struct {
 		unreachable;
 	}
 };
+
+test "coarse tree stem preserves the odd center column and clips at chunk boundaries" {
+	const tree: Blueprint = .{.blocks = .init(main.stackAllocator, 3, 3, 6)};
+	defer tree.deinit(main.stackAllocator);
+	@memset(tree.blocks.mem, .{.typ = 0, .data = 0});
+	for (1..5) |z| tree.blocks.set(1, 1, z, .{.typ = 1, .data = 3});
+	const origin = Vec3i{1, 1, 0};
+	const pos = Vec3i{0, 0, 0};
+	try std.testing.expect(tree.stemColumn(pos, origin, 64, 1) == null);
+	const column = tree.stemColumn(pos, origin, 64, 2).?;
+	try std.testing.expectEqual(@as(usize, 6), column.len);
+	for (column[1..5]) |block| try std.testing.expectEqual(@as(u16, 1), block.typ);
+	const bottom = tree.stemColumn(.{0, 0, -4}, origin, 64, 2).?;
+	try std.testing.expectEqual(@as(usize, 2), bottom.len);
+	try std.testing.expectEqual(@as(u16, 1), bottom[0].typ);
+	const top = tree.stemColumn(.{0, 0, 62}, origin, 64, 2).?;
+	try std.testing.expectEqual(@as(usize, 2), top.len);
+	try std.testing.expect(tree.stemColumn(.{-2, 0, 0}, origin, 64, 2) == null);
+	try std.testing.expect(tree.stemColumn(.{0, 63, 0}, origin, 64, 2) == null);
+}
 
 test "Mask match block type with any data" {
 	@"test".parseBlockLikeTest = &@"test".@"parseBlockLike 1 null";

@@ -148,6 +148,7 @@ pub fn generate(self: *SimpleTreeModel, _: GenerationMode, x: i32, y: i32, z: i3
 
 	if (z > chunk.super.width) return;
 
+	const stemHeight = height;
 	if (chunk.super.pos.voxelSize >= 16) {
 		// Ensures that even at lowest resolution some leaves are rendered for smaller trees.
 		if (chunk.liesInChunk(x, y, z)) {
@@ -200,5 +201,18 @@ pub fn generate(self: *SimpleTreeModel, _: GenerationMode, x: i32, y: i32, z: i3
 				}
 			}
 		},
+	}
+
+	// Coarse trees skip branch generation. Fill only empty cells below the
+	// canopy, without changing its outline or consuming random numbers.
+	const stride = chunk.super.pos.voxelSize;
+	if (stride > 2 and stride < stemHeight and self.woodRotationModeType == .log) {
+		const stem = addNeighbor(initalOrientation(self.woodBlock, .dirUp, .log), .dirUp, .log);
+		var pz = chunk.startIndex(z);
+		while (pz < z + stemHeight) : (pz += stride) {
+			if (chunk.liesInChunk(x, y, pz) and chunk.getBlock(x, y, pz).typ == 0) {
+				chunk.updateBlockInGeneration(x, y, pz, stem);
+			}
+		}
 	}
 }

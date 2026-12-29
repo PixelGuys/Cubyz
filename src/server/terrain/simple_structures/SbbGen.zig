@@ -74,6 +74,9 @@ fn placeSbb(self: *SbbGen, structure: *const sbb.StructureBuildingBlock, placeme
 
 	if (options.duringWorldGeneration) {
 		rotated.blueprint.pasteInGeneration(pastePosition, chunk, .{.mode = self.placeMode, .preserveVoid = false});
+		if (chunk.super.pos.voxelSize > 1 and rotated.originBlock.direction().relZ() != 0 and std.mem.startsWith(u8, structure.id, "cubyz:tree/")) {
+			rotated.blueprint.restoreTreeStem(pastePosition, rotatedOrigin, chunk);
+		}
 	} else {
 		rotated.blueprint.paste(pastePosition, .{.mode = self.placeMode, .preserveVoid = false});
 	}
