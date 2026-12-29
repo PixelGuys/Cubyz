@@ -79,7 +79,20 @@ pub const particle_manager = struct { // MARK: particle_manager
 				.rotVel = rotVel,
 				.dragCoefficient = RandomRange(f32).fromZon(zon.getChild("dragCoefficient")) orelse .init(0.5, 0.6),
 				.loopTime = RandomRange(f32).fromZon(zon.getChild("loopTime")),
-				.onCollide = .noop,
+				.onCollide = blk: {
+					break :blk main.callbacks.ParticleCollideCallback.init(
+						zon.getChildOrNull("onCollide") orelse break :blk .noop,
+						.{
+							.particle = .{
+								.typ = @intCast(types.items.len),
+								.pos = undefined,
+							},
+						},
+					) orelse {
+						std.log.err("Failed to load onCollide event for particle {s}", .{id});
+						break :blk .noop;
+					};
+				},
 			};
 
 			particleTypeHashmap.put(main.worldArena.allocator, id, @intCast(types.items.len)) catch unreachable;
@@ -88,32 +101,6 @@ pub const particle_manager = struct { // MARK: particle_manager
 
 			std.log.debug("Registered particle type: {s}", .{id});
 		}
-	}
-
-	pub fn finishParticles(zonElements: Assets.ZonHashMap) void {
-		var iterator = zonElements.iterator();
-		while (iterator.next()) |entry| {
-			const id = entry.key_ptr.*;
-			const zon = entry.value_ptr.*;
-			registerCallbacks(id, zon, @intCast(particleTypeHashmap.get(id) orelse continue));
-		}
-	}
-
-	fn registerCallbacks(id: []const u8, zon: ZonElement, typ: u32) void {
-		typesLocal.items[typ].onCollide = blk: {
-			break :blk main.callbacks.ParticleCollideCallback.init(
-				zon.getChildOrNull("onCollide") orelse break :blk .noop,
-				.{
-					.particle = .{
-						.typ = typ,
-						.pos = undefined,
-					},
-				},
-			) orelse {
-				std.log.err("Failed to load onCollide event for particle {s}", .{id});
-				break :blk .noop;
-			};
-		};
 	}
 
 	fn readTextureDataAndParticleType(assetsFolder: []const u8, textureId: []const u8) ParticleType {

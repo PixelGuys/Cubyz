@@ -726,7 +726,6 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 	main.audio.music_tracks.registerTracks(&worldAssets.musicTracks);
 
 	particles.particle_manager.registerParticles(&worldAssets.particles, assetFolder);
-	particles.particle_manager.finishParticles(worldAssets.particles);
 
 	// Biomes:
 	var nextBiomeNumericId: u32 = 0;
