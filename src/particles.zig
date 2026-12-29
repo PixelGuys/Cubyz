@@ -128,7 +128,7 @@ pub const particle_manager = struct { // MARK: particle_manager
 		const worldAssetsPath = main.stackAllocator.print("{s}/{s}/particles/textures/{s}{s}", .{assetsFolder, mod, id, suffix});
 		defer main.stackAllocator.free(worldAssetsPath);
 
-		return graphics.Image.readFromFile(main.worldArena, worldAssetsPath, .{.orientation = .openGl}) catch graphics.Image.readFromFile(main.worldArena, gameAssetsPath, .{.orientation = .openGl}) catch {
+		return graphics.Image.readFromFile(main.worldArena, worldAssetsPath, .{.orientation = .gpuReady}) catch graphics.Image.readFromFile(main.worldArena, gameAssetsPath, .{.orientation = .gpuReady}) catch {
 			if (status == .isMandatory) std.log.err("Particle texture not found in {s} and {s}.", .{worldAssetsPath, gameAssetsPath});
 			return default;
 		};
