@@ -143,8 +143,6 @@ pub const Blueprint = struct { // MARK: Blueprint
 	}
 
 	fn _pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, comptime options: PasteOptions) void {
-		std.debug.assert(options.preserveVoid == false);
-
 		const indexEndX: i32 = @min(@as(i32, chunk.super.width) - pos[0], @as(i32, @intCast(self.blocks.width)));
 		const indexEndY: i32 = @min(@as(i32, chunk.super.width) - pos[1], @as(i32, @intCast(self.blocks.depth)));
 		const indexEndZ: i32 = @min(@as(i32, chunk.super.width) - pos[2], @as(i32, @intCast(self.blocks.height)));
@@ -157,7 +155,7 @@ pub const Blueprint = struct { // MARK: Blueprint
 				while (indexZ < indexEndZ) : (indexZ += chunk.super.pos.voxelSize) {
 					const block = self.blocks.get(indexX, indexY, indexZ);
 
-					if (block.typ == voidType) continue;
+					if (!options.preserveVoid and block.typ == voidType) continue;
 
 					const chunkX = indexX + pos[0];
 					const chunkY = indexY + pos[1];
