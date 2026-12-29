@@ -684,7 +684,7 @@ pub const menu_background = struct { // MARK: menu_background
 
 			const frameBufferImage: vulkan.Image = .init(.{size, size, 1}, .{
 				.usage = c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-				.format = c.VK_FORMAT_B8G8R8A8_UNORM,
+				.format = vulkan.SwapChain.imageFormat,
 			});
 			defer frameBufferImage.deferredDeinit();
 
@@ -744,15 +744,15 @@ pub const menu_background = struct { // MARK: menu_background
 			vulkan.checkResult(c.vmaMapMemory(vulkan.gpu_allocator.handle, tempBuffer.allocation, &gpuMemory));
 			defer c.vmaUnmapMemory(vulkan.gpu_allocator.handle, tempBuffer.allocation);
 			vulkan.checkResult(c.vmaInvalidateAllocation(vulkan.gpu_allocator.handle, tempBuffer.allocation, 0, c.VK_WHOLE_SIZE));
-			const pixels: []u32 = @as([*]u32, @ptrCast(@alignCast(gpuMemory)))[0 .. size*size];
-
+			const pixels = @as([*]const [4]u8, @ptrCast(gpuMemory.?))[0 .. size*size];
+			const bgra = vulkan.SwapChain.imageFormat == c.VK_FORMAT_B8G8R8A8_UNORM;
 			for (0..size) |y| {
 				for (0..size) |x| {
-					const index = x + y*size;
+					const pixel = pixels[x + y*size];
 					image.setRGB(x + size*i, y, .{
-						.r = @truncate(pixels[index] >> 16),
-						.g = @truncate(pixels[index] >> 8),
-						.b = @truncate(pixels[index]),
+						.r = if (bgra) pixel[2] else pixel[0],
+						.g = pixel[1],
+						.b = if (bgra) pixel[0] else pixel[2],
 						.a = 255,
 					});
 				}

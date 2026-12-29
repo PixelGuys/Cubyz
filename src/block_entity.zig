@@ -17,8 +17,6 @@ const Vec3d = vec.Vec3d;
 const Vec3f = vec.Vec3f;
 const Vec3i = vec.Vec3i;
 
-const c = @import("c");
-
 const UpdateEvent = union(enum) {
 	remove: void,
 	update: *BinaryReader,
@@ -500,7 +498,7 @@ pub const block_entity_types = struct { // MARK: block_entity_types
 				_ = textBuffer.calculateLineBreaks(16, textureWidth - 2*textureMargin);
 				textBuffer.uploadRequiredGlyphTextures();
 
-				var finalFrameBuffer: graphics.FrameBuffer = .init(textureWidth, textureHeight, c.VK_FORMAT_B8G8R8A8_UNORM, false, .nearest, .repeat);
+				var finalFrameBuffer: graphics.FrameBuffer = .init(textureWidth, textureHeight, graphics.vulkan.SwapChain.imageFormat, false, .nearest, .repeat);
 				finalFrameBuffer.bindAndClear(graphics.vulkan.upload.commandBuffer(), .{.clearColor = .{.clearColor = .{.float32 = .{0, 0, 0, 0}}}, .clearDepth = .dontCare});
 
 				const oldTranslation = graphics.draw.setTranslation(.{textureMargin, textureMargin});
