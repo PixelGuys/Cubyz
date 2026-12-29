@@ -324,10 +324,7 @@ pub fn renderWorld(currentFrame: *vulkan.Frame, world: *World, ambientLight: Vec
 
 	const playerBlock = mesh_storage.getBlockFromAnyLodFromRenderThread(@floor(playerPos[0]), @floor(playerPos[1]), @floor(playerPos[2]));
 
-	const bloomImage = if (settings.bloom)
-		bloom.render(currentFrame, lastWidth, lastHeight, playerBlock, game.camera.viewMatrix)
-	else
-		bloom.emptyBuffer.vulkanImage;
+	const bloomImage = if (settings.bloom) bloom.render(currentFrame, lastWidth, lastHeight, playerBlock, game.camera.viewMatrix) else bloom.emptyBuffer.vulkanImage;
 	gpu_performance_measuring.startQuery(.final_copy, currentFrame.guiCommands);
 	currentFrame.extent = guiExtent;
 	currentFrame.guiCommands.bindPipeline(currentFrame, deferredRenderPassPipeline, null);

@@ -48,7 +48,7 @@ fn handleError(miniaudioError: c.ma_result) !void {
 	}
 }
 
-const AudioData = struct {
+const AudioData = struct { // MARK: AudioData
 	audioId: []const u8,
 	data: []f32 = &.{},
 	references: std.atomic.Value(u32) = .init(1),

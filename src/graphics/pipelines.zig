@@ -8,7 +8,7 @@ const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
 const c = @import("c");
 
-const Shader = struct { // MARK: Shader
+const shader_compiler = struct { // MARK: shader_compiler
 	const ShaderStage = enum(c.glslang_stage_t) {
 		vert = c.GLSLANG_STAGE_VERTEX,
 		frag = c.GLSLANG_STAGE_FRAGMENT,
@@ -507,9 +507,9 @@ pub const Pipeline = struct { // MARK: Pipeline
 	graphicsPipeline: c.VkPipeline = undefined,
 
 	fn create(self: *Pipeline, vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, VertexType: type, options: Options) !void {
-		const vertModule = try Shader.createShaderModule(vertexPath, defines, .vert);
+		const vertModule = try shader_compiler.createShaderModule(vertexPath, defines, .vert);
 		defer c.vkDestroyShaderModule(vulkan.device, vertModule, null);
-		const fragModule = try Shader.createShaderModule(fragmentPath, defines, .frag);
+		const fragModule = try shader_compiler.createShaderModule(fragmentPath, defines, .frag);
 		defer c.vkDestroyShaderModule(vulkan.device, fragModule, null);
 
 		const shaderStages = [_]c.VkPipelineShaderStageCreateInfo{
@@ -688,7 +688,7 @@ pub const ComputePipeline = struct { // MARK: ComputePipeline
 	}
 
 	fn create(self: *ComputePipeline, computePath: []const u8, defines: []const u8, options: Options) !void {
-		const computeModule = try Shader.createShaderModule(computePath, defines, .comp);
+		const computeModule = try shader_compiler.createShaderModule(computePath, defines, .comp);
 		defer c.vkDestroyShaderModule(vulkan.device, computeModule, null);
 
 		const shaderStage: c.VkPipelineShaderStageCreateInfo = .{

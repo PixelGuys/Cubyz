@@ -37,10 +37,10 @@ fn connectFromNewThread() void {
 }
 
 fn connect() void {
-	const result = if (source == .restart)
-		main.game.testWorld.waitForHandshake()
-	else
-		main.game.testWorld.init(ip, connectionManager.?);
+	const result = switch (source) {
+		.restart => main.game.testWorld.waitForHandshake(),
+		.local, .multiplayer => main.game.testWorld.init(ip, connectionManager.?),
+	};
 	handshakeZon = result catch |err| {
 		if (err == error.Canceled) {
 			state.store(.cancelled, .release);

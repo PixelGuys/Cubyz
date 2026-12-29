@@ -222,14 +222,14 @@ pub fn loadComponentsFromBase64(base64Data: []const u8, entity: Entity, comptime
 }
 
 test "a valid component does not hide an earlier load error" {
-	const Mock = struct {
+	const mock = struct {
 		fn load(_: Entity, _: *main.utils.BinaryReader, version: u32) EntityComponentLoadError!void {
 			if (version != 0) return error.InvalidComponentVersion;
 		}
 	};
 	var table = [_]?EntityComponentVTable{.{
-		.serverLoad = Mock.load,
-		.clientLoad = Mock.load,
+		.serverLoad = mock.load,
+		.clientLoad = mock.load,
 		.serverUnload = undefined,
 		.clientUnload = undefined,
 	}};

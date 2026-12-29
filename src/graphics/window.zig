@@ -473,7 +473,10 @@ pub const Key = struct { // MARK: Key
 
 	fn setPressed(self: *Key, newPressed: bool, isGrabbed: bool, mods: Modifiers, textKeyPressedInTextField: bool) void {
 		if (newPressed and main.game.isLoading() and self.notifyRequirement != .inMenu and
-			self != main.keyboard.key("escape") and self != main.keyboard.key("fullscreen")) return;
+			self != main.keyboard.key("escape") and self != main.keyboard.key("fullscreen"))
+		{
+			return;
+		}
 		if (self.isToggling == .yes) {
 			if (newPressed) {
 				self.pressed = !self.pressed;

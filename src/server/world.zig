@@ -571,12 +571,13 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 
 	fn readPalette(dir: files.Dir, allocator: NeverFailingAllocator, path: []const u8, firstEntry: ?[]const u8) !*Palette {
 		// Only a missing file may initialize a new palette.
-		const paletteZon: ZonElement = if (dir.readToZonChecked(allocator, path)) |zon| blk: {
+		const paletteZon: ZonElement = blk: {
+			const zon = dir.readToZonChecked(allocator, path) catch |err| {
+				if (err == error.FileNotFound) break :blk .null;
+				return err;
+			};
 			if (zon == .null) return error.InvalidPaletteFormat;
 			break :blk zon;
-		} else |err| switch (err) {
-			error.FileNotFound => .null,
-			else => return err,
 		};
 		return main.assets.Palette.init(main.globalAllocator, paletteZon, firstEntry);
 	}
@@ -599,10 +600,12 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 		self.chunkUpdateQueue.deinit();
 		while (self.regionUpdateQueue.popFront()) |updateRequest| {
-			if (save) updateRequest.region.store() catch |err| {
-				// The last reference will retry once during cache teardown.
-				std.log.err("Failed to flush region {}: {s}", .{updateRequest.region.pos, @errorName(err)});
-			};
+			if (save) {
+				updateRequest.region.store() catch |err| {
+					// The last reference will retry once during cache teardown.
+					std.log.err("Failed to flush region {}: {s}", .{updateRequest.region.pos, @errorName(err)});
+				};
+			}
 			updateRequest.region.decreaseRefCount();
 		}
 		self.regionUpdateQueue.deinit();

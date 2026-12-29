@@ -373,10 +373,8 @@ fn airProperties(airTerminalVelocity: f64) collision.VolumeProperties {
 pub fn calculateVolumeProperties(comptime side: main.sync.Side, volumeProperties: *collision.VolumeProperties, pos: @Vector(3, f64), hitBox: collision.Box, airTerminalVelocity: f64) void {
 	// The chunk can load between sampling the volume and integrating motion.
 	const defaults = airProperties(airTerminalVelocity);
-	volumeProperties.* = if (main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null)
-		collision.calculateVolumeProperties(side, pos, hitBox, defaults)
-	else
-		defaults;
+	const loaded = main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null;
+	volumeProperties.* = if (loaded) collision.calculateVolumeProperties(side, pos, hitBox, defaults) else defaults;
 }
 
 fn frictionForVolume(volume: collision.VolumeProperties, groundFriction: f32) FrictionState {
@@ -387,10 +385,8 @@ fn frictionForVolume(volume: collision.VolumeProperties, groundFriction: f32) Fr
 }
 
 pub fn calculateFriction(comptime side: main.sync.Side, volumeProperties: *const collision.VolumeProperties, friction: *FrictionState, pos: @Vector(3, f64), hitBox: collision.Box, onGround: bool) void {
-	const groundFriction = if (onGround and main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null)
-		collision.calculateSurfaceProperties(side, pos, hitBox, 20).friction
-	else
-		0;
+	const canSampleGround = onGround and main.game.getBlockWithSide(side, @floor(pos[0]), @floor(pos[1]), @floor(pos[2])) != null;
+	const groundFriction = if (canSampleGround) collision.calculateSurfaceProperties(side, pos, hitBox, 20).friction else 0;
 	friction.* = frictionForVolume(volumeProperties.*, groundFriction);
 }
 
