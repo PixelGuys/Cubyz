@@ -21,6 +21,7 @@ const SbbGen = @This();
 structureRef: *const sbb.StructureBuildingBlock,
 placeMode: Blueprint.PasteOptions.Mode,
 rotation: sbb.Rotation,
+maxVoxelSize: u31 = std.math.maxInt(u31),
 
 pub fn getHash(self: SbbGen) u64 {
 	return std.hash.Wyhash.hash(@backingInt(self.placeMode), self.structureRef.id);
@@ -48,11 +49,13 @@ pub fn loadModel(parameters: ZonElement) ?*SbbGen {
 		.structureRef = structureRef,
 		.placeMode = std.meta.stringToEnum(Blueprint.PasteOptions.Mode, parameters.get([]const u8, "placeMode") orelse "degradable") orelse Blueprint.PasteOptions.Mode.degradable,
 		.rotation = rotation,
+		.maxVoxelSize = parameters.get(u31, "maxVoxelSize") orelse std.math.maxInt(u31),
 	};
 	return self;
 }
 
 pub fn generate(self: *SbbGen, _: GenerationMode, x: i32, y: i32, z: i32, chunk: *ServerChunk, _: CaveMapView, _: CaveBiomeMapView, seed: *u64, _: bool) void {
+	if (chunk.super.pos.voxelSize > self.maxVoxelSize) return;
 	placeSbb(self, self.structureRef, Vec3i{x, y, z}, null, self.rotation.getInitialRotation(seed), seed, .{.duringWorldGeneration = true}, chunk);
 }
 
