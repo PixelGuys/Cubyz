@@ -312,6 +312,7 @@ pub const particle_system = struct { // MARK: particle_system
 	}
 
 	fn collideOnAxis(v3Pos: *Vec3d, posDelta: Vec4f, hitBox: physics.collision.Box, comptime dir: u2, particleTypeLocal: ParticleTypeLocal, particle: *Particle, particleIndex: u32) void {
+		if (isRemovingParticle[particleIndex]) return;
 		var collisionDirection: Vec3f = .{0, 0, 0};
 		v3Pos.*[dir] += posDelta[dir];
 		if (physics.collision.collides(.client, @fromBackingInt(dir), -posDelta[dir], v3Pos.*, hitBox)) |box| {
