@@ -1338,13 +1338,11 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 	return struct {
 		ssbo: SSBO,
 		freeBlocks: main.ListManaged(SubAllocation),
-		fences: [3]c.GLsync,
 		fencedFreeLists: [3]main.ListManaged(SubAllocation),
 		activeFreeList: u8,
 		lastFrameFreed: usize,
 		capacity: u31,
 		used: u31,
-		binding: c_uint,
 		stagingBuffer: ?vulkan.Buffer.Staging = null,
 		options: Options,
 
@@ -1362,10 +1360,9 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 		const Options = struct {
 			extraUsageFlags: c.VkBufferUsageFlags = 0,
 		};
-		pub fn init(self: *Self, allocator: NeverFailingAllocator, size: u31, binding: c_uint, options: Options) void {
+		pub fn init(self: *Self, allocator: NeverFailingAllocator, size: u31, options: Options) void {
 			self.stagingBuffer = null;
 			self.used = 0;
-			self.binding = binding;
 			self.options = options;
 			self.createBuffer(size);
 			self.activeFreeList = 0;
@@ -1392,7 +1389,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 			while (self.lastFrameFreed != vulkan.gpu_garbage_collection.currentFrame) {
 				self.lastFrameFreed += 1;
 				self.activeFreeList += 1;
-				if (self.activeFreeList == self.fences.len) self.activeFreeList = 0;
+				if (self.activeFreeList == self.fencedFreeLists.len) self.activeFreeList = 0;
 				while (self.fencedFreeLists[self.activeFreeList].popOrNull()) |toFree| {
 					self.finalFree(toFree);
 					if (main.timestamp().durationTo(endTime).nanoseconds < 0) break; // TODO: Remove after #1434

@@ -716,7 +716,7 @@ pub const item_drop_renderer = struct { // MARK: item_drop_renderer
 				.pushConstantSize = @sizeOf(ItemUniforms),
 			},
 		);
-		modelData.init(main.globalAllocator, 1 << 16, 2, .{});
+		modelData.init(main.globalAllocator, 1 << 16, .{});
 	}
 
 	pub fn deinit() void {
