@@ -2,7 +2,7 @@
 	.onTick = .{
 		.type = .spawn_structure,
 		.sbb = .{
-			.structure = "cubyz:tree/birch/silver/1",
+			.structure = "cubyz:tree/willow/base",
 			.placeMode = .degradable,
 			.averageSpawnSeconds = 600,
 		},
