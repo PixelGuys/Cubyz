@@ -89,7 +89,7 @@ pub const std_options: std.Options = .{ // MARK: std_options
 
 // MARK: Callbacks
 fn escape(mods: window.Key.Modifiers) void {
-	if (game.isLoading()) return exitToMenu();
+	if (game.isLoading()) return gui.windowlist.loading.cancel();
 	if (gui.isWindowOpen("connecting")) return gui.windowlist.connecting.cancel();
 	if (gui.selectedTextInput != null) gui.setSelectedTextInput(null);
 	inventory(mods);
@@ -437,17 +437,9 @@ pub fn clientMain() void { // MARK: clientMain()
 	} else if (settings.launch_config.autoEnterWorld.len == 0) {
 		gui.openWindow("main");
 	} else {
-		// Speed up the dev process by entering the world directly.
-		if (graphics.vulkan.beginRender()) |frame| {
-			gui.openModalWindowFromRef(&gui.windowlist.loading.window);
-			gui.GuiWindow.drawBackground(frame, window.getWindowSize());
-			gui.updateAndRenderGui(frame);
-			graphics.vulkan.endRender();
-		}
 		gui.windowlist.save_selection.mode = .singleplayer;
-		gui.windowlist.save_selection.openWorld(settings.launch_config.autoEnterWorld) catch {
-			std.log.err("Failed to open world, continuing through main menu instead.", .{});
-			gui.closeWindowFromRef(&gui.windowlist.loading.window);
+		gui.windowlist.save_selection.openWorld(settings.launch_config.autoEnterWorld) catch |err| {
+			std.log.err("Failed to open world: {s}", .{@errorName(err)});
 			gui.openWindow("main");
 		};
 	}
@@ -456,7 +448,8 @@ pub fn clientMain() void { // MARK: clientMain()
 
 	audio.setMusic("cubyz:totaldemented/cubyz_remastered");
 
-	while (c.glfwWindowShouldClose(window.window) == 0) {
+	var leavingWorld = false;
+	while (true) {
 		heap.garbage_collection.syncPoint();
 		const endRendering = timestamp();
 		const frameTime = @as(f64, @floatFromInt(endRendering.nanoseconds -% lastBeginRendering.nanoseconds))/1.0e9;
@@ -478,24 +471,36 @@ pub fn clientMain() void { // MARK: clientMain()
 		lastBeginRendering = begin;
 
 		window.handleEvents(deltaTime);
-		if (c.glfwWindowShouldClose(window.window) != 0) break;
+		const quitting = c.glfwWindowShouldClose(window.window) != 0;
+		// A cancelled handshake can have reached the server's final reply.
+		if (game.world == null) shouldExitToMenu.store(false, .monotonic);
+		if (quitting and gui.windowlist.connecting.isPending()) gui.windowlist.connecting.cancel();
+		gui.windowlist.connecting.poll();
+		if (quitting and game.world == null and !gui.windowlist.connecting.isPending()) break;
 
-		if (shouldExitToMenu.load(.monotonic)) {
+		if ((quitting or shouldExitToMenu.load(.monotonic)) and game.world != null and !leavingWorld) {
+			std.log.info("Closing world", .{});
+			leavingWorld = true;
 			window.setMouseGrabbed(false);
-			if (game.world) |world| {
-				world.deinit();
-				game.world = null;
-			}
-			// Disconnecting the outgoing world can request the same transition.
-			shouldExitToMenu.store(false, .monotonic);
-			gui.openWindow("main");
-			audio.setMusic("cubyz:totaldemented/cubyz_remastered");
+			gui.closeAll();
+			game.world.?.loading = true;
+			gui.windowlist.loading.show(.saving);
+			server.requestStop();
 		}
-
-		file_monitor.handleEvents();
-
-		if (game.world != null) { // Update the game
-			game.update(deltaTime);
+		if (leavingWorld) {
+			if (server.isStopped()) {
+				game.world.?.deinit();
+				game.world = null;
+				leavingWorld = false;
+				// Closing the connection can request the same transition.
+				shouldExitToMenu.store(false, .monotonic);
+				if (quitting) break;
+				gui.openWindow("main");
+				audio.setMusic("cubyz:totaldemented/cubyz_remastered");
+			}
+		} else {
+			file_monitor.handleEvents();
+			if (game.world != null) game.update(deltaTime);
 		}
 
 		// A resize callback can change the drawable size while polling events.
@@ -503,7 +508,9 @@ pub fn clientMain() void { // MARK: clientMain()
 		const isHidden = window.width == 0 or window.height == 0 or c.glfwGetWindowAttrib(window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
 		const pendingFrame = if (isHidden) null else graphics.vulkan.beginRender();
 		if (pendingFrame) |currentFrame| {
-			if (game.world) |world| {
+			if (leavingWorld or gui.windowlist.connecting.isOpeningWorld()) {
+				gui.GuiWindow.drawBackground(currentFrame, window.getWindowSize());
+			} else if (game.world) |world| {
 				const eye = game.player.getEyePosBlocking();
 				if (world.loading) {
 					gui.windowlist.loading.progress = renderer.prepareSpawn(world, eye);
@@ -536,11 +543,6 @@ pub fn clientMain() void { // MARK: clientMain()
 	}
 
 	graphics.vulkan.waitForDeviceToFinish();
-
-	if (game.world) |world| {
-		world.deinit();
-		game.world = null;
-	}
 }
 
 /// std.testing.refAllDeclsRecursive, but ignores C imports (by name)

@@ -603,6 +603,7 @@ var restart: bool = false;
 var joining: std.atomic.Value(bool) = .init(false);
 var startupDone: std.atomic.Value(bool) = .init(false);
 var startupError: ?anyerror = null;
+var threadExited: std.atomic.Value(bool) = .init(true);
 
 var lastTime: std.Io.Timestamp = undefined;
 
@@ -726,33 +727,55 @@ fn update() void { // MARK: update()
 pub fn startAndCreateThread(name: []const u8, port: u16, mode: ServerWorld.Mode) !void {
 	// A failed in-game restart may have already cleared world.
 	if (thread != null) {
-		if (running.load(.acquire)) return error.ServerAlreadyRunning;
+		if (!isStopped()) return error.ServerAlreadyRunning;
 		stop(.stopAndWait);
 	}
+	// The save selection window can release its name as soon as we return.
+	const worldName = main.globalAllocator.dupe(u8, name);
+	errdefer main.globalAllocator.free(worldName);
 	joining.store(false, .seq_cst);
 	startupDone.store(false, .monotonic);
 	startupError = null;
-	thread = try std.Thread.spawn(.{}, main.server.startFromNewThread, .{name, port, mode});
+	threadExited.store(false, .release);
+	errdefer threadExited.store(true, .release);
+	thread = try std.Thread.spawn(.{}, startFromNewThread, .{worldName, port, mode});
 	thread.?.setName(main.io, "Server") catch |err| {
 		std.log.warn("Failed to rename Server thread: {s}", .{@errorName(err)});
 	};
-	while (!startupDone.load(.acquire)) {
-		main.io.sleep(.fromMilliseconds(1), .awake) catch {};
-		main.heap.garbage_collection.syncPoint();
-	}
-	if (startupError) |err| {
-		stop(.stopAndWait);
-		return err;
-	}
+}
+
+pub fn pollStartup() !bool {
+	if (thread == null) return error.ServerNotRunning;
+	if (!startupDone.load(.acquire)) return false;
+	if (startupError) |err| return err;
+	if (joining.load(.seq_cst) or isStopped()) return error.Canceled;
+	return true;
+}
+
+pub fn requestStop() void {
+	joining.store(true, .seq_cst);
+	running.store(false, .release);
+}
+
+pub fn isStopped() bool {
+	return threadExited.load(.acquire);
 }
 
 fn startFromNewThread(name: []const u8, port: u16, mode: ServerWorld.Mode) void {
+	defer {
+		// A stop can arrive before the first iteration of the restart loop.
+		if (!startupDone.load(.monotonic)) {
+			if (startupError == null) startupError = error.Canceled;
+			startupDone.store(true, .release);
+		}
+		threadExited.store(true, .release);
+	}
+	defer main.globalAllocator.free(name);
 	main.initThreadLocals();
 	defer main.deinitThreadLocals();
 	runServer(name, port, mode) catch |err| {
 		if (!startupDone.load(.monotonic)) {
 			startupError = err;
-			startupDone.store(true, .release);
 		} else {
 			std.log.err("Server restart failed: {s}", .{@errorName(err)});
 		}
@@ -760,16 +783,15 @@ fn startFromNewThread(name: []const u8, port: u16, mode: ServerWorld.Mode) void 
 }
 
 pub fn startFromExistingThread(name: []const u8, port: ?u16, mode: ServerWorld.Mode) void {
-	runServer(name, port, mode) catch |err| {
+	const worldName = main.globalAllocator.dupe(u8, name);
+	defer main.globalAllocator.free(worldName);
+	runServer(worldName, port, mode) catch |err| {
 		std.log.err("Server startup failed: {s}", .{@errorName(err)});
 	};
 }
 
-fn runServer(name: []const u8, port: ?u16, mode: ServerWorld.Mode) !void {
+fn runServer(worldName: []const u8, port: ?u16, mode: ServerWorld.Mode) !void {
 	std.debug.assert(!running.load(.monotonic)); // There can only be one server.
-
-	const worldName: []const u8 = main.globalAllocator.dupe(u8, name);
-	defer main.globalAllocator.free(worldName);
 
 	var managerReady = false;
 	userDeinitList = .init(main.globalAllocator, 16);
@@ -796,7 +818,9 @@ fn runServer(name: []const u8, port: ?u16, mode: ServerWorld.Mode) !void {
 		defer deinit(managerReady, ready);
 
 		world = try ServerWorld.init(worldName, mode);
+		if (joining.load(.seq_cst)) return;
 		try world.?.generate();
+		if (joining.load(.seq_cst)) return;
 
 		// The manager accepts clients as soon as it starts. Only expose a
 		// fully loaded world, and reuse the existing connections on restart.
@@ -818,10 +842,11 @@ fn runServer(name: []const u8, port: ?u16, mode: ServerWorld.Mode) !void {
 		world.?.milliTime = lastTime;
 		world.?.lastUnimportantDataSent = lastTime;
 		world.?.lastItemDropSaveTime = lastTime;
-		ready = true;
 		running.store(true, .seq_cst);
-		startupDone.store(true, .release);
 		defer running.store(false, .release);
+		if (joining.load(.seq_cst)) return;
+		ready = true;
+		startupDone.store(true, .release);
 		while (running.load(.monotonic) and !joining.load(.seq_cst)) {
 			main.heap.garbage_collection.syncPoint();
 			const newTime = main.timestamp();
@@ -839,17 +864,16 @@ fn runServer(name: []const u8, port: ?u16, mode: ServerWorld.Mode) !void {
 
 pub const StopType = enum { stop, stopAndWait, restart };
 pub fn stop(typ: StopType) void {
-	if (typ == .stopAndWait) joining.store(true, .seq_cst);
-	if (typ == .restart) {
-		restart = true;
-	}
-	running.store(false, .release);
 	if (typ == .stopAndWait) {
+		requestStop();
 		if (thread) |t| {
 			t.join();
 			thread = null;
 		}
+		return;
 	}
+	if (typ == .restart) restart = true;
+	running.store(false, .release);
 }
 
 pub fn disconnect(user: *User) void { // MARK: disconnect()

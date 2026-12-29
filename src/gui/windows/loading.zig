@@ -26,6 +26,24 @@ var wood: Texture = undefined;
 var label: *Label = undefined;
 var lastPercent: u8 = 0;
 pub var progress: f32 = 0;
+const Phase = enum { opening, terrain, saving };
+var phase: Phase = .terrain;
+
+pub fn show(next: Phase) void {
+	gui.hideGui = false;
+	gui.reorderWindows = false;
+	phase = next;
+	progress = 0;
+	gui.openModalWindowFromRef(&window);
+}
+
+pub fn cancel() void {
+	switch (phase) {
+		.opening => gui.windowlist.connecting.cancel(),
+		.terrain => main.exitToMenu(),
+		.saving => {},
+	}
+}
 
 pub fn init() void {
 	logo = Texture.initFromFile("assets/cubyz/logo.png");
@@ -39,15 +57,17 @@ pub fn deinit() void {
 
 pub fn onOpen() void {
 	lastPercent = 0;
-	const loading = main.game.isLoading();
 	const list = VerticalList.init(.{padding, padding}, width, spacing);
 	list.add(Icon.init(.{0, 0}, .{48, 48}, logo));
-	label = Label.init(.{0, 0}, width, if (loading) "Loading world..." else "Opening world...", .center);
+	label = Label.init(.{0, 0}, width, switch (phase) {
+		.opening => "Opening world...",
+		.terrain => "Loading world...",
+		.saving => "Saving world...",
+	}, .center);
 	list.add(label);
-	list.add(Button.initText(.{0, barHeight + spacing}, 112, "Cancel", .{
-		.onAction = .init(main.exitToMenu),
-		.disabled = !loading,
-	}));
+	if (phase != .saving) {
+		list.add(Button.initText(.{0, barHeight + spacing}, 112, "Cancel", .{.onAction = .init(cancel)}));
+	}
 	list.finish(.center);
 	window.rootComponent = list.toComponent();
 	window.contentSize = window.rootComponent.?.pos() + window.rootComponent.?.size() + @as(Vec2f, @splat(padding));
@@ -55,6 +75,7 @@ pub fn onOpen() void {
 }
 
 pub fn update() void {
+	if (phase != .terrain) return;
 	const percent: u8 = @trunc(progress*100);
 	if (percent == lastPercent) return;
 	lastPercent = percent;
@@ -64,6 +85,7 @@ pub fn update() void {
 }
 
 pub fn render(currentFrame: *graphics.vulkan.Frame) void {
+	if (phase == .saving) return;
 	const pos = Vec2f{padding, padding + label.pos[1] + label.size[1] + spacing};
 	const size = Vec2f{width, barHeight};
 	{

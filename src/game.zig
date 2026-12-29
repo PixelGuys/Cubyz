@@ -316,8 +316,12 @@ pub const World = struct { // MARK: World
 	pub fn init(self: *World, ip: []const u8, manager: *ConnectionManager) !ZonElement {
 		self.shouldReload = false;
 		self.conn = try Connection.init(manager, ip, null);
-		errdefer self.conn.deinit();
 		self.manager = manager;
+		return self.waitForHandshake();
+	}
+
+	pub fn waitForHandshake(self: *World) !ZonElement {
+		errdefer self.conn.deinit();
 		while (true) {
 			return self.connect() catch |err| switch (err) {
 				error.RestartAgain => {
@@ -327,14 +331,6 @@ pub const World = struct { // MARK: World
 				inline else => |e| return e,
 			};
 		}
-	}
-
-	pub fn @"continue"(self: *World) !void {
-		const zon = self.connect() catch |err| {
-			if (err != error.RestartAgain) self.conn.deinit();
-			return err;
-		};
-		try self.finishHandshake(zon);
 	}
 
 	pub fn deinit(self: *World) void {
@@ -658,7 +654,7 @@ pub fn getBlockWithSide(comptime side: main.sync.Side, x: i32, y: i32, z: i32) ?
 }
 
 pub fn isLoading() bool {
-	return if (world) |w| w.loading else false;
+	return if (world) |w| w.loading else main.gui.windowlist.connecting.isOpeningWorld();
 }
 
 pub fn update(deltaTime: f64) void { // MARK: update()
@@ -905,30 +901,10 @@ pub fn update(deltaTime: f64) void { // MARK: update()
 }
 pub fn restart() void {
 	if (world) |_world| {
+		main.window.setMouseGrabbed(false);
 		_world.pause();
-
-		while (true) {
-			_world.@"continue"() catch |err| switch (err) {
-				error.RestartAgain => {
-					std.log.warn("Server restarted multiple times", .{});
-					continue;
-				},
-				else => {
-					std.log.err("Encountered error while opening world: {s}", .{@errorName(err)});
-					main.gui.windowlist.notification.raiseNotification("Encountered error while opening world: {s}", .{@errorName(err)});
-					world = null;
-					_world.manager.world = null;
-					_world.manager.deinit();
-					main.server.stop(.stopAndWait);
-					main.window.setMouseGrabbed(false);
-					main.audio.setMusic("cubyz:totaldemented/cubyz_remastered");
-					main.gui.openWindow("main");
-					return;
-				},
-			};
-
-			break;
-		}
-		main.gui.beginWorld();
+		world = null;
+		_world.manager.world = null;
+		main.gui.windowlist.connecting.restart(_world.manager);
 	}
 }

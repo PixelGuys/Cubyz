@@ -401,8 +401,7 @@ pub fn beginWorld() void {
 	inventory.init();
 	hideGui = false;
 	reorderWindows = false;
-	windowlist.loading.progress = 0;
-	openModalWindowFromRef(&windowlist.loading.window);
+	windowlist.loading.show(.terrain);
 }
 
 pub fn openHud() void {
