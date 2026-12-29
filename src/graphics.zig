@@ -1355,12 +1355,6 @@ pub const SSBO = struct { // MARK: SSBO
 		return self;
 	}
 
-	pub fn initStaticSize(comptime T: type, len: usize) SSBO {
-		var self = SSBO{};
-		self.buffer = .init(len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
-		return self;
-	}
-
 	pub fn initDynamicSize(comptime T: type, len: usize) SSBO {
 		var self = SSBO{};
 		self.buffer = .init(len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
@@ -1743,6 +1737,42 @@ pub const TextureArray = struct { // MARK: TextureArray
 		alphaCorrectMipmapping: bool,
 		anisotropicFiltering: u8 = 1,
 	};
+
+	// Each region contains every layer of one mip, tightly packed as RGBA8.
+	fn layoutMipRegions(regions: []c.VkBufferImageCopy2, width: u31, height: u31, layers: u32) usize {
+		var offset: usize = 0;
+		for (regions, 0..) |*region, level| {
+			const w = @max(1, width >> @intCast(level));
+			const h = @max(1, height >> @intCast(level));
+			region.* = .{
+				.sType = c.VK_STRUCTURE_TYPE_BUFFER_IMAGE_COPY_2,
+				.bufferOffset = offset,
+				.imageSubresource = .{
+					.aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT,
+					.mipLevel = @intCast(level),
+					.layerCount = layers,
+				},
+				.imageExtent = .{.width = w, .height = h, .depth = 1},
+			};
+			offset += @as(usize, w)*h*layers*@sizeOf(Color);
+		}
+		return offset;
+	}
+
+	test "array upload packs all layers before the next mip including one-column levels" {
+		var regions: [3]c.VkBufferImageCopy2 = undefined;
+		try std.testing.expectEqual(132, layoutMipRegions(&regions, 2, 4, 3));
+		for (regions, [_]u64{0, 96, 120}, 0..) |region, offset, level| {
+			try std.testing.expectEqual(offset, region.bufferOffset);
+			try std.testing.expectEqual(level, region.imageSubresource.mipLevel);
+			try std.testing.expectEqual(3, region.imageSubresource.layerCount);
+			try std.testing.expectEqual(1, region.imageExtent.depth);
+		}
+		try std.testing.expectEqual(1, regions[2].imageExtent.width);
+		try std.testing.expectEqual(1, regions[2].imageExtent.height);
+		try std.testing.expectEqual(96, layoutMipRegions(regions[0..1], 2, 4, 3));
+	}
+
 	/// (Re-)Generates the GPU buffer.
 	pub fn init(images: []Image, options: Options) TextureArray {
 		var self: TextureArray = undefined;
@@ -1775,9 +1805,12 @@ pub const TextureArray = struct { // MARK: TextureArray
 
 		const arena = main.stackAllocator.createArena();
 		defer main.stackAllocator.destroyArena(arena);
+		const regions = arena.alloc(c.VkBufferImageCopy2, maxLOD);
+		const byteCount = layoutMipRegions(regions, maxWidth, maxHeight, @intCast(images.len));
+		const staging = vulkan.Buffer.createStagingBuffer(byteCount, .{});
 		const lodBuffer: [][]Color = arena.alloc([]Color, maxLOD);
-		for (lodBuffer, 0..) |*buffer, i| {
-			buffer.* = arena.alloc(Color, @max(1, maxWidth >> @intCast(i))*@max(1, maxHeight >> @intCast(i)));
+		for (lodBuffer, regions) |*buffer, region| {
+			buffer.* = arena.alloc(Color, @as(usize, region.imageExtent.width)*region.imageExtent.height);
 		}
 
 		for (images, 0..) |image, i| {
@@ -1810,18 +1843,16 @@ pub const TextureArray = struct { // MARK: TextureArray
 				const curHeight = @max(1, maxHeight >> lod);
 				fillTransparentColors(lodBuffer[lod], lodBuffer[lod + 1], curWidth, curHeight);
 			}
-			// Upload:
-			for (0..lodBuffer.len) |_lod| {
-				const lod: u5 = @intCast(lodBuffer.len - 1 - _lod);
-				const curWidth = @max(1, maxWidth >> lod);
-				const curHeight = @max(1, maxHeight >> lod);
-				self.vulkanImage.uploadData(std.mem.sliceAsBytes(lodBuffer[lod]), .{
-					.imageExtent = .{.width = curWidth, .height = curHeight, .depth = 1},
-					.arrayLayer = @intCast(i),
-					.mipLevel = lod,
-				});
+			for (lodBuffer, regions) |pixels, region| {
+				const bytes = std.mem.sliceAsBytes(pixels);
+				const offset = @as(usize, @intCast(region.bufferOffset)) + i*bytes.len;
+				@memcpy(staging.mapping[offset..][0..bytes.len], bytes);
 			}
 		}
+		self.vulkanImage.uploadStaged(staging, .{
+			.regions = regions,
+			.range = .{.aspectMask = c.VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = maxLOD, .layerCount = @intCast(images.len)},
+		});
 
 		return self;
 	}

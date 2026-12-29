@@ -1381,13 +1381,35 @@ pub const Image = struct { // MARK: Image
 
 	pub fn uploadData(self: Image, data: []const u8, config: UploadDataConfig) void {
 		if (data.len == 0) return;
-		const stagingBuffer: Buffer = .init(data.len, .{.usage = c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT, .hostAccessible = true});
-		defer stagingBuffer.deferredDeinit();
-		var gpuMemory: ?*anyopaque = undefined;
-		checkResult(c.vmaMapMemory(gpu_allocator.handle, stagingBuffer.allocation, &gpuMemory));
-		@memcpy(@as([*]u8, @ptrCast(gpuMemory.?)), data);
-		checkResult(c.vmaFlushAllocation(gpu_allocator.handle, stagingBuffer.allocation, 0, data.len));
-		c.vmaUnmapMemory(gpu_allocator.handle, stagingBuffer.allocation);
+		const staging = Buffer.createStagingBuffer(data.len, .{});
+		@memcpy(staging.mapping, data);
+		self.uploadStaged(staging, .{
+			.preserveContents = config.preserveContents,
+			.range = .{.aspectMask = @backingInt(config.aspect), .baseMipLevel = config.mipLevel, .levelCount = 1, .baseArrayLayer = config.arrayLayer, .layerCount = 1},
+			.regions = &.{.{
+				.sType = c.VK_STRUCTURE_TYPE_BUFFER_IMAGE_COPY_2,
+				.imageSubresource = .{
+					.aspectMask = @backingInt(config.aspect),
+					.mipLevel = config.mipLevel,
+					.baseArrayLayer = config.arrayLayer,
+					.layerCount = 1,
+				},
+				.imageOffset = config.imageOffset,
+				.imageExtent = config.imageExtent,
+			}},
+		});
+	}
+
+	/// Consumes the staging allocation. The command buffer records the regions
+	/// immediately, but the GPU must retain the source buffer until completion.
+	pub fn uploadStaged(self: Image, staging: Buffer.Staging, config: struct {
+		range: c.VkImageSubresourceRange,
+		regions: []const c.VkBufferImageCopy2,
+		preserveContents: bool = false,
+	}) void {
+		defer staging.buffer.deferredDeinit();
+		checkResult(c.vmaFlushAllocation(gpu_allocator.handle, staging.buffer.allocation, 0, staging.mapping.len));
+		c.vmaUnmapMemory(gpu_allocator.handle, staging.buffer.allocation);
 		upload.commands.pipelineBarrier(.{.imageMemoryBarriers = &.{
 			.{
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
@@ -1398,23 +1420,10 @@ pub const Image = struct { // MARK: Image
 				.oldLayout = if (config.preserveContents) c.VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL else c.VK_IMAGE_LAYOUT_UNDEFINED,
 				.newLayout = c.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 				.image = self.handle,
-				.subresourceRange = .{.aspectMask = @backingInt(config.aspect), .baseMipLevel = config.mipLevel, .levelCount = 1, .baseArrayLayer = config.arrayLayer, .layerCount = 1},
+				.subresourceRange = config.range,
 			},
 		}});
-		upload.commands.copyBufferToImage(self, c.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, stagingBuffer, &.{
-			.{
-				.sType = c.VK_STRUCTURE_TYPE_BUFFER_IMAGE_COPY_2,
-				.bufferOffset = 0,
-				.imageSubresource = .{
-					.aspectMask = @backingInt(config.aspect),
-					.mipLevel = config.mipLevel,
-					.baseArrayLayer = config.arrayLayer,
-					.layerCount = 1,
-				},
-				.imageOffset = config.imageOffset,
-				.imageExtent = config.imageExtent,
-			},
-		});
+		upload.commands.copyBufferToImage(self, c.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, staging.buffer, config.regions);
 		upload.commands.pipelineBarrier(.{.imageMemoryBarriers = &.{
 			.{
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
@@ -1425,7 +1434,7 @@ pub const Image = struct { // MARK: Image
 				.oldLayout = c.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 				.newLayout = c.VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
 				.image = self.handle,
-				.subresourceRange = .{.aspectMask = @backingInt(config.aspect), .baseMipLevel = config.mipLevel, .levelCount = 1, .baseArrayLayer = config.arrayLayer, .layerCount = 1},
+				.subresourceRange = config.range,
 			},
 		}});
 	}
