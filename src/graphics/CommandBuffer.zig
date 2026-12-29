@@ -285,10 +285,6 @@ pub fn drawIndexedIndirect(self: CommandBuffer, buffer: vulkan.Buffer, byteOffse
 	c.vkCmdDrawIndexedIndirect(self.handle, buffer.handle, byteOffset, drawCount, stride);
 }
 
-pub fn drawIndirect(self: CommandBuffer, buffer: vulkan.Buffer, offset: usize, drawCount: u32, stride: u32) void {
-	c.vkCmdDrawIndirect(self.handle, buffer.handle, offset, drawCount, stride);
-}
-
 pub fn dispatchCompute(self: CommandBuffer, groupCountX: u32, groupCountY: u32, groupCountZ: u32) void {
 	c.vkCmdDispatch(self.handle, groupCountX, groupCountY, groupCountZ);
 }

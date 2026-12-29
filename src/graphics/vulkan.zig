@@ -352,6 +352,7 @@ const deviceFeatures: DeviceFeatures = .{
 	.v10 = .{
 		// needed for indirect chunk rendering
 		.multiDrawIndirect = c.VK_TRUE,
+		.drawIndirectFirstInstance = c.VK_TRUE,
 		.vertexPipelineStoresAndAtomics = c.VK_TRUE,
 		.fragmentStoresAndAtomics = c.VK_TRUE,
 		// needed for colored glass
@@ -360,7 +361,7 @@ const deviceFeatures: DeviceFeatures = .{
 		.depthClamp = c.VK_TRUE,
 	},
 	.v11 = .{
-		// Allows accessing gl_BaseVertex
+		// Allows accessing gl_BaseInstance
 		.shaderDrawParameters = c.VK_TRUE,
 	},
 	.v12 = .{},
@@ -425,6 +426,13 @@ fn checkDeviceExtensionSupport(dev: c.VkPhysicalDevice) bool {
 }
 
 fn getDeviceScore(dev: c.VkPhysicalDevice) f32 {
+	var baseProperties: c.VkPhysicalDeviceProperties = undefined;
+	c.vkGetPhysicalDeviceProperties(dev, &baseProperties);
+	// We issue core dynamic rendering, synchronization2 and copy2 commands.
+	if (baseProperties.apiVersion < c.VK_API_VERSION_1_3) {
+		std.log.warn("Rejecting device {s}: Vulkan 1.3 required", .{@as([*:0]const u8, @ptrCast(&baseProperties.deviceName))});
+		return 0;
+	}
 	const properties: DeviceProperties = .getFromDevice(dev);
 	const features: DeviceFeatures = .getFromDevice(dev);
 	std.log.debug("Device: {s}", .{@as([*:0]const u8, @ptrCast(&properties.v10.deviceName))});
@@ -648,7 +656,6 @@ pub const upload = struct { // MARK: upload
 
 pub const Frame = struct { // MARK: Frame
 	fence: Fence = undefined,
-	uploadFence: Fence = undefined,
 	swapChainImage: c.VkImage = undefined,
 	swapChainImageView: c.VkImageView = undefined,
 
@@ -663,7 +670,6 @@ pub const Frame = struct { // MARK: Frame
 	pub fn init() Frame {
 		return .{
 			.fence = .init(true),
-			.uploadFence = .init(true),
 			.swapChainImage = undefined,
 			.swapChainImageView = undefined,
 			.commandArena = .init(),
@@ -675,7 +681,6 @@ pub const Frame = struct { // MARK: Frame
 
 	pub fn deinit(self: Frame) void {
 		self.fence.privateDeinit();
-		self.uploadFence.privateDeinit();
 		self.commandArena.deinit();
 	}
 
@@ -1152,18 +1157,30 @@ pub const Buffer = struct { // MARK: Buffer
 	}
 
 	pub fn uploadAndDestroyStaging(self: Buffer, staging: Staging, offset: usize) void {
+		checkResult(c.vmaFlushAllocation(gpu_allocator.handle, staging.buffer.allocation, 0, staging.mapping.len));
 		c.vmaUnmapMemory(gpu_allocator.handle, staging.buffer.allocation);
-		upload.commands.copyBuffer(self, offset, staging.buffer, 0, staging.mapping.len*@sizeOf(@TypeOf(staging.mapping[0])));
+		// A reused range may still be read or written by an earlier submission.
+		upload.commands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+			.srcStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+			.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
+			.dstStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
+			.dstAccessMask = c.VK_ACCESS_2_TRANSFER_WRITE_BIT,
+			.buffer = self.handle,
+			.offset = offset,
+			.size = staging.mapping.len,
+		}}});
+		upload.commands.copyBuffer(self, offset, staging.buffer, 0, staging.mapping.len);
 		staging.buffer.deferredDeinit();
 		upload.commands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
 			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
 			.srcStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
 			.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
-			.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
-			.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT,
+			.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+			.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT | c.VK_ACCESS_2_MEMORY_WRITE_BIT,
 			.buffer = self.handle,
-			.offset = 0,
-			.size = c.VK_WHOLE_SIZE,
+			.offset = offset,
+			.size = staging.mapping.len,
 		}}});
 	}
 };
@@ -1275,9 +1292,9 @@ pub const Image = struct { // MARK: Image
 			.addressModeU = @backingInt(options.addressMode),
 			.addressModeV = @backingInt(options.addressMode),
 			.addressModeW = @backingInt(options.addressMode),
-			.mipLodBias = options.mipLodBias,
+			.mipLodBias = std.math.clamp(options.mipLodBias, -deviceProperties.v10.limits.maxSamplerLodBias, deviceProperties.v10.limits.maxSamplerLodBias),
 			.anisotropyEnable = if (options.maxAnisotropy != null and enabledDeviceFeatures.v10.samplerAnisotropy == c.VK_TRUE) c.VK_TRUE else c.VK_FALSE,
-			.maxAnisotropy = if (enabledDeviceFeatures.v10.samplerAnisotropy == c.VK_TRUE) options.maxAnisotropy orelse 0 else 0,
+			.maxAnisotropy = std.math.clamp(options.maxAnisotropy orelse 1, 1, deviceProperties.v10.limits.maxSamplerAnisotropy),
 			.compareEnable = c.VK_FALSE, // TODO: This may be useful for shadow map sampling
 			.minLod = 0,
 			.maxLod = c.VK_LOD_CLAMP_NONE,
@@ -1337,6 +1354,7 @@ pub const Image = struct { // MARK: Image
 	}
 
 	const UploadDataConfig = struct {
+		preserveContents: bool = false,
 		imageOffset: c.struct_VkOffset3D = .{},
 		imageExtent: c.struct_VkExtent3D,
 		arrayLayer: u32 = 0,
@@ -1351,15 +1369,16 @@ pub const Image = struct { // MARK: Image
 		var gpuMemory: ?*anyopaque = undefined;
 		checkResult(c.vmaMapMemory(gpu_allocator.handle, stagingBuffer.allocation, &gpuMemory));
 		@memcpy(@as([*]u8, @ptrCast(gpuMemory.?)), data);
+		checkResult(c.vmaFlushAllocation(gpu_allocator.handle, stagingBuffer.allocation, 0, data.len));
 		c.vmaUnmapMemory(gpu_allocator.handle, stagingBuffer.allocation);
 		upload.commands.pipelineBarrier(.{.imageMemoryBarriers = &.{
 			.{
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-				.srcStageMask = c.VK_PIPELINE_STAGE_2_NONE,
-				.srcAccessMask = c.VK_ACCESS_2_NONE,
+				.srcStageMask = if (config.preserveContents) c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT else c.VK_PIPELINE_STAGE_2_NONE,
+				.srcAccessMask = if (config.preserveContents) c.VK_ACCESS_2_MEMORY_READ_BIT | c.VK_ACCESS_2_MEMORY_WRITE_BIT else c.VK_ACCESS_2_NONE,
 				.dstStageMask = c.VK_PIPELINE_STAGE_2_TRANSFER_BIT,
 				.dstAccessMask = c.VK_ACCESS_2_TRANSFER_WRITE_BIT,
-				.oldLayout = c.VK_IMAGE_LAYOUT_UNDEFINED,
+				.oldLayout = if (config.preserveContents) c.VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL else c.VK_IMAGE_LAYOUT_UNDEFINED,
 				.newLayout = c.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 				.image = self.handle,
 				.subresourceRange = .{.aspectMask = @backingInt(config.aspect), .baseMipLevel = config.mipLevel, .levelCount = 1, .baseArrayLayer = config.arrayLayer, .layerCount = 1},
@@ -1384,8 +1403,8 @@ pub const Image = struct { // MARK: Image
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
 				.srcStageMask = c.VK_PIPELINE_STAGE_2_TRANSFER_BIT,
 				.srcAccessMask = c.VK_ACCESS_2_TRANSFER_WRITE_BIT,
-				.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
-				.dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
+				.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | c.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+				.dstAccessMask = c.VK_ACCESS_2_SHADER_READ_BIT,
 				.oldLayout = c.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 				.newLayout = c.VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
 				.image = self.handle,
@@ -1409,8 +1428,8 @@ pub const Image = struct { // MARK: Image
 			},
 			.{
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-				.srcStageMask = c.VK_PIPELINE_STAGE_2_NONE,
-				.srcAccessMask = c.VK_ACCESS_2_NONE,
+				.srcStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+				.srcAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT | c.VK_ACCESS_2_MEMORY_WRITE_BIT,
 				.dstStageMask = c.VK_PIPELINE_STAGE_2_TRANSFER_BIT,
 				.dstAccessMask = c.VK_ACCESS_2_TRANSFER_READ_BIT,
 				.oldLayout = c.VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
@@ -1444,8 +1463,8 @@ pub const Image = struct { // MARK: Image
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
 				.srcStageMask = c.VK_PIPELINE_STAGE_2_TRANSFER_BIT,
 				.srcAccessMask = c.VK_ACCESS_2_TRANSFER_WRITE_BIT,
-				.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
-				.dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
+				.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | c.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+				.dstAccessMask = c.VK_ACCESS_2_SHADER_READ_BIT,
 				.oldLayout = c.VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 				.newLayout = c.VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
 				.image = dest.handle,
@@ -1455,8 +1474,8 @@ pub const Image = struct { // MARK: Image
 				.sType = c.VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
 				.srcStageMask = c.VK_PIPELINE_STAGE_2_TRANSFER_BIT,
 				.srcAccessMask = c.VK_ACCESS_2_TRANSFER_READ_BIT,
-				.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
-				.dstAccessMask = c.VK_ACCESS_SHADER_READ_BIT,
+				.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | c.VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+				.dstAccessMask = c.VK_ACCESS_2_SHADER_READ_BIT,
 				.oldLayout = c.VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 				.newLayout = c.VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
 				.image = source.handle,
