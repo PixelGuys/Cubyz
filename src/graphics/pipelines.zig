@@ -646,6 +646,7 @@ pub const Pipeline = struct { // MARK: Pipeline
 	};
 
 	pub fn init(vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, VertexType: type, options: Options) Pipeline {
+		main.window.pollStartupEvents();
 		std.debug.assert(options.depthStencilState.depthBoundsTest == null); // Only available in Vulkan 1.3
 		std.debug.assert(options.depthStencilState.stencilTest == null); // TODO: Not yet implemented
 		std.debug.assert(options.rasterState.lineWidth <= 1); // Larger values are poorly supported among drivers
@@ -677,6 +678,7 @@ pub const ComputePipeline = struct { // MARK: ComputePipeline
 	};
 
 	pub fn init(computePath: []const u8, defines: []const u8, options: Options) ComputePipeline {
+		main.window.pollStartupEvents();
 		var self: ComputePipeline = .{};
 		self.create(computePath, defines, options) catch |err| {
 			std.debug.panic("Vulkan compute pipeline creation for {s} failed with error {s}", .{computePath, @errorName(err)});

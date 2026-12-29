@@ -738,9 +738,24 @@ pub fn init() void { // MARK: init()
 
 	initContentScale();
 	initIcon();
-	glfw_callbacks.init();
 	reloadSettings();
 	gamepad.init();
+}
+
+// Pipeline creation happens on the window thread. Let the OS service the
+// window between compilations, before input can touch the unfinished GUI.
+var starting = true;
+
+pub fn pollStartupEvents() void {
+	if (starting) c.glfwPollEvents();
+}
+
+pub fn startEvents() void {
+	pollStartupEvents();
+	starting = false;
+	initContentScale();
+	glfw_callbacks.init();
+	glfw_callbacks.framebufferSize(window, width, height);
 }
 
 pub fn deinit() void {

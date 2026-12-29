@@ -430,7 +430,8 @@ pub fn main(args: std.process.Init.Minimal) void { // MARK: main()
 }
 
 pub fn clientMain() void { // MARK: clientMain()
-	window.glfw_callbacks.framebufferSize(undefined, window.width, window.height);
+	window.startEvents();
+	if (c.glfwWindowShouldClose(window.window) != 0) return;
 	if (settings.playerName.len == 0) {
 		gui.openWindow("change_name");
 	} else if (settings.launch_config.autoEnterWorld.len == 0) {
