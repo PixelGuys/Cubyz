@@ -13,11 +13,6 @@ layout(location = 7) flat out int textureIndex;
 layout(location = 8) flat out uvec3 lower;
 layout(location = 9) flat out uvec3 upper;
 
-#ifdef OPEN_GL
-layout(location = 2) uniform mat4 modelMatrix;
-layout(location = 3) uniform int modelIndex;
-layout(location = 4) uniform int block;
-#else
 layout(push_constant, std430) uniform _ {
 	mat4 modelMatrix;
 	vec3 ambientLight;
@@ -26,15 +21,10 @@ layout(push_constant, std430) uniform _ {
 	float sizeScale;
 	float reflectionMapSize;
 	float contrast;
-	vec2 glDepthRange;
+	vec2 depthRange;
 };
-#endif
 
-#ifdef OPEN_GL
-layout(std430, binding = 2) buffer _modelInfo
-#else
 layout(std430, binding = 6) buffer _modelInfo
-#endif
 {
 	uint modelInfo[];
 };
@@ -110,7 +100,6 @@ void main() {
 		textureIndex = -1;
 	}
 	voxelModel = voxelModelIndex;
-
 
 	vec4 worldSpace = modelMatrix*vec4(pos, 1);
 	direction = (transpose(mat3(modelMatrix))*worldSpace.xyz).xyz;

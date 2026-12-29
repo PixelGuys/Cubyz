@@ -32,7 +32,7 @@ pub const EntityModel = struct { // MARK: EntityModel
 	nodePivots: []Mat4f = undefined,
 	nodeCount: u16,
 
-	vao: ?graphics.VertexArray = null,
+	vertexArray: ?graphics.VertexArray = null,
 	indexCount: c_int,
 	defaultTexture: ?main.graphics.Texture,
 	coordinateSystem: CoordinateSystem,
@@ -91,7 +91,7 @@ pub const EntityModel = struct { // MARK: EntityModel
 		self.entityModelId = main.worldArena.dupe(u8, entityModelId);
 		self.height = zon.get(f32, "height") orelse 1;
 		self.defaultTexture = null;
-		self.vao = null;
+		self.vertexArray = null;
 		self.indexCount = 0;
 		self.coordinateSystem = zon.get(CoordinateSystem, "coordinateSystem") orelse .right_handed_z_up;
 
@@ -135,8 +135,8 @@ pub const EntityModel = struct { // MARK: EntityModel
 		if (self.defaultTexture) |defaultTexture| {
 			defaultTexture.deinit();
 		}
-		if (self.vao) |vao| {
-			vao.deinit();
+		if (self.vertexArray) |vertexArray| {
+			vertexArray.deinit();
 		}
 	}
 
@@ -149,7 +149,7 @@ pub const EntityModel = struct { // MARK: EntityModel
 			.texturePath = main.worldArena.dupe(u8, self.texturePath),
 			.modelId = if (self.modelId) |modelId| main.worldArena.dupe(u8, modelId) else null,
 			.entityModelId = main.worldArena.dupe(u8, self.entityModelId),
-			.vao = null,
+			.vertexArray = null,
 			.indexCount = 0,
 			.defaultTexture = null,
 			.coordinateSystem = self.coordinateSystem,
@@ -309,7 +309,7 @@ pub const EntityModel = struct { // MARK: EntityModel
 			}
 		}
 
-		self.vao = .init(Vertex, vertices.items, indices.items);
+		self.vertexArray = .init(Vertex, vertices.items, indices.items);
 		self.indexCount = @intCast(indices.items.len);
 		self.nodeCount = nodeIdx;
 	}
@@ -337,10 +337,6 @@ pub const EntityModel = struct { // MARK: EntityModel
 		};
 	}
 
-	pub fn bind(self: *EntityModel) void {
-		self.vao.?.bind();
-		self.defaultTexture.?.bindTo(0);
-	}
 };
 
 pub const EntityModelIndex = struct {

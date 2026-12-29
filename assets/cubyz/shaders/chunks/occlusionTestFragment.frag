@@ -7,5 +7,5 @@ layout(early_fragment_tests) in;
 layout(location = 0) flat in uint chunkID;
 
 void main() {
-	chunks[chunkID].visibilityState = 1;
+	atomicExchange(chunks[chunkID].visibilityState, 1u);
 }

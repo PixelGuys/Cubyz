@@ -18,11 +18,7 @@ layout(location = 0, index = 1) out vec4 blendColor;
 layout(binding = 0) uniform sampler2DArray textureSampler;
 layout(binding = 1) uniform sampler2DArray emissionSampler;
 layout(binding = 2) uniform sampler2DArray reflectivityAndAbsorptionSampler;
-#ifdef OPEN_GL
-layout(binding = 4) uniform samplerCube reflectionMap;
-#else
 layout(binding = 11) uniform samplerCube reflectionMap;
-#endif
 layout(binding = 5) uniform sampler2D depthTexture;
 
 struct Fog {
@@ -32,13 +28,6 @@ struct Fog {
 	float fogHigher;
 };
 
-#ifdef OPEN_GL
-layout(location = 5) uniform float reflectionMapSize;
-layout(location = 6) uniform float contrast;
-layout(location = 8) uniform float zNear;
-layout(location = 9) uniform float zFar;
-layout(location = 10) uniform Fog fog;
-#else
 layout(push_constant, std430) uniform _ {
 	vec3 ambientLight;
 	float contrast;
@@ -48,13 +37,8 @@ layout(push_constant, std430) uniform _ {
 	float zNear;
 	float zFar;
 };
-#endif
 
-#ifdef OPEN_GL
-layout(std430, binding = 1) buffer _animatedTexture
-#else
 layout(std430, binding = 12) buffer _animatedTexture
-#endif
 {
 	float animatedTexture[];
 };
@@ -83,28 +67,7 @@ vec3 unpackColor(uint color) {
 	)/255.0;
 }
 
-float zFromDepth(float depthBufferValue) {
-	return zNear*zFar/(depthBufferValue*(zNear - zFar) + zFar);
-}
-
-float densityIntegral(float dist, float zStart, float zDist, float fogLower, float fogHigher) {
-	// The density is constant until fogLower, then gets smaller linearly until reaching fogHigher, past which there is no fog.
-	if(zDist < 0) {
-		zStart += zDist;
-		zDist = -zDist;
-	}
-	if(abs(zDist) < 0.001) {
-		zDist = 0.001;
-	}
-	float beginLower = min(fogLower, zStart);
-	float endLower = min(fogLower, zStart + zDist);
-	float beginMid = max(fogLower, min(fogHigher, zStart));
-	float endMid = max(fogLower, min(fogHigher, zStart + zDist));
-	float midIntegral = -0.5*(endMid - fogHigher)*(endMid - fogHigher)/(fogHigher - fogLower) - -0.5*(beginMid - fogHigher)*(beginMid - fogHigher)/(fogHigher - fogLower);
-	if(fogHigher == fogLower) midIntegral = 0;
-
-	return (endLower - beginLower + midIntegral)/zDist*dist;
-}
+#include "fog_depth.glsl"
 
 float calculateFogDistance(float dist, float densityAdjustment, float zStart, float zScale, float fogDensity, float fogLower, float fogHigher) {
 	float distCameraTerrain = densityIntegral(dist*densityAdjustment, zStart, zScale*dist*densityAdjustment, fogLower, fogHigher)*fogDensity;

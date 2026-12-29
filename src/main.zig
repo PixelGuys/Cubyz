@@ -429,6 +429,7 @@ pub fn main(args: std.process.Init.Minimal) void { // MARK: main()
 }
 
 pub fn clientMain() void { // MARK: clientMain()
+	window.glfw_callbacks.framebufferSize(undefined, window.width, window.height);
 	if (settings.playerName.len == 0) {
 		gui.openWindow("change_name");
 	} else if (settings.launch_config.autoEnterWorld.len == 0) {
@@ -442,33 +443,12 @@ pub fn clientMain() void { // MARK: clientMain()
 		};
 	}
 
-	window.glfw_callbacks.framebufferSize(undefined, window.width, window.height);
 	var lastBeginRendering = timestamp();
 
 	audio.setMusic("cubyz:totaldemented/cubyz_remastered");
 
 	while (c.glfwWindowShouldClose(window.window) == 0) {
 		heap.garbage_collection.syncPoint();
-		const isHidden = c.glfwGetWindowAttrib(window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
-		var currentFrame: *graphics.vulkan.Frame = undefined;
-		if (!isHidden) {
-			if (settings.launch_config.vulkanTestingMode) {
-				currentFrame = graphics.vulkan.beginRender();
-			} else {
-				c.glfwSwapBuffers(window.window);
-				// Clear may also wait on vsync, so it's done before handling events:
-				gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear, undefined);
-				c.glDepthFunc(c.GL_LESS);
-				c.glDepthMask(c.GL_TRUE);
-				c.glDisable(c.GL_SCISSOR_TEST);
-				c.glClearColor(0.5, 1, 1, 1);
-				c.glClear(c.GL_DEPTH_BUFFER_BIT | c.GL_STENCIL_BUFFER_BIT | c.GL_COLOR_BUFFER_BIT);
-				gui.windowlist.gpu_performance_measuring.stopQuery(undefined);
-			}
-		} else {
-			io.sleep(.fromMilliseconds(16), .awake) catch {};
-		}
-
 		const endRendering = timestamp();
 		const frameTime = @as(f64, @floatFromInt(endRendering.nanoseconds -% lastBeginRendering.nanoseconds))/1.0e9;
 		lastFrameTime.store(frameTime, .monotonic);
@@ -489,6 +469,7 @@ pub fn clientMain() void { // MARK: clientMain()
 		lastBeginRendering = begin;
 
 		window.handleEvents(deltaTime);
+		if (c.glfwWindowShouldClose(window.window) != 0) break;
 
 		if (shouldExitToMenu.load(.monotonic)) {
 			window.setMouseGrabbed(false);
@@ -508,7 +489,11 @@ pub fn clientMain() void { // MARK: clientMain()
 			game.update(deltaTime);
 		}
 
-		if (!isHidden) {
+		// A resize callback can change the drawable size while polling events.
+		// Acquire after processing it, and keep updating even when no frame is available.
+		const isHidden = window.width == 0 or window.height == 0 or c.glfwGetWindowAttrib(window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
+		const pendingFrame = if (isHidden) null else graphics.vulkan.beginRender();
+		if (pendingFrame) |currentFrame| {
 			if (game.world != null) {
 				renderer.updateFov(settings.fov);
 				renderer.render(currentFrame, game.player.getEyePosBlocking(), deltaTime);
@@ -517,13 +502,13 @@ pub fn clientMain() void { // MARK: clientMain()
 				renderer.menu_background.render(currentFrame, deltaTime);
 			}
 			// Render the GUI
-			gui.windowlist.gpu_performance_measuring.startQuery(.gui, if (settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
+			gui.windowlist.gpu_performance_measuring.startQuery(.gui, currentFrame.guiCommands);
 			gui.updateAndRenderGui(currentFrame);
-			gui.windowlist.gpu_performance_measuring.stopQuery(if (settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
+			gui.windowlist.gpu_performance_measuring.stopQuery(currentFrame.guiCommands);
 
-			if (settings.launch_config.vulkanTestingMode) {
-				graphics.vulkan.endRender();
-			}
+			graphics.vulkan.endRender();
+		} else {
+			io.sleep(.fromMilliseconds(16), .awake) catch {};
 		}
 	}
 

@@ -5,36 +5,22 @@
 
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
-struct AnimationData {
-	uint frames;
-	uint time;
-};
-
-struct DrawElementsIndirectCommand {
-	uint  count;
-	uint  instanceCount;
-	uint  firstIndex;
-	int  baseVertex;
-	uint  baseInstance;
+struct DrawIndexedIndirectCommand {
+	uint indexCount;
+	uint instanceCount;
+	uint firstIndex;
+	int vertexOffset;
+	uint firstInstance;
 };
 layout(std430, binding = 8) buffer _commands
 {
-	DrawElementsIndirectCommand commands[];
+	DrawIndexedIndirectCommand commands[];
 };
 layout(std430, binding = 9) buffer _chunkIDs
 {
 	uint chunkIDs[];
 };
 
-#ifdef OPEN_GL
-layout(location = 0) uniform uint chunkIDIndex;
-layout(location = 1) uniform uint commandIndexStart;
-layout(location = 2) uniform uint size;
-layout(location = 3) uniform bool isTransparent;
-layout(location = 4) uniform bool onlyDrawPreviouslyInvisible;
-
-layout(location = 6) uniform float lodDistance;
-#else
 layout(push_constant, std430) uniform _ {
 	uint chunkIDIndex;
 	uint commandIndexStart;
@@ -43,7 +29,6 @@ layout(push_constant, std430) uniform _ {
 	bool onlyDrawPreviouslyInvisible;
 	float lodDistance;
 };
-#endif
 
 bool isVisible(int dir, ivec3 playerDist) {
 	switch(dir) {
@@ -63,19 +48,19 @@ bool isVisible(int dir, ivec3 playerDist) {
 	return true;
 }
 
-DrawElementsIndirectCommand addCommand(uint indices, uint vertexOffset, uint chunkID) {
-	return DrawElementsIndirectCommand(indices, 1, 0, int(vertexOffset), chunkID);
+DrawIndexedIndirectCommand addCommand(uint indices, uint vertexOffset, uint chunkID) {
+	return DrawIndexedIndirectCommand(indices, 1, 0, int(vertexOffset), chunkID);
 }
 
 void main() {
-	uint chunkID = chunkIDs[chunkIDIndex + gl_GlobalInvocationID.x];
 	if(gl_GlobalInvocationID.x >= size) return;
+	uint chunkID = chunkIDs[chunkIDIndex + gl_GlobalInvocationID.x];
 	if(isTransparent) {
 		uint commandIndex = commandIndexStart + gl_GlobalInvocationID.x;
 		if(chunks[chunkID].visibilityState != 0) {
 			commands[commandIndex] = addCommand(chunks[chunkID].vertexCountTransparent, chunks[chunkID].vertexStartTransparent, chunkID);
 		} else {
-			commands[commandIndex] = DrawElementsIndirectCommand(0, 0, 0, 0, 0);
+			commands[commandIndex] = DrawIndexedIndirectCommand(0, 0, 0, 0, 0);
 		}
 		chunks[chunkID].visibilityState = 0;
 	} else {
@@ -83,7 +68,6 @@ void main() {
 		uint commandIndexEnd = commandIndex + 8;
 		uint groupFaceOffset = 0;
 		uint groupFaceCount = 0;
-		uint oldoldvisibilityState = chunks[chunkID].oldVisibilityState;
 		ivec3 playerDist = playerPositionInteger - chunks[chunkID].position.xyz;
 		if(playerDist.x > 0) playerDist.x = max(0, playerDist.x - 32*chunks[chunkID].voxelSize);
 		if(playerDist.y > 0) playerDist.y = max(0, playerDist.y - 32*chunks[chunkID].voxelSize);
@@ -117,7 +101,7 @@ void main() {
 		}
 
 		for(; commandIndex < commandIndexEnd; commandIndex++) {
-			commands[commandIndex] = DrawElementsIndirectCommand(0, 0, 0, 0, oldoldvisibilityState << 1 | chunks[chunkID].oldVisibilityState);
+			commands[commandIndex] = DrawIndexedIndirectCommand(0, 0, 0, 0, 0);
 		}
 	}
 }

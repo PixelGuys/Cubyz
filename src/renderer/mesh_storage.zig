@@ -542,11 +542,7 @@ fn createNewMeshes(olderPx: i32, olderPy: i32, olderPz: i32, olderRD: u16, meshR
 	}
 }
 
-pub noinline fn updateAndGetRenderChunks(conn: *network.Connection, frustum: *const main.renderer.Frustum, playerPos: Vec3d, renderDistance: u16) []*chunk_meshing.ChunkMesh { // MARK: updateAndGetRenderChunks()
-	meshList.clearRetainingCapacity();
-
-	const playerPosInt: Vec3i = @floor(playerPos);
-
+pub fn requestChunks(conn: *network.Connection, playerPos: Vec3d, renderDistance: u16) void {
 	var meshRequests: main.ListManaged(chunk.ChunkPosition) = .init(main.stackAllocator);
 	defer meshRequests.deinit();
 	var mapRequests: main.ListManaged(light_map.MapFragmentPosition) = .init(main.stackAllocator);
@@ -569,6 +565,11 @@ pub noinline fn updateAndGetRenderChunks(conn: *network.Connection, frustum: *co
 	// Make requests as soon as possible to reduce latency:
 	network.protocols.light_map_request.sendRequest(conn, mapRequests.items);
 	network.protocols.chunk_request.sendRequest(conn, meshRequests.items, .{lastPx, lastPy, lastPz}, lastRD);
+}
+
+pub noinline fn getRenderChunks(frustum: *const main.renderer.Frustum, playerPos: Vec3d) []*chunk_meshing.ChunkMesh {
+	meshList.clearRetainingCapacity();
+	const playerPosInt: Vec3i = @floor(playerPos);
 
 	// Finds all visible chunks and lod chunks using a breadth-first hierarchical search.
 

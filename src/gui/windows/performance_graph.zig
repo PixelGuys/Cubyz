@@ -5,8 +5,6 @@ const Texture = graphics.Texture;
 const vulkan = graphics.vulkan;
 const Vec2f = main.vec.Vec2f;
 
-const c = @import("c");
-
 const gui = @import("../gui.zig");
 const GuiWindow = gui.GuiWindow;
 const GuiComponent = gui.GuiComponent;
@@ -31,14 +29,6 @@ var ssbo: graphics.SSBO = undefined;
 var pipeline: graphics.Pipeline = undefined;
 const border: f32 = 8;
 
-var uniforms: struct {
-	start: c_int,
-	dimension: c_int,
-	screen: c_int,
-	points: c_int,
-	offset: c_int,
-	lineColor: c_int,
-} = undefined;
 const Uniforms = extern struct {
 	start: [2]f32 align(8),
 	dimension: [2]f32 align(8),
@@ -54,7 +44,6 @@ pub fn init() void {
 		"assets/cubyz/shaders/graphics/graph.vert",
 		"assets/cubyz/shaders/graphics/graph.frag",
 		"",
-		&uniforms,
 		graphics.VertexArray.EmptyVertex,
 		.{
 			.bindings = &.{.ssbo(5, .{.vertex = true})},
@@ -96,31 +85,17 @@ pub fn render(currentFrame: *vulkan.Frame) void {
 
 	ssbo.bufferData(f32, &lastFrameTime);
 
-	if (main.settings.launch_config.vulkanTestingMode) {
-		currentFrame.guiCommands.bindPipeline(currentFrame, pipeline, null);
-		currentFrame.guiCommands.bindDescriptors(pipeline, &.{
-			.{.ssbo = .{.binding = 5, .ssbo = ssbo}},
-		});
-		currentFrame.guiCommands.pushConstants(pipeline, &Uniforms{
-			.start = pos,
-			.dimension = .{dim[0], draw.setScale(1)},
-			.screen = .{@floatFromInt(main.window.width), @floatFromInt(main.window.height)},
-			.points = lastFrameTime.len,
-			.offset = index,
-			.lineColor = .{1, 1, 1},
-		});
-		currentFrame.guiCommands.draw(lastFrameTime.len, 0);
-	} else {
-		pipeline.bind(null);
-		c.glUniform1i(uniforms.points, lastFrameTime.len);
-		c.glUniform1i(uniforms.offset, index);
-		c.glUniform3f(uniforms.lineColor, 1, 1, 1);
-		c.glUniform2f(uniforms.screen, @floatFromInt(main.window.width), @floatFromInt(main.window.height));
-		c.glUniform2f(uniforms.start, pos[0], pos[1]);
-		c.glUniform2f(uniforms.dimension, dim[0], draw.setScale(1));
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			ssbo.bind(5);
-		}
-		c.glDrawArrays(c.GL_LINE_STRIP, 0, lastFrameTime.len);
-	}
+	currentFrame.guiCommands.bindPipeline(currentFrame, pipeline, null);
+	currentFrame.guiCommands.bindDescriptors(pipeline, &.{
+		.{.ssbo = .{.binding = 5, .ssbo = ssbo}},
+	});
+	currentFrame.guiCommands.pushConstants(pipeline, &Uniforms{
+		.start = pos,
+		.dimension = .{dim[0], draw.setScale(1)},
+		.screen = .{@floatFromInt(main.window.width), @floatFromInt(main.window.height)},
+		.points = lastFrameTime.len,
+		.offset = index,
+		.lineColor = .{1, 1, 1},
+	});
+	currentFrame.guiCommands.draw(lastFrameTime.len, 0);
 }

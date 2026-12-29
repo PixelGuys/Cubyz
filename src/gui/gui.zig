@@ -10,8 +10,6 @@ const Vec2f = vec.Vec2f;
 const ListManaged = main.ListManaged;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
-const c = @import("c");
-
 const Button = @import("components/Button.zig");
 const CheckBox = @import("components/CheckBox.zig");
 const ItemSlot = @import("components/ItemSlot.zig");
@@ -350,16 +348,6 @@ pub fn openWindowFromRef(window: *GuiWindow) void {
 	gui_command_queue.scheduleCommand(.{.action = .open, .window = window});
 }
 
-pub fn openModalWindow(id: []const u8) void {
-	for (windowList.items) |window| {
-		if (std.mem.eql(u8, window.id, id)) {
-			openModalWindowFromRef(window);
-			return;
-		}
-	}
-	std.log.err("Could not find window with id {s}.", .{id});
-}
-
 pub fn openModalWindowFromRef(window: *GuiWindow) void {
 	gui_command_queue.scheduleCommand(.{.action = .openModal, .window = window});
 }
@@ -615,16 +603,10 @@ pub fn updateAndRenderGui(currentFrame: *graphics.vulkan.Frame) void {
 		if (!main.window.grabbed) {
 			const oldColor = draw.setColor(0x80000000);
 			defer draw.restoreColor(oldColor);
-			if (main.settings.launch_config.vulkanTestingMode) {
-				currentFrame.guiCommands.bindPipeline(currentFrame, GuiWindow.borderPipeline, graphics.draw.getScissor());
-				var uniforms: GuiWindow.BorderUniforms = undefined;
-				uniforms.effectLength = .{main.window.getWindowSize()[0]/6, main.window.getWindowSize()[1]/6};
-				draw.customShadedRect(currentFrame, uniforms, GuiWindow.borderPipeline, .{0, 0}, main.window.getWindowSize());
-			} else {
-				GuiWindow.borderPipeline.bind(draw.getScissor());
-				c.glUniform2f(GuiWindow.borderUniforms.effectLength, main.window.getWindowSize()[0]/6, main.window.getWindowSize()[1]/6);
-				draw.customShadedRectOpenGl(GuiWindow.borderUniforms, .{0, 0}, main.window.getWindowSize());
-			}
+			currentFrame.guiCommands.bindPipeline(currentFrame, GuiWindow.borderPipeline, graphics.draw.getScissor());
+			var uniforms: GuiWindow.BorderUniforms = undefined;
+			uniforms.effectLength = .{main.window.getWindowSize()[0]/6, main.window.getWindowSize()[1]/6};
+			draw.customShadedRect(currentFrame, uniforms, GuiWindow.borderPipeline, .{0, 0}, main.window.getWindowSize());
 		}
 		const oldScale = draw.setScale(scale);
 		defer draw.restoreScale(oldScale);

@@ -8,13 +8,6 @@ layout(location = 2) out vec3 light;
 layout(location = 3) out vec2 uv;
 layout(location = 4) flat out vec3 normal;
 
-#ifdef OPEN_GL
-layout(location = 0) uniform vec3 ambientLight;
-layout(location = 5) uniform int quadIndex;
-layout(location = 6) uniform uvec4 lightData;
-layout(location = 7) uniform ivec3 chunkPos;
-layout(location = 8) uniform ivec3 blockPos;
-#else
 layout(push_constant, std430) uniform _ {
 	vec3 ambientLight;
 	uvec4 lightData;
@@ -23,12 +16,10 @@ layout(push_constant, std430) uniform _ {
 	int quadIndex;
 	float contrast;
 };
-#endif
 
 #include "quad_info.glsl"
 
 void main() {
-	int faceID = gl_VertexIndex >> 2;
 	int vertexID = gl_VertexIndex & 3;
 	uint fullLight = lightData[vertexID];
 	vec3 sunLight = vec3(
@@ -57,15 +48,9 @@ void main() {
 	gl_Position = projectionMatrix*mvPos;
 	mvVertexPos = mvPos.xyz;
 	vec2 maxUv = quads[quadIndex].cornerUV[0];
-	vec2 minUv = quads[quadIndex].cornerUV[0];
 	for(int i = 1; i < 4; i++) {
 		maxUv = max(maxUv, quads[quadIndex].cornerUV[i]);
-		minUv = min(minUv, quads[quadIndex].cornerUV[i]);
 	}
 	uv.x = (quads[quadIndex].cornerUV[vertexID].x == maxUv.x) ? 1 : 0;
-#ifdef OPEN_GL
-	uv.y = (quads[quadIndex].cornerUV[vertexID].y == maxUv.y) ? 1 : 0;
-#else
 	uv.y = (quads[quadIndex].cornerUV[vertexID].y == maxUv.y) ? 0 : 1;
-#endif
 }

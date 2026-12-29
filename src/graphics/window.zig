@@ -556,6 +556,7 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 		std.log.info("Framebuffer: {}, {}", .{newWidth, newHeight});
 		width = @intCast(newWidth);
 		height = @intCast(newHeight);
+		if (width == 0 or height == 0) return;
 		main.renderer.updateViewport(width, height);
 		main.gui.updateGuiScale();
 		main.gui.updateWindowPositions();
@@ -574,6 +575,7 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 	var currentPos: Vec2f = Vec2f{0, 0};
 	var ignoreDataAfterRecentGrab: bool = true;
 	fn cursorPosition(_: ?*c.GLFWwindow, x: f64, y: f64) callconv(.c) void {
+		if (windowWidth == 0 or windowHeight == 0 or width == 0 or height == 0) return;
 		const newPos = Vec2f{
 			@floatCast(x*@as(f64, width)/@as(f64, windowWidth)),
 			@floatCast(y*@as(f64, height)/@as(f64, windowHeight)),
@@ -623,37 +625,6 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 		scrollOffsetFraction += @floatCast(yOffset);
 		scrollOffsetInteger += @round(scrollOffsetFraction);
 		scrollOffsetFraction -= @round(scrollOffsetFraction);
-	}
-	fn glDebugOutput(source: c_uint, typ: c_uint, _: c_uint, severity: c_uint, length: c_int, message: [*c]const u8, _: ?*const anyopaque) callconv(.c) void {
-		const sourceString: []const u8 = switch (source) {
-			c.GL_DEBUG_SOURCE_API => "API",
-			c.GL_DEBUG_SOURCE_APPLICATION => "Application",
-			c.GL_DEBUG_SOURCE_OTHER => "Other",
-			c.GL_DEBUG_SOURCE_SHADER_COMPILER => "Shader Compiler",
-			c.GL_DEBUG_SOURCE_THIRD_PARTY => "Third Party",
-			c.GL_DEBUG_SOURCE_WINDOW_SYSTEM => "Window System",
-			else => "Unknown",
-		};
-		const typeString: []const u8 = switch (typ) {
-			c.GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR => "deprecated behavior",
-			c.GL_DEBUG_TYPE_ERROR => "error",
-			c.GL_DEBUG_TYPE_MARKER => return,
-			c.GL_DEBUG_TYPE_OTHER => return,
-			c.GL_DEBUG_TYPE_PERFORMANCE => "performance",
-			c.GL_DEBUG_TYPE_POP_GROUP => return,
-			c.GL_DEBUG_TYPE_PORTABILITY => "portability",
-			c.GL_DEBUG_TYPE_PUSH_GROUP => return,
-			c.GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR => "undefined behavior",
-			else => "unknown",
-		};
-		switch (severity) {
-			c.GL_DEBUG_SEVERITY_HIGH => {
-				std.log.err("OpenGL {s} {s}: {s}", .{sourceString, typeString, message[0..@intCast(length)]});
-			},
-			else => {
-				std.log.warn("OpenGL {s} {s}: {s}", .{sourceString, typeString, message[0..@intCast(length)]});
-			},
-		}
 	}
 };
 
@@ -721,11 +692,7 @@ pub fn getWindowSize() Vec2f {
 }
 
 pub fn reloadSettings() void {
-	if (settings.launch_config.vulkanTestingMode) {
-		vulkan.SwapChain.setVsync(main.settings.vsync);
-	} else {
-		c.glfwSwapInterval(@intFromBool(main.settings.vsync));
-	}
+	vulkan.SwapChain.setVsync(main.settings.vsync);
 }
 
 pub fn getClipboardString() []const u8 {
@@ -755,60 +722,27 @@ pub fn init() void { // MARK: init()
 	}
 
 	if (c.glfwVulkanSupported() == c.GLFW_FALSE) {
-		std.log.err("Vulkan is not supported. Please update your drivers if you want to keep playing Cubyz in the future.", .{});
-	} else blk: {
-		c.glfwWindowHint(c.GLFW_CLIENT_API, c.GLFW_NO_API);
-		c.glfwWindowHint(c.GLFW_VISIBLE, @intFromBool(main.settings.launch_config.vulkanTestingMode));
-		window = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
-		vulkan.init(window) catch |err| {
-			std.log.err("Error while initializing Vulkan: {s} This may be a driver issue. Please update your drivers if you want to keep playing Cubyz in the future.", .{@errorName(err)});
-			c.glfwDestroyWindow(window);
-			break :blk;
-		};
-		if (!settings.launch_config.vulkanTestingMode) {
-			c.glfwDestroyWindow(window);
-			vulkan.deinit();
-		}
+		c.glfwTerminate();
+		@panic("Cubyz requires Vulkan. Check your graphics driver and Vulkan installation.");
 	}
-
-	if (!settings.launch_config.vulkanTestingMode) {
-		c.glfwWindowHint(c.GLFW_CLIENT_API, c.GLFW_OPENGL_API);
-		c.glfwWindowHint(c.GLFW_VISIBLE, c.GLFW_TRUE);
-		c.glfwWindowHint(c.GLFW_OPENGL_DEBUG_CONTEXT, 1);
-		c.glfwWindowHint(c.GLFW_CONTEXT_VERSION_MAJOR, 4);
-		c.glfwWindowHint(c.GLFW_CONTEXT_VERSION_MINOR, 6);
-
-		window = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
-	}
+	c.glfwWindowHint(c.GLFW_CLIENT_API, c.GLFW_NO_API);
+	window = c.glfwCreateWindow(width, height, windowTitle, null, null) orelse @panic("Failed to create GLFW window");
+	vulkan.init(window) catch |err| {
+		c.glfwDestroyWindow(window);
+		c.glfwTerminate();
+		std.debug.panic("Vulkan initialization failed: {s}", .{@errorName(err)});
+	};
 
 	initContentScale();
 	initIcon();
 	glfw_callbacks.init();
-
-	if (!settings.launch_config.vulkanTestingMode) {
-		c.glfwMakeContextCurrent(window);
-
-		if (c.gladLoadGL(c.glfwGetProcAddress) == 0) {
-			@panic("Failed to load OpenGL functions from GLAD");
-		}
-		c.glClipControl(c.GL_UPPER_LEFT, c.GL_ZERO_TO_ONE);
-	}
 	reloadSettings();
-
-	if (!settings.launch_config.vulkanTestingMode) {
-		c.glEnable(c.GL_DEBUG_OUTPUT);
-		c.glEnable(c.GL_DEBUG_OUTPUT_SYNCHRONOUS);
-		c.glDebugMessageCallback(glfw_callbacks.glDebugOutput, null);
-		c.glDebugMessageControl(c.GL_DONT_CARE, c.GL_DONT_CARE, c.GL_DONT_CARE, 0, null, c.GL_TRUE);
-	}
 	gamepad.init();
 }
 
 pub fn deinit() void {
 	gamepad.deinit();
-	if (settings.launch_config.vulkanTestingMode) {
-		vulkan.deinit();
-	}
+	vulkan.deinit();
 	c.glfwDestroyWindow(window);
 	c.glfwTerminate();
 }

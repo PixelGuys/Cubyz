@@ -26,20 +26,11 @@ const ItemStack = items.ItemStack;
 const random = main.random;
 const entity = main.entity;
 
-const c = @import("c");
-
 // ############################# Client only stuff ################################
 pub const client = struct { // MARK: client
 	var pipeline: graphics.Pipeline = undefined;
 	pub var nodeBuffer: graphics.LargeBuffer(Mat4f) = undefined;
 
-	var uniforms: struct {
-		modelViewMatrix: c_int,
-		light: c_int,
-		contrast: c_int,
-		ambientLight: c_int,
-		nodeBufferOffset: c_int,
-	} = undefined;
 	const Uniforms = extern struct {
 		modelViewMatrix: [4][4]f32 align(16),
 		ambientLight: [3]f32 align(16),
@@ -53,7 +44,6 @@ pub const client = struct { // MARK: client
 			"assets/cubyz/shaders/entity_vertex.vert",
 			"assets/cubyz/shaders/entity_fragment.frag",
 			"",
-			&uniforms,
 			main.entity_model.EntityModel.Vertex,
 			.{
 				.bindings = &.{
@@ -68,7 +58,7 @@ pub const client = struct { // MARK: client
 			},
 		);
 
-		nodeBuffer.init(main.globalAllocator, 1 << 20, 15, .{});
+		nodeBuffer.init(main.globalAllocator, 1 << 20, .{});
 	}
 	pub fn deinit() void {
 		pipeline.deinit();
@@ -104,8 +94,8 @@ pub const client = struct { // MARK: client
 			};
 
 			const rotatedPos = game.camera.viewMatrix.mulVec(pos4f);
-			const projectedPos = Mat4f.fromGl(main.graphics.frame_uniforms.frameData().projectionMatrix).mulVec(rotatedPos);
-			if (projectedPos[2] < 0) continue;
+			const projectedPos = Mat4f.fromColumnMajor(main.graphics.frame_uniforms.frameData().projectionMatrix).mulVec(rotatedPos);
+			if (projectedPos[2] < 0 or projectedPos[3] <= 0) continue;
 			const xCenter = (1 + projectedPos[0]/projectedPos[3])*@as(f32, @floatFromInt(main.window.width/2));
 			const yCenter = (1 + projectedPos[1]/projectedPos[3])*@as(f32, @floatFromInt(main.window.height/2));
 
@@ -136,6 +126,7 @@ pub const client = struct { // MARK: client
 			const entModel = component.entityModel.get();
 			const ent = main.client.entity_manager.getEntity(id) orelse continue;
 
+			if (entModel.nodeCount == 0 or component.nodes.len != entModel.nodeCount or component.matrices.len != entModel.nodeCount) continue;
 			const head = entModel.nodeIndexMap.get("Head");
 			if (head) |headId| {
 				var headRot: f32 = ent.rot[0];
@@ -155,32 +146,22 @@ pub const client = struct { // MARK: client
 			main.systems.systems.model_renderer.client.nodeBuffer.uploadData(component.matrices, &component.bufferAllocation);
 		}
 
-		if (!settings.launch_config.vulkanTestingMode) {
-			pipeline.bind(null);
-		}
-
-		main.systems.systems.model_renderer.client.nodeBuffer.beginRender();
-
 		for (entity.components.@"cubyz:model".client.components.dense.items, entity.components.@"cubyz:model".client.components.denseToSparseIndex.items) |component, id| {
 			if (id == game.player.id) continue; // don't render local player
 
 			const entModel = component.entityModel.get();
+			const vertexArray = entModel.vertexArray orelse continue;
+			const texture = entModel.defaultTexture orelse continue;
+			if (component.bufferAllocation.len != entModel.nodeCount) continue;
 			const ent = main.client.entity_manager.getEntity(id) orelse continue;
 
-			if (settings.launch_config.vulkanTestingMode) {
-				currentFrame.renderCommands.bindPipeline(currentFrame, pipeline, null);
-				currentFrame.renderCommands.bindDescriptors(pipeline, &.{
-					.{.image = .{.binding = 0, .image = entModel.defaultTexture.?.vulkanImage}},
-					.{.ssbo = .{.binding = 15, .ssbo = nodeBuffer.ssbo}},
-				});
-				graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, pipeline);
-				currentFrame.renderCommands.bindVertexArray(entModel.vao.?);
-			} else {
-				entModel.bind();
-				const entTexture = entModel.defaultTexture;
-
-				entTexture.?.bindTo(0);
-			}
+			currentFrame.renderCommands.bindPipeline(currentFrame, pipeline, null);
+			currentFrame.renderCommands.bindDescriptors(pipeline, &.{
+				.{.image = .{.binding = 0, .image = texture.vulkanImage}},
+				.{.ssbo = .{.binding = 15, .ssbo = nodeBuffer.ssbo}},
+			});
+			graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, pipeline);
+			currentFrame.renderCommands.bindVertexArray(vertexArray);
 			const blockPos: vec.Vec3i = @floor(ent.pos);
 			const lightVals: [6]u8 = main.renderer.mesh_storage.getLight(blockPos[0], blockPos[1], blockPos[2]) orelse @splat(0);
 			const light = (@as(u32, lightVals[0] >> 3) << 25 |
@@ -199,26 +180,16 @@ pub const client = struct { // MARK: client
 				}))
 				.mul(Mat4f.rotationZ(-ent.rot[2])));
 			const modelViewMatrix = game.camera.viewMatrix.mul(modelMatrix);
-			if (settings.launch_config.vulkanTestingMode) {
-				currentFrame.renderCommands.pushConstants(pipeline, &Uniforms{
-					.light = @bitCast(@as(u32, light)),
-					.nodeBufferOffset = @bitCast(@as(u32, component.bufferAllocation.start)),
-					.modelViewMatrix = modelViewMatrix.toGl(),
-					.ambientLight = ambientLight,
-					.contrast = 0.12,
-				});
-				currentFrame.renderCommands.drawIndexed(@intCast(entModel.indexCount), .{});
-			} else {
-				c.glUniform3fv(uniforms.ambientLight, 1, @ptrCast(&ambientLight));
-				c.glUniform1f(uniforms.contrast, 0.12);
-				c.glUniform1ui(uniforms.light, @bitCast(@as(u32, light)));
-				c.glUniform1ui(uniforms.nodeBufferOffset, @bitCast(@as(u32, component.bufferAllocation.start)));
-				c.glUniformMatrix4fv(uniforms.modelViewMatrix, 1, c.GL_TRUE, @ptrCast(&modelViewMatrix));
-				c.glDrawElements(c.GL_TRIANGLES, entModel.indexCount, c.GL_UNSIGNED_INT, null);
-			}
+			currentFrame.renderCommands.pushConstants(pipeline, &Uniforms{
+				.light = @bitCast(@as(u32, light)),
+				.nodeBufferOffset = @bitCast(@as(u32, component.bufferAllocation.start)),
+				.modelViewMatrix = modelViewMatrix.toColumnMajor(),
+				.ambientLight = ambientLight,
+				.contrast = 0.12,
+			});
+			currentFrame.renderCommands.drawIndexed(@intCast(entModel.indexCount), .{});
 		}
 
-		main.systems.systems.model_renderer.client.nodeBuffer.endRender();
 	}
 };
 // ############################# Server only stuff ################################

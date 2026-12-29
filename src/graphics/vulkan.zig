@@ -65,11 +65,10 @@ const VkResultEnum = enum(c_int) { // MARK: VkResultEnum
 
 pub fn checkResult(result: c.VkResult) void {
 	const resultEnum = std.enums.fromInt(VkResultEnum, result) orelse {
-		std.log.err("Encountered a vulkan error with unknown error code {}", .{result});
-		return;
+		std.debug.panic("Unknown Vulkan error code {}", .{result});
 	};
 	if (resultEnum == .VK_SUCCESS) return;
-	std.log.err("Encountered a vulkan error: {s}", .{@tagName(resultEnum)});
+	std.debug.panic("Vulkan call failed: {s}", .{@tagName(resultEnum)});
 }
 
 pub fn checkResultErr(result: c.VkResult) !void {
@@ -204,9 +203,7 @@ pub fn deinit() void {
 // MARK: Utility
 
 pub fn waitForDeviceToFinish() void {
-	if (main.settings.launch_config.vulkanTestingMode) {
-		checkResult(c.vkDeviceWaitIdle(device));
-	}
+	checkResult(c.vkDeviceWaitIdle(device));
 }
 
 // MARK: Instance
@@ -723,6 +720,7 @@ pub const Frame = struct { // MARK: Frame
 		imageAvailable: ?Semaphore = null,
 		renderFinished: ?Semaphore = null,
 		transitionToPresent: bool = false,
+		guiRenderingEnded: bool = false,
 	};
 	pub fn endRender(self: Frame, options: EndRenderOptions) void {
 		upload.submitCommands();
@@ -736,7 +734,7 @@ pub const Frame = struct { // MARK: Frame
 			null,
 		);
 
-		self.guiCommands.endRendering();
+		if (!options.guiRenderingEnded) self.guiCommands.endRendering();
 		if (options.transitionToPresent) {
 			self.guiCommands.pipelineBarrier(.{.imageMemoryBarriers = &.{
 				.{
@@ -775,7 +773,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 	currentImageIndex: u32,
 
 	pub var imageFormat: c.VkFormat = undefined;
-	var instance: *SwapChain = undefined;
+	var instance: ?*SwapChain = null;
 	var vsync: bool = undefined;
 	var requiresSwapChainRecreation: bool = false;
 
@@ -822,6 +820,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 			var width: i32 = undefined;
 			var height: i32 = undefined;
 			c.glfwGetFramebufferSize(main.window.window, &width, &height);
+			if (width <= 0 or height <= 0) return .{};
 			return .{
 				.width = @min(self.capabilities.maxImageExtent.width, @max(self.capabilities.minImageExtent.width, @max(0, width))),
 				.height = @min(self.capabilities.maxImageExtent.height, @max(self.capabilities.minImageExtent.height, @max(0, height))),
@@ -864,24 +863,29 @@ pub const SwapChain = struct { // MARK: SwapChain
 	}
 
 	fn globalDeinit() void {
-		SwapChain.instance.privateDeinit();
+		if (SwapChain.instance) |chain| chain.privateDeinit();
+		SwapChain.instance = null;
 		for (&frames) |frame| {
 			frame.deinit();
 		}
 	}
 
-	fn init(oldInstance: ?*SwapChain) *SwapChain {
-		var self: *SwapChain = main.globalAllocator.create(SwapChain);
+	fn init(oldInstance: ?*SwapChain) ?*SwapChain {
 		const support = SupportDetails.init(main.stackAllocator, physicalDevice);
 		defer support.deinit(main.stackAllocator);
 
 		const surfaceFormat = support.chooseFormat();
 		imageFormat = surfaceFormat.format;
 
+		// Pipelines need the format even when startup is minimized.
+		const extent = support.chooseSwapExtent();
+		if (extent.width == 0 or extent.height == 0) return null;
 		const presentMode = support.chooseSwapPresentMode();
-		self.extent = support.chooseSwapExtent();
+		var self: *SwapChain = main.globalAllocator.create(SwapChain);
+		self.extent = extent;
 		std.log.info("Creating swapchain of size {}×{}", .{self.extent.width, self.extent.height});
-		const imageCount: u32 = @max(2, support.capabilities.minImageCount);
+		const maxImages = support.capabilities.maxImageCount;
+		const imageCount = @min(@max(2, support.capabilities.minImageCount), if (maxImages == 0) std.math.maxInt(u32) else maxImages);
 
 		var createInfo: c.VkSwapchainCreateInfoKHR = .{
 			.sType = c.VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
@@ -899,8 +903,8 @@ pub const SwapChain = struct { // MARK: SwapChain
 			.oldSwapchain = if (oldInstance) |swapChain| swapChain.handle else null,
 		};
 		const queueFamilies = findQueueFamilies(physicalDevice);
-		if (queueFamilies.graphicsFamily.? != queueFamilies.presentFamily.?) {
-			const queueFamilyIndices = [_]u32{queueFamilies.graphicsFamily.?, queueFamilies.presentFamily.?};
+		const queueFamilyIndices = [_]u32{queueFamilies.graphicsFamily.?, queueFamilies.presentFamily.?};
+		if (queueFamilyIndices[0] != queueFamilyIndices[1]) {
 			createInfo.imageSharingMode = c.VK_SHARING_MODE_CONCURRENT;
 			createInfo.queueFamilyIndexCount = @intCast(queueFamilyIndices.len);
 			createInfo.pQueueFamilyIndices = &queueFamilyIndices;
@@ -908,7 +912,12 @@ pub const SwapChain = struct { // MARK: SwapChain
 			createInfo.imageSharingMode = c.VK_SHARING_MODE_EXCLUSIVE;
 		}
 
-		checkResult(c.vkCreateSwapchainKHR(device, &createInfo, null, &self.handle));
+		const result = c.vkCreateSwapchainKHR(device, &createInfo, null, &self.handle);
+		if (result == c.VK_ERROR_OUT_OF_DATE_KHR) {
+			main.globalAllocator.destroy(self);
+			return null;
+		}
+		checkResult(result);
 		var newImageCount = imageCount;
 		checkResult(c.vkGetSwapchainImagesKHR(device, self.handle, &newImageCount, null));
 		self.images = main.globalAllocator.alloc(c.VkImage, newImageCount);
@@ -947,54 +956,62 @@ pub const SwapChain = struct { // MARK: SwapChain
 
 	fn recreate() void {
 		requiresSwapChainRecreation = false;
-		waitForDeviceToFinish();
-		gpu_garbage_collection.deferredFree(.{.swapChain = SwapChain.instance});
-		SwapChain.instance = .init(SwapChain.instance);
+		const old = SwapChain.instance;
+		if (old != null) waitForDeviceToFinish();
+		SwapChain.instance = .init(old);
+		// Passing oldSwapchain retires it even if creation fails.
+		if (old) |chain| chain.privateDeinit();
 	}
 
-	fn beginRender() *Frame {
-		frames[frameIndex].fence.waitAndReset();
-		if (requiresSwapChainRecreation) {
-			recreate();
+	fn beginRender() ?*Frame {
+		if (requiresSwapChainRecreation or SwapChain.instance == null) recreate();
+		const chain = SwapChain.instance orelse return null;
+		const frame = &frames[frameIndex];
+		// Wait before reusing the acquire semaphore. Reset only when we are
+		// committed to submitting work that will signal the fence again.
+		checkResult(c.vkWaitForFences(device, 1, &frame.fence.handle, c.VK_TRUE, c.UINT64_MAX));
+		const result = c.vkAcquireNextImageKHR(device, chain.handle, 100*std.time.ns_per_ms, chain.imageAvailable[frameIndex].handle, null, &chain.currentImageIndex);
+		switch (result) {
+			c.VK_ERROR_OUT_OF_DATE_KHR => {
+				requiresSwapChainRecreation = true;
+				return null;
+			},
+			c.VK_TIMEOUT, c.VK_NOT_READY => return null,
+			// SUBOPTIMAL still acquired an image and signaled its semaphore.
+			c.VK_SUBOPTIMAL_KHR => requiresSwapChainRecreation = true,
+			else => checkResult(result),
 		}
-		while (true) {
-			const result = c.vkAcquireNextImageKHR(device, SwapChain.instance.handle, c.UINT64_MAX, SwapChain.instance.imageAvailable[frameIndex].handle, null, &SwapChain.instance.currentImageIndex);
-			if (result != c.VK_ERROR_OUT_OF_DATE_KHR and result != c.VK_SUBOPTIMAL_KHR) {
-				checkResult(result);
-				break;
-			}
-			recreate();
-		}
-
-		frames[frameIndex].swapChainImage = SwapChain.instance.images[SwapChain.instance.currentImageIndex];
-		frames[frameIndex].swapChainImageView = SwapChain.instance.imageViews[SwapChain.instance.currentImageIndex];
-		frames[frameIndex].extent = SwapChain.instance.extent;
-		frames[frameIndex].beginRender();
-		return &frames[frameIndex];
+		checkResult(c.vkResetFences(device, 1, &frame.fence.handle));
+		frame.swapChainImage = chain.images[chain.currentImageIndex];
+		frame.swapChainImageView = chain.imageViews[chain.currentImageIndex];
+		frame.extent = chain.extent;
+		frame.beginRender();
+		return frame;
 	}
 
 	fn endRender() void {
+		const chain = SwapChain.instance.?;
 		frames[frameIndex].endRender(.{
-			.imageAvailable = SwapChain.instance.imageAvailable[frameIndex],
-			.renderFinished = SwapChain.instance.renderFinished[SwapChain.instance.currentImageIndex],
+			.imageAvailable = chain.imageAvailable[frameIndex],
+			.renderFinished = chain.renderFinished[chain.currentImageIndex],
 			.transitionToPresent = true,
 		});
 
 		const presentInfo: c.VkPresentInfoKHR = .{
 			.sType = c.VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
 			.waitSemaphoreCount = 1,
-			.pWaitSemaphores = &SwapChain.instance.renderFinished[SwapChain.instance.currentImageIndex].handle,
+			.pWaitSemaphores = &chain.renderFinished[chain.currentImageIndex].handle,
 			.swapchainCount = 1,
-			.pSwapchains = &SwapChain.instance.handle,
-			.pImageIndices = &SwapChain.instance.currentImageIndex,
+			.pSwapchains = &chain.handle,
+			.pImageIndices = &chain.currentImageIndex,
 		};
 		const result = c.vkQueuePresentKHR(presentQueue, &presentInfo);
 		frameIndex = (frameIndex + 1)%frames.len;
 		upload.changeFrame();
-		if (result != c.VK_ERROR_OUT_OF_DATE_KHR and result != c.VK_SUBOPTIMAL_KHR) {
-			checkResult(result);
+		if (result == c.VK_ERROR_OUT_OF_DATE_KHR or result == c.VK_SUBOPTIMAL_KHR) {
+			requiresSwapChainRecreation = true;
 		} else {
-			recreate();
+			checkResult(result);
 		}
 	}
 
@@ -1525,7 +1542,6 @@ pub const gpu_garbage_collection = struct { // MARK: gpu_garbage_collection
 		imageView: c.VkImageView,
 		semaphore: Semaphore,
 		fence: Fence,
-		swapChain: *SwapChain,
 
 		fn deinit(self: Entry) void {
 			switch (self) {
@@ -1565,7 +1581,7 @@ pub const gpu_garbage_collection = struct { // MARK: gpu_garbage_collection
 
 var frameIndex: usize = 0;
 
-pub fn beginRender() *Frame {
+pub fn beginRender() ?*Frame {
 	return SwapChain.beginRender();
 }
 

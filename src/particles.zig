@@ -20,8 +20,6 @@ const Vec4f = vec.Vec4f;
 const Vec3i = vec.Vec3i;
 const Vec2f = vec.Vec2f;
 
-const c = @import("c");
-
 pub const particle_manager = struct { // MARK: particle_manager
 	var particleTypesSSBO: SSBO = undefined;
 	var types: main.List(ParticleType) = .empty;
@@ -88,7 +86,7 @@ pub const particle_manager = struct { // MARK: particle_manager
 		const base = readTexture(assetsFolder, textureId, ".png", Image.defaultImage, .isMandatory);
 		const emission = readTexture(assetsFolder, textureId, "_emission.png", Image.emptyImage, .isOptional);
 		const hasEmission = (emission.imageData.ptr != Image.emptyImage.imageData.ptr);
-		const baseAnimationFrameCount = base.height/base.width;
+		const baseAnimationFrameCount = @max(1, base.height/base.width);
 		const emissionAnimationFrameCount = emission.height/emission.width;
 
 		typ.frameCount = @floatFromInt(baseAnimationFrameCount);
@@ -103,7 +101,7 @@ pub const particle_manager = struct { // MARK: particle_manager
 			isBaseBroken = true;
 		}
 		if (hasEmission and emission.height%emission.width != 0) {
-			std.log.err("Particle emission texture has incorrect dimensions ({}x{}) expected height to be multiple of width for {s} ({s})", .{base.width, base.height, textureId, assetsFolder});
+			std.log.err("Particle emission texture has incorrect dimensions ({}x{}) expected height to be multiple of width for {s} ({s})", .{emission.width, emission.height, textureId, assetsFolder});
 			isEmissionBroken = true;
 		}
 		if (hasEmission and baseAnimationFrameCount != emissionAnimationFrameCount) {
@@ -128,7 +126,7 @@ pub const particle_manager = struct { // MARK: particle_manager
 		const worldAssetsPath = main.stackAllocator.print("{s}/{s}/particles/textures/{s}{s}", .{assetsFolder, mod, id, suffix});
 		defer main.stackAllocator.free(worldAssetsPath);
 
-		return graphics.Image.readFromFile(main.worldArena, worldAssetsPath, .{.orientation = .openGl}) catch graphics.Image.readFromFile(main.worldArena, gameAssetsPath, .{.orientation = .openGl}) catch {
+		return graphics.Image.readFromFile(main.worldArena, worldAssetsPath, .{.orientation = .bottomUp}) catch graphics.Image.readFromFile(main.worldArena, gameAssetsPath, .{.orientation = .bottomUp}) catch {
 			if (status == .isMandatory) std.log.err("Particle texture not found in {s} and {s}.", .{worldAssetsPath, gameAssetsPath});
 			return default;
 		};
@@ -154,14 +152,17 @@ pub const particle_manager = struct { // MARK: particle_manager
 	pub fn generateTextureArray() void {
 		if (textureArray) |tex| tex.deinit();
 		if (emissionTextureArray) |tex| tex.deinit();
+		particleTypesSSBO.deinit();
+		if (types.items.len == 0) {
+			textureArray = null;
+			emissionTextureArray = null;
+			particleTypesSSBO = .init();
+			return;
+		}
 		textureArray = .init(textures.items, .{.alphaCorrectMipmapping = true});
 		emissionTextureArray = .init(emissionTextures.items, .{.alphaCorrectMipmapping = false});
 
-		particleTypesSSBO.deinit();
 		particleTypesSSBO = .initStatic(ParticleType, particle_manager.types.items);
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			particleTypesSSBO.bind(14);
-		}
 	}
 };
 
@@ -170,7 +171,7 @@ pub const particle_system = struct { // MARK: particle_system
 	var particleCount: u32 = 0;
 	var particles: [maxCapacity]Particle = undefined;
 	var particlesLocal: [maxCapacity]ParticleLocal = undefined;
-	var previousPlayerPos: Vec3i = undefined;
+	var previousPlayerPos: Vec3i = @splat(0);
 
 	var mutex: main.utils.Mutex = .{};
 	var networkCreationQueue: main.List(struct { emitter: Emitter, pos: Vec3d, count: u32 }) = .empty;
@@ -178,12 +179,6 @@ pub const particle_system = struct { // MARK: particle_system
 	var particlesSSBO: SSBO = undefined;
 
 	var pipeline: graphics.Pipeline = undefined;
-	const UniformStruct = struct {
-		billboardMatrix: c_int,
-		positionOffset: c_int,
-		ambientLight: c_int,
-	};
-	var uniforms: UniformStruct = undefined;
 	const Uniforms = extern struct {
 		billboardMatrix: [4][4]f32 align(16),
 		positionOffset: [3]f32 align(16),
@@ -195,7 +190,6 @@ pub const particle_system = struct { // MARK: particle_system
 			"assets/cubyz/shaders/particles/particles.vert",
 			"assets/cubyz/shaders/particles/particles.frag",
 			"",
-			&uniforms,
 			graphics.VertexArray.EmptyVertex,
 			.{
 				.bindings = &.{
@@ -213,9 +207,6 @@ pub const particle_system = struct { // MARK: particle_system
 		);
 
 		particlesSSBO = SSBO.initDynamicSize(Particle, maxCapacity);
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			particlesSSBO.bind(13);
-		}
 	}
 
 	fn deinit() void {
@@ -224,10 +215,16 @@ pub const particle_system = struct { // MARK: particle_system
 	}
 
 	fn reset() void {
+		mutex.lock();
+		defer mutex.unlock();
+		// Particle IDs and queued emitters refer to the world being unloaded.
+		particleCount = 0;
 		networkCreationQueue = .empty;
 	}
 
 	pub fn update(deltaTime: f32) void {
+		const playerPosInt: Vec3i = @intFromFloat(game.player.getEyePosBlocking());
+		if (particleCount == 0) previousPlayerPos = playerPosInt;
 		mutex.lock();
 		if (networkCreationQueue.items.len != 0) {
 			for (networkCreationQueue.items) |creation| {
@@ -238,7 +235,6 @@ pub const particle_system = struct { // MARK: particle_system
 		mutex.unlock();
 
 		const vecDeltaTime: Vec4f = @as(Vec4f, @splat(deltaTime));
-		const playerPosInt: Vec3i = @intFromFloat(game.player.getEyePosBlocking());
 		const playerPos: Vec3d = @floatFromInt(playerPosInt);
 		const prevPlayerPosDifference: Vec3f = @floatFromInt(previousPlayerPos -% playerPosInt);
 
@@ -327,13 +323,15 @@ pub const particle_system = struct { // MARK: particle_system
 
 	fn addParticle(typ: u32, particleTypeLocal: ParticleTypeLocal, particleType: ParticleType, pos: Vec3d, vel: Vec3f, collides: bool, properties: EmitterProperties) void {
 		const lifeTime = properties.lifeTime.get(&main.seed);
-		if (lifeTime == 0) return;
+		if (!(lifeTime > 0)) return;
 		const density = particleTypeLocal.density.get(&main.seed);
+		if (!(density > 0)) return;
 		const rot = if (properties.randomizeRotation) random.nextFloat(&main.seed)*std.math.pi*2 else 0;
 		const rotVel = particleTypeLocal.rotVel.get(&main.seed);
 		const dragCoeff = particleTypeLocal.dragCoefficient.get(&main.seed);
 
-		const loopTime = lifeTime/if (particleTypeLocal.loopTime) |l| l.get(&main.seed) else lifeTime;
+		const period = if (particleTypeLocal.loopTime) |l| l.get(&main.seed) else lifeTime;
+		const loopTime = if (period > 0) lifeTime/period else 1;
 		particles[particleCount] = Particle{
 			.pos = @as(Vec3f, @floatCast(pos - @as(Vec3d, @floatFromInt(previousPlayerPos)))),
 			.rot = rot,
@@ -351,59 +349,34 @@ pub const particle_system = struct { // MARK: particle_system
 	}
 
 	pub fn render(currentFrame: *graphics.vulkan.Frame, ambientLight: Vec3f) void {
+		if (particleCount == 0) return;
 		const positionOffset: Vec3f = @floatCast(game.player.getEyePosBlocking() - @as(Vec3d, @floatFromInt(previousPlayerPos)));
 		const billboardMatrix = Mat4f.rotationZ(-game.camera.rotation[2] + std.math.pi*0.5).mul(Mat4f.rotationY(game.camera.rotation[0] - std.math.pi*0.5));
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			particlesSSBO.bufferSubData(Particle, particles[0..particleCount]);
-			currentFrame.renderCommands.bindPipeline(currentFrame, pipeline, null);
+		particlesSSBO.bufferData(Particle, particles[0..particleCount]);
+		currentFrame.renderCommands.bindPipeline(currentFrame, pipeline, null);
 
-			currentFrame.renderCommands.bindDescriptors(pipeline, &.{
-				.{.image = .{.binding = 0, .image = particle_manager.textureArray.?.vulkanImage}},
-				.{.image = .{.binding = 1, .image = particle_manager.emissionTextureArray.?.vulkanImage}},
-				.{.ssbo = .{.binding = 13, .ssbo = particlesSSBO}},
-				.{.ssbo = .{.binding = 14, .ssbo = particle_manager.particleTypesSSBO}},
-			});
-			currentFrame.renderCommands.pushConstants(pipeline, &Uniforms{
-				.billboardMatrix = billboardMatrix.toGl(),
-				.positionOffset = positionOffset,
-				.ambientLight = ambientLight,
-			});
-			graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, pipeline);
+		currentFrame.renderCommands.bindDescriptors(pipeline, &.{
+			.{.image = .{.binding = 0, .image = particle_manager.textureArray.?.vulkanImage}},
+			.{.image = .{.binding = 1, .image = particle_manager.emissionTextureArray.?.vulkanImage}},
+			.{.ssbo = .{.binding = 13, .ssbo = particlesSSBO}},
+			.{.ssbo = .{.binding = 14, .ssbo = particle_manager.particleTypesSSBO}},
+		});
+		currentFrame.renderCommands.pushConstants(pipeline, &Uniforms{
+			.billboardMatrix = billboardMatrix.toColumnMajor(),
+			.positionOffset = positionOffset,
+			.ambientLight = ambientLight,
+		});
+		graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, pipeline);
 
-			currentFrame.renderCommands.bindVertexArray(chunk_meshing.vao);
+		currentFrame.renderCommands.bindVertexArray(chunk_meshing.vertexArray);
 
-			const maxQuads = chunk_meshing.maxQuadsInIndexBuffer;
-			const count = @divCeil(particleCount, maxQuads);
-			for (0..count) |i| {
-				const particleOffset = (maxQuads*4)*i;
-				const particleCurrentCount: u32 = @min(maxQuads, particleCount - maxQuads*i);
-				currentFrame.renderCommands.drawIndexed(particleCurrentCount*6, .{.firstVertex = @intCast(particleOffset)});
-			}
-		} else {
-			particlesSSBO.bufferSubData(Particle, particles[0..particleCount]);
-
-			pipeline.bind(null);
-
-			c.glUniform3fv(uniforms.ambientLight, 1, @ptrCast(&ambientLight));
-			c.glUniform3fv(uniforms.positionOffset, 1, @ptrCast(&positionOffset));
-
-			c.glUniformMatrix4fv(uniforms.billboardMatrix, 1, c.GL_TRUE, @ptrCast(&billboardMatrix));
-
-			c.glActiveTexture(c.GL_TEXTURE0);
-			particle_manager.textureArray.?.bind();
-			c.glActiveTexture(c.GL_TEXTURE1);
-			particle_manager.emissionTextureArray.?.bind();
-
-			chunk_meshing.vao.bind();
-
-			const maxQuads = chunk_meshing.maxQuadsInIndexBuffer;
-			const count = @divCeil(particleCount, maxQuads);
-			for (0..count) |i| {
-				const particleOffset = (maxQuads*4)*i;
-				const particleCurrentCount: u32 = @min(maxQuads, particleCount - maxQuads*i);
-				c.glDrawElementsBaseVertex(c.GL_TRIANGLES, @intCast(particleCurrentCount*6), c.GL_UNSIGNED_INT, null, @intCast(particleOffset));
-			}
+		const maxQuads = chunk_meshing.maxQuadsInIndexBuffer;
+		const count = @divCeil(particleCount, maxQuads);
+		for (0..count) |i| {
+			const particleOffset = (maxQuads*4)*i;
+			const particleCurrentCount: u32 = @min(maxQuads, particleCount - maxQuads*i);
+			currentFrame.renderCommands.drawIndexed(particleCurrentCount*6, .{.firstVertex = @intCast(particleOffset)});
 		}
 	}
 
@@ -582,6 +555,7 @@ pub const Emitter = struct { // MARK: Emitter
 	}
 
 	pub fn spawnParticles(self: Emitter, pos: Vec3d, spawnCount: u32) void {
+		if (self.typ >= particle_manager.types.items.len) return;
 		const count = @min(spawnCount, particle_system.maxCapacity - particle_system.particleCount);
 		for (0..count) |_| {
 			const particlePos, const particleVel = self.spawnShape.spawn(pos, self.properties, self.mode);
@@ -593,7 +567,7 @@ pub const Emitter = struct { // MARK: Emitter
 	}
 };
 
-pub const ParticleType = struct {
+pub const ParticleType = extern struct {
 	frameCount: f32,
 	startFrame: f32,
 	size: f32,

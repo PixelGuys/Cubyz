@@ -40,13 +40,6 @@ var hoveredTextures: Textures = undefined;
 var pressedTextures: Textures = undefined;
 var disabledTextures: Textures = undefined;
 pub var pipeline: graphics.Pipeline = undefined;
-pub var buttonUniforms: struct {
-	screen: c_int,
-	start: c_int,
-	size: c_int,
-	color: c_int,
-	scale: c_int,
-} = undefined;
 pub const ButtonUniforms = extern struct {
 	start: [2]f32 align(8),
 	size: [2]f32 align(8),
@@ -69,7 +62,6 @@ pub fn globalInit() void {
 		"assets/cubyz/shaders/ui/button.vert",
 		"assets/cubyz/shaders/ui/button.frag",
 		"",
-		&buttonUniforms,
 		graphics.draw.SimpleVertex2D,
 		.{
 			.bindings = &.{.sampler(0, .{.fragment = true})},
@@ -177,17 +169,11 @@ fn renderBackground(self: *Button, currentFrame: *graphics.vulkan.Frame, mousePo
 		break :blk normalTextures;
 	};
 	{
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, pipeline, graphics.draw.getScissor());
-			currentFrame.guiCommands.bindDescriptors(pipeline, &.{
-				.{.image = .{.binding = 0, .image = textures.texture.vulkanImage}},
-			});
-			draw.customShadedRect(currentFrame, @as(ButtonUniforms, undefined), pipeline, self.pos + Vec2f{2, 2}, self.size - Vec2f{4, 4});
-		} else {
-			textures.texture.bindTo(0);
-			pipeline.bind(draw.getScissor());
-			draw.customShadedRectOpenGl(buttonUniforms, self.pos + Vec2f{2, 2}, self.size - Vec2f{4, 4});
-		}
+		currentFrame.guiCommands.bindPipeline(currentFrame, pipeline, graphics.draw.getScissor());
+		currentFrame.guiCommands.bindDescriptors(pipeline, &.{
+			.{.image = .{.binding = 0, .image = textures.texture.vulkanImage}},
+		});
+		draw.customShadedRect(currentFrame, @as(ButtonUniforms, undefined), pipeline, self.pos + Vec2f{2, 2}, self.size - Vec2f{4, 4});
 		self.hovered = false;
 	}
 

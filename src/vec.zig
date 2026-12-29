@@ -79,17 +79,6 @@ pub fn rotateX(self: anytype, angle: @typeInfo(@TypeOf(self)).vector.child) @Typ
 	};
 }
 
-pub fn rotateY(self: anytype, angle: @typeInfo(@TypeOf(self)).vector.child) @TypeOf(self) {
-	if (@typeInfo(@TypeOf(self)).vector.len != 3) @compileError("Only available for vectors of length 3.");
-	const sin = @sin(angle);
-	const cos = @cos(angle);
-	return @TypeOf(self){
-		self[0]*cos + self[2]*sin,
-		self[1],
-		-self[0]*sin + self[2]*cos,
-	};
-}
-
 pub fn rotateZ(self: anytype, angle: @typeInfo(@TypeOf(self)).vector.child) @TypeOf(self) {
 	if (@typeInfo(@TypeOf(self)).vector.len != 3) @compileError("Only available for vectors of length 3.");
 	const sin = @sin(angle);
@@ -343,7 +332,7 @@ pub const Mat4f = struct { // MARK: Mat4f
 		};
 	}
 
-	pub fn fromGl(mat: [4][4]f32) Mat4f {
+	pub fn fromColumnMajor(mat: [4][4]f32) Mat4f {
 		const t: Mat4f = .{
 			.rows = .{
 				mat[0],
@@ -355,7 +344,7 @@ pub const Mat4f = struct { // MARK: Mat4f
 		return t.transpose();
 	}
 
-	pub fn toGl(self: Mat4f) [4][4]f32 {
+	pub fn toColumnMajor(self: Mat4f) [4][4]f32 {
 		const t = self.transpose();
 		return .{
 			t.rows[0],
@@ -387,10 +376,6 @@ pub const Complex = struct { // MARK: Complex
 
 	pub fn addScalar(a: Complex, b: f64) Complex {
 		return .{.val = a.val + Vec2d{b, 0}};
-	}
-
-	pub fn sub(a: Complex, b: Complex) Complex {
-		return .{.val = a.val - b.val};
 	}
 
 	pub fn subScalar(a: Complex, b: f64) Complex {
