@@ -47,18 +47,6 @@ pub const ZonElement = union(enum) { // MARK: ZonElement
 		}
 	}
 
-	pub fn getChildAtIndex(self: *const ZonElement, index: usize) ZonElement {
-		if (self.* != .array) {
-			return .null;
-		} else {
-			if (index < self.array.items.len) {
-				return self.array.items[index];
-			} else {
-				return .null;
-			}
-		}
-	}
-
 	pub fn get(self: *const ZonElement, comptime T: type, key: []const u8) ?T {
 		if (self.* != .object) return null;
 		if (self.object.get(key)) |elem| {
@@ -453,30 +441,52 @@ pub const ZonElement = union(enum) { // MARK: ZonElement
 	pub fn parseFromString(allocator: NeverFailingAllocator, filePath: ?[]const u8, string: []const u8) ZonElement {
 		var index: u32 = 0;
 		parser.skipWhitespaceAndComments(string, &index);
-		return parser.parseElement(allocator, filePath, string, &index);
+		return parser.parseElement(allocator, .{.filePath = filePath}, string, &index);
+	}
+
+	/// Save data must contain a single complete value. Never return a recovered partial tree.
+	pub fn parseFromStringChecked(allocator: NeverFailingAllocator, filePath: ?[]const u8, string: []const u8) error{InvalidZon}!ZonElement {
+		if (string.len > std.math.maxInt(u32) - 8) return error.InvalidZon;
+		var index: u32 = 0;
+		var invalid = false;
+		parser.skipWhitespaceAndComments(string, &index);
+		const result = parser.parseElement(allocator, .{.filePath = filePath, .invalid = &invalid}, string, &index);
+		parser.skipWhitespaceAndComments(string, &index);
+		if (invalid or index != string.len) {
+			result.deinit(allocator);
+			return error.InvalidZon;
+		}
+		return result;
 	}
 };
 
 const parser = struct { // MARK: parser
+	const Context = struct {
+		filePath: ?[]const u8 = null,
+		invalid: ?*bool = null,
+		depth: usize = 0,
+
+		fn reject(self: Context) void {
+			if (self.invalid) |invalid| invalid.* = true;
+		}
+
+		fn failed(self: Context) bool {
+			return if (self.invalid) |invalid| invalid.* else false;
+		}
+	};
+
 	/// All whitespaces from unicode 14.
 	const whitespaces = [_][]const u8{"\u{0009}", "\u{000A}", "\u{000B}", "\u{000C}", "\u{000D}", "\u{0020}", "\u{0085}", "\u{00A0}", "\u{1680}", "\u{2000}", "\u{2001}", "\u{2002}", "\u{2003}", "\u{2004}", "\u{2005}", "\u{2006}", "\u{2007}", "\u{2008}", "\u{2009}", "\u{200A}", "\u{2028}", "\u{2029}", "\u{202F}", "\u{205F}", "\u{3000}"};
 
 	fn skipWhitespaceAndComments(chars: []const u8, index: *u32) void {
 		outerLoop: while (index.* < chars.len) {
-			whitespaceLoop: for (whitespaces) |whitespace| {
-				for (whitespace, 0..) |char, i| {
-					if (char != chars[index.* + i]) {
-						continue :whitespaceLoop;
-					}
-				}
+			for (whitespaces) |whitespace| {
+				if (!std.mem.startsWith(u8, chars[index.*..], whitespace)) continue;
 				index.* += @intCast(whitespace.len);
 				continue :outerLoop;
 			}
-			if (chars[index.*] == '/' and chars[index.* + 1] == '/') {
-				while (chars[index.*] != '\n') {
-					index.* += 1;
-				}
-				index.* += 1;
+			if (std.mem.startsWith(u8, chars[index.*..], "//")) {
+				while (index.* < chars.len and chars[index.*] != '\n') index.* += 1;
 				continue :outerLoop;
 			}
 			// Next character is no whitespace.
@@ -513,7 +523,7 @@ const parser = struct { // MARK: parser
 					},
 				}
 			}
-			return .{.int = sign*intPart};
+			return .{.int = sign*%intPart};
 		}
 		if (index.* + 1 < chars.len and chars[index.*] == '0' and chars[index.* + 1] == 'b') {
 			// Parse binary int
@@ -528,7 +538,7 @@ const parser = struct { // MARK: parser
 					},
 				}
 			}
-			return .{.int = sign*intPart};
+			return .{.int = sign*%intPart};
 		}
 		while (index.* < chars.len) : (index.* += 1) {
 			switch (chars[index.*]) {
@@ -541,7 +551,7 @@ const parser = struct { // MARK: parser
 			}
 		}
 		if (index.* >= chars.len or (chars[index.*] != '.' and chars[index.*] != 'e' and chars[index.*] != 'E')) { // This is an int
-			return .{.int = sign*intPart};
+			return .{.int = sign*%intPart};
 		}
 		// So this is a float apparently.
 
@@ -582,15 +592,38 @@ const parser = struct { // MARK: parser
 				}
 			}
 		}
-		return .{.float = @as(f64, @floatFromInt(sign))*(@as(f64, @floatFromInt(intPart)) + floatPart)*std.math.pow(f64, 10, @as(f64, @floatFromInt(exponentSign*exponent)))};
+		return .{.float = @as(f64, @floatFromInt(sign))*(@as(f64, @floatFromInt(intPart)) + floatPart)*std.math.pow(f64, 10, @as(f64, @floatFromInt(exponentSign*%exponent)))};
 	}
 
-	fn parseString(allocator: NeverFailingAllocator, chars: []const u8, index: *u32) []const u8 {
+	fn parseNumericValue(ctx: Context, chars: []const u8, index: *u32) ZonElement {
+		const start = index.*;
+		const number = parseNumber(chars, index);
+		if (ctx.invalid == null) return number;
+
+		const token = chars[start..index.*];
+		switch (number) {
+			.int => return .{.int = std.fmt.parseInt(i128, token, 0) catch {
+				ctx.reject();
+				return .null;
+			}},
+			.float => {
+				const value = std.fmt.parseFloat(f64, token) catch {
+					ctx.reject();
+					return .null;
+				};
+				if (!std.math.isFinite(value)) ctx.reject();
+				return .{.float = value};
+			},
+			else => unreachable,
+		}
+	}
+
+	fn parseString(allocator: NeverFailingAllocator, ctx: Context, chars: []const u8, index: *u32) []const u8 {
 		var builder: ListManaged(u8) = .init(allocator);
 		while (index.* < chars.len) : (index.* += 1) {
 			if (chars[index.*] == '\"') {
 				index.* += 1;
-				break;
+				return builder.toOwnedSlice();
 			} else if (chars[index.*] == '\\') {
 				index.* += 1;
 				if (index.* >= chars.len) break;
@@ -612,20 +645,25 @@ const parser = struct { // MARK: parser
 				builder.append(chars[index.*]);
 			}
 		}
+		ctx.reject();
 		return builder.toOwnedSlice();
 	}
 
-	fn parseIdentifierOrStringOrEnumLiteral(allocator: NeverFailingAllocator, chars: []const u8, index: *u32) []const u8 {
+	fn parseIdentifierOrStringOrEnumLiteral(allocator: NeverFailingAllocator, ctx: Context, chars: []const u8, index: *u32) []const u8 {
 		var builder: ListManaged(u8) = .init(allocator);
-		if (index.* == chars.len) return &.{};
-		if (chars[index.*] == '@') {
+		if (index.* < chars.len and chars[index.*] == '@') {
 			index.* += 1;
+			if (index.* >= chars.len or chars[index.*] != '"') ctx.reject();
 		}
-		if (index.* == chars.len) return &.{};
+		if (index.* >= chars.len) {
+			ctx.reject();
+			return &.{};
+		}
 		if (chars[index.*] == '"') {
 			index.* += 1;
-			return parseString(allocator, chars, index);
+			return parseString(allocator, ctx, chars, index);
 		}
+		if (!std.ascii.isAlphabetic(chars[index.*]) and chars[index.*] != '_') ctx.reject();
 		while (index.* < chars.len) : (index.* += 1) {
 			switch (chars[index.*]) {
 				'a'...'z', 'A'...'Z', '0'...'9', '_' => |c| builder.append(c),
@@ -635,30 +673,32 @@ const parser = struct { // MARK: parser
 		return builder.toOwnedSlice();
 	}
 
-	fn parseArray(allocator: NeverFailingAllocator, filePath: ?[]const u8, chars: []const u8, index: *u32) ZonElement {
+	fn parseArray(allocator: NeverFailingAllocator, ctx: Context, chars: []const u8, index: *u32) ZonElement {
 		const list = allocator.create(ListManaged(ZonElement));
 		list.* = .init(allocator);
-		while (index.* < chars.len) {
+		while (!ctx.failed() and index.* < chars.len) {
 			skipWhitespaceAndComments(chars, index);
 			if (index.* >= chars.len) break;
 			if (chars[index.*] == '}') {
 				index.* += 1;
 				return .{.array = list};
 			}
-			list.append(parseElement(allocator, filePath, chars, index));
+			list.append(parseElement(allocator, ctx, chars, index));
 			skipWhitespaceAndComments(chars, index);
 			if (index.* < chars.len and chars[index.*] == ',') {
 				index.* += 1;
+			} else if (index.* < chars.len and chars[index.*] != '}') {
+				ctx.reject();
 			}
 		}
-		printError(filePath, chars, index.*, "Unexpected end of file in array parsing.");
+		printError(ctx, chars, index.*, "Unexpected end of file in array parsing.");
 		return .{.array = list};
 	}
 
-	fn parseObject(allocator: NeverFailingAllocator, filePath: ?[]const u8, chars: []const u8, index: *u32) ZonElement {
+	fn parseObject(allocator: NeverFailingAllocator, ctx: Context, chars: []const u8, index: *u32) ZonElement {
 		const map = allocator.create(std.StringHashMap(ZonElement));
 		map.* = .init(allocator.allocator);
-		while (index.* < chars.len) {
+		while (!ctx.failed() and index.* < chars.len) {
 			skipWhitespaceAndComments(chars, index);
 			if (index.* >= chars.len) break;
 			if (chars[index.*] == '}') {
@@ -667,30 +707,42 @@ const parser = struct { // MARK: parser
 			}
 			if (chars[index.*] == '.') index.* += 1; // Just ignoring the dot in front of identifiers, the file might as well not have for all I care.
 			const keyIndex = index.*;
-			const key: []const u8 = parseIdentifierOrStringOrEnumLiteral(allocator, chars, index);
+			const key: []const u8 = parseIdentifierOrStringOrEnumLiteral(allocator, ctx, chars, index);
 			skipWhitespaceAndComments(chars, index);
 			while (index.* < chars.len and chars[index.*] != '=') {
-				printError(filePath, chars, index.*, "Unexpected character in object parsing, expected '='.");
+				printError(ctx, chars, index.*, "Unexpected character in object parsing, expected '='.");
+				if (ctx.failed()) break;
 				index.* += 1;
+			}
+			if (index.* >= chars.len or ctx.failed()) {
+				allocator.free(key);
+				break;
 			}
 			index.* += 1;
 			skipWhitespaceAndComments(chars, index);
-			const value: ZonElement = parseElement(allocator, filePath, chars, index);
+			const value: ZonElement = parseElement(allocator, ctx, chars, index);
 			if (map.fetchPut(key, value) catch unreachable) |old| {
-				printError(filePath, chars, keyIndex, "Duplicate key.");
-				allocator.free(old.key);
+				printError(ctx, chars, keyIndex, "Duplicate key.");
+				// fetchPut keeps the original key and replaces only the value.
+				allocator.free(key);
 				old.value.deinit(allocator);
 			}
 			skipWhitespaceAndComments(chars, index);
 			if (index.* < chars.len and chars[index.*] == ',') {
 				index.* += 1;
+			} else if (index.* < chars.len and chars[index.*] != '}') {
+				ctx.reject();
 			}
 		}
-		printError(filePath, chars, index.*, "Unexpected end of file in object parsing.");
+		printError(ctx, chars, index.*, "Unexpected end of file in object parsing.");
 		return .{.object = map};
 	}
 
-	fn printError(filePath: ?[]const u8, chars: []const u8, index: u32, msg: []const u8) void {
+	fn printError(ctx: Context, chars: []const u8, index: u32, msg: []const u8) void {
+		if (ctx.invalid != null) {
+			ctx.reject();
+			return;
+		}
 		var lineNumber: u32 = 1;
 		var lineStart: u32 = 0;
 		var i: u32 = 0;
@@ -706,7 +758,7 @@ const parser = struct { // MARK: parser
 			}
 		}
 		const lineEnd: u32 = i;
-		if (filePath) |_filePath| {
+		if (ctx.filePath) |_filePath| {
 			std.log.err("In file {s}:", .{_filePath});
 		}
 		std.log.err("Error in line {}: {s}", .{lineNumber, msg});
@@ -736,58 +788,62 @@ const parser = struct { // MARK: parser
 	}
 
 	/// Assumes that the region starts with a non-space character.
-	fn parseElement(allocator: NeverFailingAllocator, filePath: ?[]const u8, chars: []const u8, index: *u32) ZonElement {
+	fn parseElement(allocator: NeverFailingAllocator, ctx: Context, chars: []const u8, index: *u32) ZonElement {
 		if (index.* >= chars.len) {
-			printError(filePath, chars, index.*, "Unexpected end of file.");
+			printError(ctx, chars, index.*, "Unexpected end of file.");
+			return .null;
+		}
+		if (ctx.invalid != null and ctx.depth >= 128) {
+			ctx.reject();
 			return .null;
 		}
 		sw: switch (chars[index.*]) {
 			'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '+', '-' => {
-				return parseNumber(chars, index);
+				return parseNumericValue(ctx, chars, index);
 			},
 			't' => { // Value can only be true.
 				if (index.* + 3 >= chars.len) {
-					printError(filePath, chars, index.*, "Unexpected end of file.");
+					printError(ctx, chars, index.*, "Unexpected end of file.");
 				} else if (chars[index.* + 1] != 'r' or chars[index.* + 2] != 'u' or chars[index.* + 3] != 'e') {
-					printError(filePath, chars, index.*, "Unknown expression, interpreting as true.");
+					printError(ctx, chars, index.*, "Unknown expression, interpreting as true.");
 				}
 				index.* += 4;
 				return .{.bool = true};
 			},
 			'f' => { // Value can only be false.
 				if (index.* + 4 >= chars.len) {
-					printError(filePath, chars, index.*, "Unexpected end of file.");
+					printError(ctx, chars, index.*, "Unexpected end of file.");
 				} else if (chars[index.* + 1] != 'a' or chars[index.* + 2] != 'l' or chars[index.* + 3] != 's' or chars[index.* + 4] != 'e') {
-					printError(filePath, chars, index.*, "Unknown expression, interpreting as false.");
+					printError(ctx, chars, index.*, "Unknown expression, interpreting as false.");
 				}
 				index.* += 5;
 				return .{.bool = false};
 			},
 			'n' => { // Value can only be null.
 				if (index.* + 3 >= chars.len) {
-					printError(filePath, chars, index.*, "Unexpected end of file.");
+					printError(ctx, chars, index.*, "Unexpected end of file.");
 				} else if (chars[index.* + 1] != 'u' or chars[index.* + 2] != 'l' or chars[index.* + 3] != 'l') {
-					printError(filePath, chars, index.*, "Unknown expression, interpreting as null.");
+					printError(ctx, chars, index.*, "Unknown expression, interpreting as null.");
 				}
 				index.* += 4;
 				return .{.null = {}};
 			},
 			'\"' => {
 				index.* += 1;
-				return .{.stringOwned = parseString(allocator, chars, index)};
+				return .{.stringOwned = parseString(allocator, ctx, chars, index)};
 			},
 			'.' => {
 				index.* += 1;
 				if (index.* >= chars.len) {
-					printError(filePath, chars, index.*, "Unexpected end of file.");
+					printError(ctx, chars, index.*, "Unexpected end of file.");
 					return .null;
 				}
 				if (chars[index.*] == '{') continue :sw '{';
 				if (std.ascii.isDigit(chars[index.*])) {
 					index.* -= 1;
-					return parseNumber(chars, index);
+					return parseNumericValue(ctx, chars, index);
 				}
-				return .{.stringOwned = parseIdentifierOrStringOrEnumLiteral(allocator, chars, index)};
+				return .{.stringOwned = parseIdentifierOrStringOrEnumLiteral(allocator, ctx, chars, index)};
 			},
 			'{' => {
 				index.* += 1;
@@ -797,26 +853,28 @@ const parser = struct { // MARK: parser
 				while (i < chars.len) : (i += 1) {
 					if (chars[i] == '"') {
 						i += 1;
-						while (chars[i] != '"' and i < chars.len) {
+						while (i < chars.len and chars[i] != '"') {
 							if (chars[i] == '\\') i += 1;
 							i += 1;
 						}
 						continue;
 					}
-					if (chars[i] == ',' or chars[i] == '{') break;
+					if (chars[i] == ',' or chars[i] == '{' or chars[i] == '}') break;
 					if (chars[i] == '=') {
 						foundEqualSign = true;
 						break;
 					}
 				}
+				var child = ctx;
+				child.depth += 1;
 				if (foundEqualSign) {
-					return parseObject(allocator, filePath, chars, index);
+					return parseObject(allocator, child, chars, index);
 				} else {
-					return parseArray(allocator, filePath, chars, index);
+					return parseArray(allocator, child, chars, index);
 				}
 			},
 			else => {
-				printError(filePath, chars, index.*, "Unexpected character.");
+				printError(ctx, chars, index.*, "Unexpected character.");
 				index.* += 1;
 				return .null;
 			},
@@ -895,49 +953,49 @@ test "element parsing" {
 	const allocator = wrap.allocator();
 	// Integers:
 	var index: u32 = 0;
-	try std.testing.expectEqual(parser.parseElement(allocator, null, "0", &index), ZonElement{.int = 0});
+	try std.testing.expectEqual(parser.parseElement(allocator, .{}, "0", &index), ZonElement{.int = 0});
 	index = 0;
-	try std.testing.expectEqual(parser.parseElement(allocator, null, "0xff34786056.0, true", &index), ZonElement{.int = 0xff34786056});
+	try std.testing.expectEqual(parser.parseElement(allocator, .{}, "0xff34786056.0, true", &index), ZonElement{.int = 0xff34786056});
 	// Floats:
 	index = 10;
-	try std.testing.expectEqual(parser.parseElement(allocator, null, ".{.abcd = 0.0,}", &index), ZonElement{.float = 0.0});
+	try std.testing.expectEqual(parser.parseElement(allocator, .{}, ".{.abcd = 0.0,}", &index), ZonElement{.float = 0.0});
 	index = 0;
-	try std.testing.expectApproxEqAbs((parser.parseElement(allocator, null, "1543.234589e10", &index)).float, 1543.234589e10, 1.0);
+	try std.testing.expectApproxEqAbs((parser.parseElement(allocator, .{}, "1543.234589e10", &index)).float, 1543.234589e10, 1.0);
 	index = 5;
-	try std.testing.expectApproxEqAbs((parser.parseElement(allocator, null, "_____0.0000000000675849301354e10abcdfe", &index)).float, 0.675849301354, 1e-10);
+	try std.testing.expectApproxEqAbs((parser.parseElement(allocator, .{}, "_____0.0000000000675849301354e10abcdfe", &index)).float, 0.675849301354, 1e-10);
 	// Null:
 	index = 0;
-	try std.testing.expectEqual(parser.parseElement(allocator, null, "null", &index), ZonElement{.null = {}});
+	try std.testing.expectEqual(parser.parseElement(allocator, .{}, "null", &index), ZonElement{.null = {}});
 	// true:
 	index = 0;
-	try std.testing.expectEqual(parser.parseElement(allocator, null, "true", &index), ZonElement{.bool = true});
+	try std.testing.expectEqual(parser.parseElement(allocator, .{}, "true", &index), ZonElement{.bool = true});
 	// false:
 	index = 0;
-	try std.testing.expectEqual(parser.parseElement(allocator, null, "false", &index), ZonElement{.bool = false});
+	try std.testing.expectEqual(parser.parseElement(allocator, .{}, "false", &index), ZonElement{.bool = false});
 
 	// String:
 	index = 0;
-	var result: ZonElement = parser.parseElement(allocator, null, "\"abcd\\\"\\\\ħσ→ ↑Φ∫€ ⌬ ε→Π\"", &index);
+	var result: ZonElement = parser.parseElement(allocator, .{}, "\"abcd\\\"\\\\ħσ→ ↑Φ∫€ ⌬ ε→Π\"", &index);
 	try std.testing.expectEqualStrings("abcd\"\\ħσ→ ↑Φ∫€ ⌬ ε→Π", result.as([]const u8).?);
 	result.deinit(allocator);
 	index = 0;
-	result = parser.parseElement(allocator, null, "\"12345", &index);
+	result = parser.parseElement(allocator, .{}, "\"12345", &index);
 	try std.testing.expectEqualStrings("12345", result.as([]const u8).?);
 	result.deinit(allocator);
 
 	// Object:
 	index = 0;
-	result = parser.parseElement(allocator, null, ".{.name = 1}", &index);
+	result = parser.parseElement(allocator, .{}, ".{.name = 1}", &index);
 	try std.testing.expectEqual(.object, std.meta.activeTag(result));
 	try std.testing.expectEqual(result.object.get("name"), ZonElement{.int = 1});
 	result.deinit(allocator);
 	index = 0;
-	result = parser.parseElement(allocator, null, ".{@\"object\"=.{},}", &index);
+	result = parser.parseElement(allocator, .{}, ".{@\"object\"=.{},}", &index);
 	try std.testing.expectEqual(.object, std.meta.activeTag(result));
 	try std.testing.expectEqual(.array, std.meta.activeTag(result.object.get("object") orelse .null));
 	result.deinit(allocator);
 	index = 0;
-	result = parser.parseElement(allocator, null, ".{   .object1   =   \"\"  \n, .object2  =\t.{\n},.object3   =1.0e4\t,@\"\nobject1\"=.{},@\"\tobject1θ\"=.{},}", &index);
+	result = parser.parseElement(allocator, .{}, ".{   .object1   =   \"\"  \n, .object2  =\t.{\n},.object3   =1.0e4\t,@\"\nobject1\"=.{},@\"\tobject1θ\"=.{},}", &index);
 	try std.testing.expectEqual(.object, std.meta.activeTag(result));
 	try std.testing.expectEqual(.float, std.meta.activeTag(result.object.get("object3") orelse .null));
 	try std.testing.expectEqual(.stringOwned, std.meta.activeTag(result.object.get("object1") orelse .null));
@@ -947,18 +1005,33 @@ test "element parsing" {
 
 	// Array:
 	index = 0;
-	result = parser.parseElement(allocator, null, ".{.name,1}", &index);
+	result = parser.parseElement(allocator, .{}, ".{.name,1}", &index);
 	try std.testing.expectEqual(.array, std.meta.activeTag(result));
 	try std.testing.expectEqual(.stringOwned, std.meta.activeTag(result.array.items[0]));
 	try std.testing.expectEqual(ZonElement{.int = 1}, result.array.items[1]);
 	result.deinit(allocator);
 	index = 0;
-	result = parser.parseElement(allocator, null, ".{   \"name\"\t1\n,    17.1}", &index);
+	result = parser.parseElement(allocator, .{}, ".{   \"name\"\t1\n,    17.1}", &index);
 	try std.testing.expectEqual(.array, std.meta.activeTag(result));
 	try std.testing.expectEqual(.stringOwned, std.meta.activeTag(result.array.items[0]));
 	try std.testing.expectEqual(ZonElement{.int = 1}, result.array.items[1]);
 	try std.testing.expectEqual(ZonElement{.float = 17.1}, result.array.items[2]);
 	result.deinit(allocator);
+}
+
+test "checked save parsing rejects partial values and releases them" {
+	var wrap = main.heap.ErrorHandlingAllocator.init(std.testing.allocator);
+	const allocator = wrap.allocator();
+	const invalid = [_][]const u8{
+		"", "/", "\xe2", ".{.name = \"unfinished", ".{\"unfinished\\", ".{.a = .{1, 2}",
+		".{.a = 1, .a = 2}", ".{.a = 1, .b}", ".{1 2}", ".{.a = tru}", ".{} trailing", "1e+", "0x", "-",
+	};
+	for (invalid) |text| {
+		try std.testing.expectError(error.InvalidZon, ZonElement.parseFromStringChecked(allocator, null, text));
+	}
+	const saved = try ZonElement.parseFromStringChecked(allocator, null, ".{.items = .{1, 2}, .name = .world,} // eof");
+	defer saved.deinit(allocator);
+	try std.testing.expectEqual(@as(usize, 2), saved.object.get("items").?.array.items.len);
 }
 
 test "merging" {

@@ -102,10 +102,19 @@ pub const Dir = struct {
 	}
 
 	pub fn readToZon(self: Dir, allocator: NeverFailingAllocator, subPath: []const u8) !ZonElement {
+		return self.readZon(allocator, subPath, false);
+	}
+
+	pub fn readToZonChecked(self: Dir, allocator: NeverFailingAllocator, subPath: []const u8) !ZonElement {
+		return self.readZon(allocator, subPath, true);
+	}
+
+	fn readZon(self: Dir, allocator: NeverFailingAllocator, subPath: []const u8, comptime checked: bool) !ZonElement {
 		const string = try self.read(main.stackAllocator, subPath);
 		defer main.stackAllocator.free(string);
 		const realPath: ?[:0]const u8 = self.dir.realPathFileAlloc(main.io, subPath, main.stackAllocator.allocator) catch null;
 		defer if (realPath) |p| main.stackAllocator.free(p);
+		if (checked) return ZonElement.parseFromStringChecked(allocator, realPath orelse subPath, string);
 		return ZonElement.parseFromString(allocator, realPath orelse subPath, string);
 	}
 
