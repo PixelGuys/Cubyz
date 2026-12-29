@@ -813,7 +813,4 @@ pub fn uploadModels() void {
 		_quadSsbo.deinit();
 	}
 	quadSsbo = graphics.SSBO.initStatic(QuadInfo, quads.items);
-	if (!main.settings.launch_config.vulkanTestingMode) {
-		quadSsbo.?.bind(4);
-	}
 }

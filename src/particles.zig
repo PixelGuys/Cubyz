@@ -38,7 +38,7 @@ pub const particle_manager = struct { // MARK: particle_manager
 	pub fn init() void {
 		textureArray = null;
 		emissionTextureArray = null;
-		particleTypesSSBO = SSBO.init();
+		particleTypesSSBO = .{};
 		particle_system.init();
 	}
 
@@ -159,9 +159,6 @@ pub const particle_manager = struct { // MARK: particle_manager
 
 		particleTypesSSBO.deinit();
 		particleTypesSSBO = .initStatic(ParticleType, particle_manager.types.items);
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			particleTypesSSBO.bind(14);
-		}
 	}
 };
 
@@ -178,12 +175,6 @@ pub const particle_system = struct { // MARK: particle_system
 	var particlesSSBO: SSBO = undefined;
 
 	var pipeline: graphics.Pipeline = undefined;
-	const UniformStruct = struct {
-		billboardMatrix: c_int,
-		positionOffset: c_int,
-		ambientLight: c_int,
-	};
-	var uniforms: UniformStruct = undefined;
 	const Uniforms = extern struct {
 		billboardMatrix: [4][4]f32 align(16),
 		positionOffset: [3]f32 align(16),
@@ -195,7 +186,6 @@ pub const particle_system = struct { // MARK: particle_system
 			"assets/cubyz/shaders/particles/particles.vert",
 			"assets/cubyz/shaders/particles/particles.frag",
 			"",
-			&uniforms,
 			graphics.VertexArray.EmptyVertex,
 			.{
 				.bindings = &.{
@@ -213,9 +203,6 @@ pub const particle_system = struct { // MARK: particle_system
 		);
 
 		particlesSSBO = SSBO.initDynamicSize(Particle, maxCapacity);
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			particlesSSBO.bind(13);
-		}
 	}
 
 	fn deinit() void {
@@ -354,56 +341,30 @@ pub const particle_system = struct { // MARK: particle_system
 		const positionOffset: Vec3f = @floatCast(game.player.getEyePosBlocking() - @as(Vec3d, @floatFromInt(previousPlayerPos)));
 		const billboardMatrix = Mat4f.rotationZ(-game.camera.rotation[2] + std.math.pi*0.5).mul(Mat4f.rotationY(game.camera.rotation[0] - std.math.pi*0.5));
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			particlesSSBO.bufferSubData(Particle, particles[0..particleCount]);
-			currentFrame.renderCommands.bindPipeline(currentFrame, pipeline, null);
+		particlesSSBO.bufferSubData(Particle, particles[0..particleCount]);
+		currentFrame.renderCommands.bindPipeline(currentFrame, pipeline, null);
 
-			currentFrame.renderCommands.bindDescriptors(pipeline, &.{
-				.{.image = .{.binding = 0, .image = particle_manager.textureArray.?.vulkanImage}},
-				.{.image = .{.binding = 1, .image = particle_manager.emissionTextureArray.?.vulkanImage}},
-				.{.ssbo = .{.binding = 13, .ssbo = particlesSSBO}},
-				.{.ssbo = .{.binding = 14, .ssbo = particle_manager.particleTypesSSBO}},
-			});
-			currentFrame.renderCommands.pushConstants(pipeline, &Uniforms{
-				.billboardMatrix = billboardMatrix.toGl(),
-				.positionOffset = positionOffset,
-				.ambientLight = ambientLight,
-			});
-			graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, pipeline);
+		currentFrame.renderCommands.bindDescriptors(pipeline, &.{
+			.{.image = .{.binding = 0, .image = particle_manager.textureArray.?.vulkanImage}},
+			.{.image = .{.binding = 1, .image = particle_manager.emissionTextureArray.?.vulkanImage}},
+			.{.ssbo = .{.binding = 13, .ssbo = particlesSSBO}},
+			.{.ssbo = .{.binding = 14, .ssbo = particle_manager.particleTypesSSBO}},
+		});
+		currentFrame.renderCommands.pushConstants(pipeline, &Uniforms{
+			.billboardMatrix = billboardMatrix.toGl(),
+			.positionOffset = positionOffset,
+			.ambientLight = ambientLight,
+		});
+		graphics.frame_uniforms.bindToPipeline(currentFrame.renderCommands, pipeline);
 
-			currentFrame.renderCommands.bindVertexArray(chunk_meshing.vao);
+		currentFrame.renderCommands.bindVertexArray(chunk_meshing.vao);
 
-			const maxQuads = chunk_meshing.maxQuadsInIndexBuffer;
-			const count = @divCeil(particleCount, maxQuads);
-			for (0..count) |i| {
-				const particleOffset = (maxQuads*4)*i;
-				const particleCurrentCount: u32 = @min(maxQuads, particleCount - maxQuads*i);
-				currentFrame.renderCommands.drawIndexed(particleCurrentCount*6, .{.firstVertex = @intCast(particleOffset)});
-			}
-		} else {
-			particlesSSBO.bufferSubData(Particle, particles[0..particleCount]);
-
-			pipeline.bind(null);
-
-			c.glUniform3fv(uniforms.ambientLight, 1, @ptrCast(&ambientLight));
-			c.glUniform3fv(uniforms.positionOffset, 1, @ptrCast(&positionOffset));
-
-			c.glUniformMatrix4fv(uniforms.billboardMatrix, 1, c.GL_TRUE, @ptrCast(&billboardMatrix));
-
-			c.glActiveTexture(c.GL_TEXTURE0);
-			particle_manager.textureArray.?.bind();
-			c.glActiveTexture(c.GL_TEXTURE1);
-			particle_manager.emissionTextureArray.?.bind();
-
-			chunk_meshing.vao.bind();
-
-			const maxQuads = chunk_meshing.maxQuadsInIndexBuffer;
-			const count = @divCeil(particleCount, maxQuads);
-			for (0..count) |i| {
-				const particleOffset = (maxQuads*4)*i;
-				const particleCurrentCount: u32 = @min(maxQuads, particleCount - maxQuads*i);
-				c.glDrawElementsBaseVertex(c.GL_TRIANGLES, @intCast(particleCurrentCount*6), c.GL_UNSIGNED_INT, null, @intCast(particleOffset));
-			}
+		const maxQuads = chunk_meshing.maxQuadsInIndexBuffer;
+		const count = @divCeil(particleCount, maxQuads);
+		for (0..count) |i| {
+			const particleOffset = (maxQuads*4)*i;
+			const particleCurrentCount: u32 = @min(maxQuads, particleCount - maxQuads*i);
+			currentFrame.renderCommands.drawIndexed(particleCurrentCount*6, .{.firstVertex = @intCast(particleOffset)});
 		}
 	}
 

@@ -216,9 +216,6 @@ pub const launch_config = struct {
 	pub var preferredAuthenticationAlgorithm: main.network.authentication.KeyTypeEnum = .ed25519;
 	pub var threadPoolThreads: ?u64 = null;
 
-	pub var vulkanTestingMode: bool = false;
-	var legacyOpenGLMode: bool = false;
-
 	pub fn init() void {
 		const zon: ZonElement = main.files.cwd().readToZon(main.stackAllocator, "launchConfig.zon") catch |err| blk: {
 			std.log.err("Could not read launchConfig.zon: {s}", .{@errorName(err)});
@@ -231,8 +228,6 @@ pub const launch_config = struct {
 		autoEnterWorld = main.globalArena.dupe(u8, zon.get([]const u8, "autoEnterWorld") orelse autoEnterWorld);
 		preferredAuthenticationAlgorithm = zon.get(main.network.authentication.KeyTypeEnum, "preferredAuthenticationAlgorithm") orelse preferredAuthenticationAlgorithm;
 		threadPoolThreads = zon.get(u64, "threadPoolThreads");
-		legacyOpenGLMode = zon.get(bool, "legacyOpenGLMode") orelse false;
-		vulkanTestingMode = !legacyOpenGLMode;
 	}
 };
 

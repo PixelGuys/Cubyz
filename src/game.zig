@@ -322,9 +322,7 @@ pub const World = struct { // MARK: World
 			main.server.stop(.stopAndWait);
 		}
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			graphics.vulkan.waitForDeviceToFinish();
-		}
+		graphics.vulkan.waitForDeviceToFinish();
 
 		self.conn.deinit();
 

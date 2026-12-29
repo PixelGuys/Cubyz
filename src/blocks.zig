@@ -626,10 +626,6 @@ pub const meshes = struct { // MARK: meshes
 	pub var fogSsbo: ?SSBO = null;
 
 	var animationComputePipeline: graphics.ComputePipeline = undefined;
-	var animationUniforms: struct {
-		time: c_int,
-		size: c_int,
-	} = undefined;
 	const AnimationUniforms = extern struct {
 		time: u32,
 		size: u32,
@@ -645,7 +641,7 @@ pub const meshes = struct { // MARK: meshes
 	const emptyImage = Image{.width = 1, .height = 1, .imageData = emptyTexture[0..]};
 
 	pub fn init() void {
-		animationComputePipeline = graphics.ComputePipeline.init("assets/cubyz/shaders/animation_pre_processing.comp", "", &animationUniforms, .{
+		animationComputePipeline = graphics.ComputePipeline.init("assets/cubyz/shaders/animation_pre_processing.comp", "", .{
 			.bindings = &.{
 				.ssbo(0, .{.compute = true}),
 				.ssbo(1, .{.compute = true}),
@@ -844,35 +840,27 @@ pub const meshes = struct { // MARK: meshes
 	}
 
 	pub fn preProcessAnimationData(currentFrame: *graphics.vulkan.Frame, time: u32) void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.renderCommands.bindComputePipeline(animationComputePipeline);
-			const uniforms: AnimationUniforms = .{
-				.time = time,
-				.size = @intCast(animationData.len),
-			};
-			currentFrame.renderCommands.pushConstants(animationComputePipeline, &uniforms);
-			currentFrame.renderCommands.bindDescriptors(animationComputePipeline, &.{
-				.{.ssbo = .{.binding = 0, .ssbo = animationSsbo.?}},
-				.{.ssbo = .{.binding = 1, .ssbo = animatedTextureSsbo.?}},
-			});
-			currentFrame.renderCommands.dispatchCompute(@intCast(@divCeil(animationData.len, 64)), 1, 1);
-			currentFrame.renderCommands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
-				.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-				.srcStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-				.srcAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
-				.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
-				.dstAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
-				.buffer = animatedTextureSsbo.?.buffer.?.handle,
-				.offset = 0,
-				.size = c.VK_WHOLE_SIZE,
-			}}});
-		} else {
-			animationComputePipeline.bind();
-			c.glUniform1ui(animationUniforms.time, time);
-			c.glUniform1ui(animationUniforms.size, @intCast(animationData.len));
-			c.glDispatchCompute(@intCast(@divCeil(animationData.len, 64)), 1, 1);
-			c.glMemoryBarrier(c.GL_SHADER_STORAGE_BARRIER_BIT);
-		}
+		currentFrame.renderCommands.bindComputePipeline(animationComputePipeline);
+		const uniforms: AnimationUniforms = .{
+			.time = time,
+			.size = @intCast(animationData.len),
+		};
+		currentFrame.renderCommands.pushConstants(animationComputePipeline, &uniforms);
+		currentFrame.renderCommands.bindDescriptors(animationComputePipeline, &.{
+			.{.ssbo = .{.binding = 0, .ssbo = animationSsbo.?}},
+			.{.ssbo = .{.binding = 1, .ssbo = animatedTextureSsbo.?}},
+		});
+		currentFrame.renderCommands.dispatchCompute(@intCast(@divCeil(animationData.len, 64)), 1, 1);
+		currentFrame.renderCommands.pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+			.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+			.srcStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+			.srcAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+			.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+			.dstAccessMask = c.VK_ACCESS_2_SHADER_STORAGE_READ_BIT,
+			.buffer = animatedTextureSsbo.?.buffer.?.handle,
+			.offset = 0,
+			.size = c.VK_WHOLE_SIZE,
+		}}});
 	}
 
 	fn finishTextureLoading() void {
@@ -942,10 +930,5 @@ pub const meshes = struct { // MARK: meshes
 		animationSsbo = SSBO.initStatic(AnimationData, animationData);
 		animatedTextureSsbo = SSBO.initStaticSize(u32, animationData.len);
 		fogSsbo = SSBO.initStatic(FogData, textureFogData.items);
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			animationSsbo.?.bind(0);
-			animatedTextureSsbo.?.bind(1);
-			fogSsbo.?.bind(7);
-		}
 	}
 };

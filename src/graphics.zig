@@ -138,12 +138,6 @@ pub const draw = struct { // MARK: draw
 
 	// ----------------------------------------------------------------------------
 	// MARK: fillRect()
-	var rectUniforms: struct {
-		screen: c_int,
-		start: c_int,
-		size: c_int,
-		rectColor: c_int,
-	} = undefined;
 	const RectUniforms = extern struct {
 		start: [2]f32 align(8),
 		size: [2]f32 align(8),
@@ -158,7 +152,6 @@ pub const draw = struct { // MARK: draw
 			"assets/cubyz/shaders/graphics/Rect.vert",
 			"assets/cubyz/shaders/graphics/Rect.frag",
 			"",
-			&rectUniforms,
 			SimpleVertex2D,
 			.{
 				.rasterState = .{.cullMode = .none},
@@ -190,40 +183,19 @@ pub const draw = struct { // MARK: draw
 		pos += translation;
 		dim *= @splat(scale);
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, rectPipeline, getScissor());
-			currentFrame.guiCommands.pushConstants(rectPipeline, &RectUniforms{
-				.start = pos,
-				.size = dim,
-				.screen = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
-				.rectColor = @bitCast(getColor()),
-			});
-			currentFrame.guiCommands.bindVertexArray(rectVao);
-			currentFrame.guiCommands.draw(4, 0);
-		} else {
-			var viewport: [4]c_int = undefined;
-			c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
-			rectPipeline.bind(getScissor());
-
-			c.glUniform2f(rectUniforms.screen, @floatFromInt(viewport[2]), @floatFromInt(viewport[3]));
-			c.glUniform2f(rectUniforms.start, pos[0], pos[1]);
-			c.glUniform2f(rectUniforms.size, dim[0], dim[1]);
-			c.glUniform1i(rectUniforms.rectColor, @bitCast(getColor()));
-
-			rectVao.bind();
-			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
-		}
+		currentFrame.guiCommands.bindPipeline(currentFrame, rectPipeline, getScissor());
+		currentFrame.guiCommands.pushConstants(rectPipeline, &RectUniforms{
+			.start = pos,
+			.size = dim,
+			.screen = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
+			.rectColor = @bitCast(getColor()),
+		});
+		currentFrame.guiCommands.bindVertexArray(rectVao);
+		currentFrame.guiCommands.draw(4, 0);
 	}
 
 	// ----------------------------------------------------------------------------
 	// MARK: fillRectBorder()
-	var rectBorderUniforms: struct {
-		screen: c_int,
-		start: c_int,
-		size: c_int,
-		rectColor: c_int,
-		lineWidth: c_int,
-	} = undefined;
 	const RectBorderUniforms = extern struct {
 		start: [2]f32 align(8),
 		size: [2]f32 align(8),
@@ -250,7 +222,6 @@ pub const draw = struct { // MARK: draw
 			"assets/cubyz/shaders/graphics/RectBorder.vert",
 			"assets/cubyz/shaders/graphics/RectBorder.frag",
 			"",
-			&rectBorderUniforms,
 			RectBorderVertex,
 			.{
 				.rasterState = .{.cullMode = .none},
@@ -290,41 +261,20 @@ pub const draw = struct { // MARK: draw
 		dim *= @splat(scale);
 		width *= scale;
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, rectBorderPipeline, getScissor());
-			currentFrame.guiCommands.pushConstants(rectBorderPipeline, &RectBorderUniforms{
-				.start = pos,
-				.size = dim,
-				.screen = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
-				.lineWidth = width,
-				.rectColor = @bitCast(getColor()),
-			});
-			currentFrame.guiCommands.bindVertexArray(rectBorderVao);
-			currentFrame.guiCommands.draw(10, 0);
-		} else {
-			var viewport: [4]c_int = undefined;
-			c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
-			rectBorderPipeline.bind(getScissor());
-
-			c.glUniform2f(rectBorderUniforms.screen, @floatFromInt(viewport[2]), @floatFromInt(viewport[3]));
-			c.glUniform2f(rectBorderUniforms.start, pos[0], pos[1]);
-			c.glUniform2f(rectBorderUniforms.size, dim[0], dim[1]);
-			c.glUniform1i(rectBorderUniforms.rectColor, @bitCast(getColor()));
-			c.glUniform1f(rectBorderUniforms.lineWidth, width);
-
-			rectBorderVao.bind();
-			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 10);
-		}
+		currentFrame.guiCommands.bindPipeline(currentFrame, rectBorderPipeline, getScissor());
+		currentFrame.guiCommands.pushConstants(rectBorderPipeline, &RectBorderUniforms{
+			.start = pos,
+			.size = dim,
+			.screen = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
+			.lineWidth = width,
+			.rectColor = @bitCast(getColor()),
+		});
+		currentFrame.guiCommands.bindVertexArray(rectBorderVao);
+		currentFrame.guiCommands.draw(10, 0);
 	}
 
 	// ----------------------------------------------------------------------------
 	// MARK: drawLine()
-	var lineUniforms: struct {
-		screen: c_int,
-		start: c_int,
-		direction: c_int,
-		lineColor: c_int,
-	} = undefined;
 	const LineUniforms = extern struct {
 		start: [2]f32 align(8),
 		direction: [2]f32 align(8),
@@ -339,7 +289,6 @@ pub const draw = struct { // MARK: draw
 			"assets/cubyz/shaders/graphics/Line.vert",
 			"assets/cubyz/shaders/graphics/Line.frag",
 			"",
-			&lineUniforms,
 			SimpleVertex2D,
 			.{
 				.rasterState = .{.cullMode = .none},
@@ -370,42 +319,19 @@ pub const draw = struct { // MARK: draw
 		pos2 *= @splat(scale);
 		pos2 += translation;
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, linePipeline, getScissor());
-			currentFrame.guiCommands.pushConstants(linePipeline, &LineUniforms{
-				.start = pos1,
-				.direction = pos2 - pos1,
-				.screen = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
-				.lineColor = @bitCast(getColor()),
-			});
-			currentFrame.guiCommands.bindVertexArray(rectBorderVao);
-			currentFrame.guiCommands.draw(10, 0);
-		} else {
-			var viewport: [4]c_int = undefined;
-			c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
-			linePipeline.bind(getScissor());
-
-			c.glUniform2f(lineUniforms.screen, @floatFromInt(viewport[2]), @floatFromInt(viewport[3]));
-			c.glUniform2f(lineUniforms.start, pos1[0], pos1[1]);
-			c.glUniform2f(lineUniforms.direction, pos2[0] - pos1[0], pos2[1] - pos1[1]);
-			c.glUniform1i(lineUniforms.lineColor, @bitCast(getColor()));
-
-			lineVao.bind();
-			c.glDrawArrays(c.GL_LINE_STRIP, 0, 2);
-		}
+		currentFrame.guiCommands.bindPipeline(currentFrame, linePipeline, getScissor());
+		currentFrame.guiCommands.pushConstants(linePipeline, &LineUniforms{
+			.start = pos1,
+			.direction = pos2 - pos1,
+			.screen = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
+			.lineColor = @bitCast(getColor()),
+		});
+		currentFrame.guiCommands.bindVertexArray(rectBorderVao);
+		currentFrame.guiCommands.draw(10, 0);
 	}
 
 	// ----------------------------------------------------------------------------
 	// MARK: drawImage()
-	// Luckily the vao of the regular rect can used.
-	var imageUniforms: struct {
-		screen: c_int,
-		start: c_int,
-		size: c_int,
-		color: c_int,
-		uvOffset: c_int,
-		uvDim: c_int,
-	} = undefined;
 	pub const ImageUniforms = extern struct {
 		start: [2]f32 align(8),
 		size: [2]f32 align(8),
@@ -421,7 +347,6 @@ pub const draw = struct { // MARK: draw
 			"assets/cubyz/shaders/graphics/Image.vert",
 			"assets/cubyz/shaders/graphics/Image.frag",
 			"",
-			&imageUniforms,
 			SimpleVertex2D,
 			.{
 				.bindings = &.{.sampler(0, .{.fragment = true})},
@@ -439,17 +364,11 @@ pub const draw = struct { // MARK: draw
 	}
 
 	pub fn image(currentFrame: *vulkan.Frame, texture: Texture, _pos: Vec2f, _dim: Vec2f) void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, imagePipeline, getScissor());
-			currentFrame.guiCommands.bindDescriptors(imagePipeline, &.{
-				.{.image = .{.binding = 0, .image = texture.vulkanImage}},
-			});
-			customShadedImage(currentFrame, @as(ImageUniforms, undefined), imagePipeline, _pos, _dim);
-		} else {
-			texture.bindTo(0);
-			imagePipeline.bind(getScissor());
-			customShadedImageOpenGl(imageUniforms, _pos, _dim);
-		}
+		currentFrame.guiCommands.bindPipeline(currentFrame, imagePipeline, getScissor());
+		currentFrame.guiCommands.bindDescriptors(imagePipeline, &.{
+			.{.image = .{.binding = 0, .image = texture.vulkanImage}},
+		});
+		customShadedImage(currentFrame, @as(ImageUniforms, undefined), imagePipeline, _pos, _dim);
 	}
 
 	pub fn subImage(currentFrame: *vulkan.Frame, texture: Texture, _pos: Vec2f, _dim: Vec2f, uvOffset: Vec2f, uvDim: Vec2f) void {
@@ -461,37 +380,20 @@ pub const draw = struct { // MARK: draw
 		pos = @floor(pos);
 		dim = @ceil(dim);
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, imagePipeline, getScissor());
-			currentFrame.guiCommands.bindDescriptors(imagePipeline, &.{
-				.{.image = .{.binding = 0, .image = texture.vulkanImage}},
-			});
-			currentFrame.guiCommands.pushConstants(imagePipeline, &ImageUniforms{
-				.start = pos,
-				.size = dim,
-				.screen = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
-				.color = @bitCast(getColor()),
-				.uvOffset = .{uvOffset[0], uvOffset[1]},
-				.uvDim = .{uvDim[0], uvDim[1]},
-			});
-			currentFrame.guiCommands.bindVertexArray(rectVao);
-			currentFrame.guiCommands.draw(4, 0);
-		} else {
-			var viewport: [4]c_int = undefined;
-			c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
-			imagePipeline.bind(getScissor());
-			texture.bindTo(0);
-
-			c.glUniform2f(imageUniforms.screen, @floatFromInt(viewport[2]), @floatFromInt(viewport[3]));
-			c.glUniform2f(imageUniforms.start, pos[0], pos[1]);
-			c.glUniform2f(imageUniforms.size, dim[0], dim[1]);
-			c.glUniform1i(imageUniforms.color, @bitCast(getColor()));
-			c.glUniform2f(imageUniforms.uvOffset, uvOffset[0], uvOffset[1]);
-			c.glUniform2f(imageUniforms.uvDim, uvDim[0], uvDim[1]);
-
-			rectVao.bind();
-			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
-		}
+		currentFrame.guiCommands.bindPipeline(currentFrame, imagePipeline, getScissor());
+		currentFrame.guiCommands.bindDescriptors(imagePipeline, &.{
+			.{.image = .{.binding = 0, .image = texture.vulkanImage}},
+		});
+		currentFrame.guiCommands.pushConstants(imagePipeline, &ImageUniforms{
+			.start = pos,
+			.size = dim,
+			.screen = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
+			.color = @bitCast(getColor()),
+			.uvOffset = .{uvOffset[0], uvOffset[1]},
+			.uvDim = .{uvDim[0], uvDim[1]},
+		});
+		currentFrame.guiCommands.bindVertexArray(rectVao);
+		currentFrame.guiCommands.draw(4, 0);
 	}
 
 	fn drawSlice(currentFrame: *vulkan.Frame, texture: Texture, destMin: Vec2f, destMax: Vec2f, uvMin: Vec2f, uvMax: Vec2f) void {
@@ -564,27 +466,6 @@ pub const draw = struct { // MARK: draw
 
 	// ----------------------------------------------------------------------------
 	// MARK: customShadedRect()
-
-	pub fn customShadedRectOpenGl(uniforms: anytype, _pos: Vec2f, _dim: Vec2f) void {
-		var pos = _pos;
-		var dim = _dim;
-		pos *= @splat(scale);
-		pos += translation;
-		dim *= @splat(scale);
-		pos = @floor(pos);
-		dim = @ceil(dim);
-
-		var viewport: [4]c_int = undefined;
-		c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
-		c.glUniform2f(uniforms.screen, @floatFromInt(viewport[2]), @floatFromInt(viewport[3]));
-		c.glUniform2f(uniforms.start, pos[0], pos[1]);
-		c.glUniform2f(uniforms.size, dim[0], dim[1]);
-		c.glUniform1i(uniforms.color, @bitCast(getColor()));
-		c.glUniform1f(uniforms.scale, scale);
-
-		rectVao.bind();
-		c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
-	}
 
 	pub fn customShadedRect(currentFrame: *vulkan.Frame, _uniforms: anytype, pipeline: Pipeline, _pos: Vec2f, _dim: Vec2f) void {
 		var pos = _pos;
@@ -1077,33 +958,20 @@ pub const TextBuffer = struct { // MARK: TextBuffer
 		var x: f32 = 0;
 		var y: f32 = 0;
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, text_rendering.pipeline, draw.getScissor());
-			currentFrame.guiCommands.pushConstants(text_rendering.pipeline, &text_rendering.CompleteUniforms{
-				.glyphData = undefined,
-				.scene = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
-				.ratio = draw.scale,
-				.inColor = @bitCast(draw.getColor()),
-				.fontSize = .{@floatFromInt(text_rendering.textureWidth), @floatFromInt(text_rendering.textureHeight)},
-			});
-			currentFrame.guiCommands.bindDescriptors(text_rendering.pipeline, &.{
-				.{.image = .{.binding = 0, .image = text_rendering.glyphTexture[0].vulkanImage}},
-			});
+		currentFrame.guiCommands.bindPipeline(currentFrame, text_rendering.pipeline, draw.getScissor());
+		currentFrame.guiCommands.pushConstants(text_rendering.pipeline, &text_rendering.CompleteUniforms{
+			.glyphData = undefined,
+			.scene = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
+			.ratio = draw.scale,
+			.inColor = @bitCast(draw.getColor()),
+			.fontSize = .{@floatFromInt(text_rendering.textureWidth), @floatFromInt(text_rendering.textureHeight)},
+		});
+		currentFrame.guiCommands.bindDescriptors(text_rendering.pipeline, &.{
+			.{.image = .{.binding = 0, .image = text_rendering.glyphTexture[0].vulkanImage}},
+		});
 
-			currentFrame.guiCommands.bindVertexArray(draw.rectVao);
-		} else {
-			var viewport: [4]c_int = undefined;
-			c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
-			text_rendering.pipeline.bind(draw.getScissor());
+		currentFrame.guiCommands.bindVertexArray(draw.rectVao);
 
-			c.glUniform2f(text_rendering.uniforms.scene, @floatFromInt(viewport[2]), @floatFromInt(viewport[3]));
-			c.glUniform1f(text_rendering.uniforms.ratio, draw.scale);
-			c.glUniform1ui(text_rendering.uniforms.inColor, @bitCast(draw.getColor()));
-			c.glActiveTexture(c.GL_TEXTURE0);
-			c.glBindTexture(c.GL_TEXTURE_2D, text_rendering.glyphTexture[0].textureID);
-
-			draw.rectVao.bind();
-		}
 		const lineWraps: []f32 = main.stackAllocator.alloc(f32, self.lineBreaks.items.len - 1);
 		defer main.stackAllocator.free(lineWraps);
 		var i: usize = 0;
@@ -1163,32 +1031,20 @@ pub const TextBuffer = struct { // MARK: TextBuffer
 		var x: f32 = 0;
 		var y: f32 = 0;
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, text_rendering.pipeline, draw.getScissor());
-			currentFrame.guiCommands.pushConstants(text_rendering.pipeline, &text_rendering.CompleteUniforms{
-				.glyphData = undefined,
-				.scene = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
-				.ratio = draw.scale,
-				.inColor = @bitCast(draw.getColor()),
-				.fontSize = .{@floatFromInt(text_rendering.textureWidth), @floatFromInt(text_rendering.textureHeight)},
-			});
-			currentFrame.guiCommands.bindDescriptors(text_rendering.pipeline, &.{
-				.{.image = .{.binding = 0, .image = text_rendering.glyphTexture[0].vulkanImage}},
-			});
+		currentFrame.guiCommands.bindPipeline(currentFrame, text_rendering.pipeline, draw.getScissor());
+		currentFrame.guiCommands.pushConstants(text_rendering.pipeline, &text_rendering.CompleteUniforms{
+			.glyphData = undefined,
+			.scene = .{@floatFromInt(currentFrame.extent.width), @floatFromInt(currentFrame.extent.height)},
+			.ratio = draw.scale,
+			.inColor = @bitCast(draw.getColor()),
+			.fontSize = .{@floatFromInt(text_rendering.textureWidth), @floatFromInt(text_rendering.textureHeight)},
+		});
+		currentFrame.guiCommands.bindDescriptors(text_rendering.pipeline, &.{
+			.{.image = .{.binding = 0, .image = text_rendering.glyphTexture[0].vulkanImage}},
+		});
 
-			currentFrame.guiCommands.bindVertexArray(draw.rectVao);
-		} else {
-			var viewport: [4]c_int = undefined;
-			c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
-			text_rendering.pipeline.bind(draw.getScissor());
+		currentFrame.guiCommands.bindVertexArray(draw.rectVao);
 
-			c.glUniform2f(text_rendering.uniforms.scene, @floatFromInt(viewport[2]), @floatFromInt(viewport[3]));
-			c.glUniform1f(text_rendering.uniforms.ratio, draw.scale);
-			c.glUniform1ui(text_rendering.uniforms.inColor, @bitCast(draw.getColor()));
-			c.glActiveTexture(c.GL_TEXTURE0);
-			c.glBindTexture(c.GL_TEXTURE_2D, text_rendering.glyphTexture[0].textureID);
-			draw.rectVao.bind();
-		}
 		const lineWraps: []f32 = main.stackAllocator.alloc(f32, self.lineBreaks.items.len - 1);
 		defer main.stackAllocator.free(lineWraps);
 		var i: usize = 0;
@@ -1239,16 +1095,6 @@ const text_rendering = struct { // MARK: text_rendering
 		advance: f32,
 	};
 	var pipeline: Pipeline = undefined;
-	var uniforms: struct {
-		textureBounds: c_int,
-		textureRect: c_int,
-		scene: c_int,
-		offset: c_int,
-		ratio: c_int,
-		fontEffects: c_int,
-		inColor: c_int,
-		fontSize: c_int,
-	} = undefined;
 
 	const CompleteUniforms = extern struct {
 		glyphData: GlypUniforms,
@@ -1289,7 +1135,6 @@ const text_rendering = struct { // MARK: text_rendering
 			"assets/cubyz/shaders/graphics/Text.vert",
 			"assets/cubyz/shaders/graphics/Text.frag",
 			"",
-			&uniforms,
 			draw.SimpleVertex2D,
 			.{
 				.bindings = &.{.sampler(0, .{.fragment = true})},
@@ -1316,32 +1161,12 @@ const text_rendering = struct { // MARK: text_rendering
 			.initFromImage(Image.emptyImage),
 		};
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			glyphTexture[0] = .{
-				.vulkanImage = vulkan.Image.init(.{textureWidth, textureHeight, 1}, .{
-					.format = c.VK_FORMAT_R8_UNORM,
-					.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-				}),
-				.textureID = undefined,
-			};
-		} else {
-			glyphTexture[0] = .initFromImage(Image.emptyImage);
-			pipeline.bind(null);
-			c.glUniform2f(uniforms.fontSize, @floatFromInt(textureWidth), @floatFromInt(textureHeight));
-			glyphTexture[0].bind();
-
-			c.glTexImage2D(c.GL_TEXTURE_2D, 0, c.GL_R8, textureWidth, textureHeight, 0, c.GL_RED, c.GL_UNSIGNED_BYTE, null);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MIN_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, c.GL_REPEAT);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, c.GL_REPEAT);
-			glyphTexture[1].bind();
-
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MIN_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, c.GL_REPEAT);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, c.GL_REPEAT);
-		}
+		glyphTexture[0] = .{
+			.vulkanImage = vulkan.Image.init(.{textureWidth, textureHeight, 1}, .{
+				.format = c.VK_FORMAT_R8_UNORM,
+				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+			}),
+		};
 	}
 
 	fn deinit() void {
@@ -1356,26 +1181,14 @@ const text_rendering = struct { // MARK: text_rendering
 
 	fn resizeTexture(newWidth: i32) void {
 		textureWidth = newWidth;
-		if (main.settings.launch_config.vulkanTestingMode) {
-			const old = glyphTexture[0];
-			glyphTexture[0].vulkanImage = vulkan.Image.init(.{textureWidth, textureHeight, 1}, .{
-				.format = c.VK_FORMAT_R8_UNORM,
-				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-			});
-			glyphTexture[0].vulkanImage.uploadImage(old.vulkanImage);
-			old.vulkanImage.deferredDeinit();
-		} else {
-			const swap = glyphTexture[1];
-			glyphTexture[1] = glyphTexture[0];
-			glyphTexture[0] = swap;
-			c.glActiveTexture(c.GL_TEXTURE0);
-			c.glBindTexture(c.GL_TEXTURE_2D, glyphTexture[0].textureID);
-			c.glTexImage2D(c.GL_TEXTURE_2D, 0, c.GL_R8, newWidth, textureHeight, 0, c.GL_RED, c.GL_UNSIGNED_BYTE, null);
-			c.glCopyImageSubData(glyphTexture[1].textureID, c.GL_TEXTURE_2D, 0, 0, 0, 0, glyphTexture[0].textureID, c.GL_TEXTURE_2D, 0, 0, 0, 0, textureOffset, textureHeight, 1);
 
-			pipeline.bind(draw.getScissor());
-			c.glUniform2f(uniforms.fontSize, @floatFromInt(textureWidth), @floatFromInt(textureHeight));
-		}
+		const old = glyphTexture[0];
+		glyphTexture[0].vulkanImage = vulkan.Image.init(.{textureWidth, textureHeight, 1}, .{
+			.format = c.VK_FORMAT_R8_UNORM,
+			.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT | c.VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+		});
+		glyphTexture[0].vulkanImage.uploadImage(old.vulkanImage);
+		old.vulkanImage.deferredDeinit();
 	}
 
 	fn uploadData(bitmap: c.FT_Bitmap) void {
@@ -1384,17 +1197,10 @@ const text_rendering = struct { // MARK: text_rendering
 		if (textureOffset + @as(i32, @intCast(bitmap.width)) > textureWidth) {
 			resizeTexture(textureWidth*2);
 		}
-		if (main.settings.launch_config.vulkanTestingMode) {
-			glyphTexture[0].vulkanImage.uploadData(buffer[0 .. pitch*bitmap.rows], .{
-				.imageOffset = .{.x = textureOffset},
-				.imageExtent = .{.width = bitmap.width, .height = bitmap.rows, .depth = 1},
-			});
-		} else {
-			c.glPixelStorei(c.GL_UNPACK_ALIGNMENT, 1);
-			c.glActiveTexture(c.GL_TEXTURE0);
-			c.glBindTexture(c.GL_TEXTURE_2D, glyphTexture[0].textureID);
-			c.glTexSubImage2D(c.GL_TEXTURE_2D, 0, textureOffset, 0, @intCast(bitmap.width), @intCast(bitmap.rows), c.GL_RED, c.GL_UNSIGNED_BYTE, buffer);
-		}
+		glyphTexture[0].vulkanImage.uploadData(buffer[0 .. pitch*bitmap.rows], .{
+			.imageOffset = .{.x = textureOffset},
+			.imageExtent = .{.width = bitmap.width, .height = bitmap.rows, .depth = 1},
+		});
 		textureOffset += @intCast(bitmap.width);
 	}
 
@@ -1441,16 +1247,8 @@ const text_rendering = struct { // MARK: text_rendering
 			glypUniforms.offset = .{@as(f32, @floatFromInt(glyph.bearing[0]))*draw.scale + x - 1, @as(f32, @floatFromInt(glyph.bearing[1]))*draw.scale + y - 1};
 		}
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.pushConstants(text_rendering.pipeline, &glypUniforms);
-			currentFrame.guiCommands.draw(4, 0);
-		} else {
-			c.glUniform1i(uniforms.fontEffects, glypUniforms.fontEffects);
-			c.glUniform4f(uniforms.textureBounds, glypUniforms.textureBounds[0], glypUniforms.textureBounds[1], glypUniforms.textureBounds[2], glypUniforms.textureBounds[3]);
-			c.glUniform2f(uniforms.offset, glypUniforms.offset[0], glypUniforms.offset[1]);
-			c.glUniform4f(uniforms.textureRect, glypUniforms.textureRect[0], glypUniforms.textureRect[1], glypUniforms.textureRect[2], glypUniforms.textureRect[3]);
-			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
-		}
+		currentFrame.guiCommands.pushConstants(text_rendering.pipeline, &glypUniforms);
+		currentFrame.guiCommands.draw(4, 0);
 	}
 
 	fn renderText(currentFrame: *vulkan.Frame, text: []const u8, x: f32, y: f32, fontSize: f32, initialFontEffect: TextBuffer.FontEffect) void {
@@ -1484,9 +1282,6 @@ pub fn deinit() void {
 }
 
 pub const VertexArray = struct { // MARK: VertexArray
-	vao: c_uint,
-	vbo: c_uint,
-	ibo: ?c_uint,
 	buffer: vulkan.Buffer,
 	indicesOffset: usize,
 	hasIndices: bool,
@@ -1499,75 +1294,20 @@ pub const VertexArray = struct { // MARK: VertexArray
 	pub fn init(T: type, data: []const T, indices_: ?[]const u32) VertexArray {
 		var result: VertexArray = undefined;
 		result.hasIndices = indices_ != null;
-		result.ibo = null;
 
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			c.glGenVertexArrays(1, &result.vao);
-			c.glBindVertexArray(result.vao);
-			c.glGenBuffers(1, &result.vbo);
-			c.glBindBuffer(c.GL_ARRAY_BUFFER, result.vbo);
-			c.glBufferData(c.GL_ARRAY_BUFFER, @intCast(data.len*@sizeOf(T)), data.ptr, c.GL_STATIC_DRAW);
-			if (indices_) |indices| {
-				std.debug.assert(indices.len != 0);
-				result.ibo = 0;
-				c.glGenBuffers(1, &result.ibo.?);
-				c.glBindBuffer(c.GL_ELEMENT_ARRAY_BUFFER, result.ibo.?);
-				c.glBufferData(c.GL_ELEMENT_ARRAY_BUFFER, @intCast(indices.len*@sizeOf(u32)), indices.ptr, c.GL_STATIC_DRAW);
-			}
-
-			const attributeDescriptions: []const c.VkVertexInputAttributeDescription = T.attributeDescriptions;
-			inline for (attributeDescriptions) |desc| {
-				std.debug.assert(desc.binding == 0);
-				c.glEnableVertexAttribArray(desc.location);
-				const glType = comptime switch (desc.format) {
-					c.VK_FORMAT_R32_SFLOAT => c.GL_FLOAT,
-					c.VK_FORMAT_R32G32_SFLOAT => c.GL_FLOAT,
-					c.VK_FORMAT_R32G32B32_SFLOAT => c.GL_FLOAT,
-					c.VK_FORMAT_R32G32B32A32_SFLOAT => c.GL_FLOAT,
-					c.VK_FORMAT_R32_UINT => c.GL_UNSIGNED_INT,
-					else => @compileError("Unrecognized format"),
-				};
-				const size = comptime switch (desc.format) {
-					c.VK_FORMAT_R32_SFLOAT => 1,
-					c.VK_FORMAT_R32G32_SFLOAT => 2,
-					c.VK_FORMAT_R32G32B32_SFLOAT => 3,
-					c.VK_FORMAT_R32G32B32A32_SFLOAT => 4,
-					c.VK_FORMAT_R32_UINT => 1,
-					else => @compileError("Unrecognized format"),
-				};
-				switch (glType) {
-					c.GL_UNSIGNED_INT => c.glVertexAttribIPointer(desc.location, size, glType, @sizeOf(T), @ptrFromInt(desc.offset)),
-					c.GL_FLOAT => c.glVertexAttribPointer(desc.location, size, glType, c.GL_FALSE, @sizeOf(T), @ptrFromInt(desc.offset)),
-					else => unreachable,
-				}
-			}
-
-			c.glBindVertexArray(0);
-		}
-
-		if (main.settings.launch_config.vulkanTestingMode) {
-			const indices = indices_ orelse &.{};
-			result.indicesOffset = std.mem.alignForward(usize, data.len*@sizeOf(T), @alignOf(u32));
-			result.buffer = .init(
-				result.indicesOffset + indices.len*@sizeOf(u32),
-				.{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | c.VK_BUFFER_USAGE_INDEX_BUFFER_BIT},
-			);
-			result.buffer.uploadData(0, std.mem.sliceAsBytes(data));
-			result.buffer.uploadData(result.indicesOffset, std.mem.sliceAsBytes(indices));
-		}
+		const indices = indices_ orelse &.{};
+		result.indicesOffset = std.mem.alignForward(usize, data.len*@sizeOf(T), @alignOf(u32));
+		result.buffer = .init(
+			result.indicesOffset + indices.len*@sizeOf(u32),
+			.{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | c.VK_BUFFER_USAGE_INDEX_BUFFER_BIT},
+		);
+		result.buffer.uploadData(0, std.mem.sliceAsBytes(data));
+		result.buffer.uploadData(result.indicesOffset, std.mem.sliceAsBytes(indices));
 		return result;
 	}
 
 	pub fn deinit(self: VertexArray) void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.buffer.deferredDeinit();
-		} else {
-			c.glDeleteVertexArrays(1, &self.vao);
-			c.glDeleteBuffers(1, &self.vbo);
-			if (self.ibo != null) {
-				c.glDeleteBuffers(1, &self.ibo.?);
-			}
-		}
+		self.buffer.deferredDeinit();
 	}
 
 	pub fn bind(self: VertexArray) void {
@@ -1576,60 +1316,29 @@ pub const VertexArray = struct { // MARK: VertexArray
 };
 
 pub const SSBO = struct { // MARK: SSBO
-	bufferID: c_uint,
 	buffer: ?vulkan.Buffer = null,
-	pub fn init() SSBO {
-		var self = SSBO{.bufferID = undefined};
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			c.glGenBuffers(1, &self.bufferID);
-		}
-		return self;
-	}
 
 	pub fn initStatic(comptime T: type, data: []const T) SSBO {
-		var self = SSBO{.bufferID = undefined};
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.buffer = .init(data.len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
-			self.buffer.?.uploadData(0, std.mem.sliceAsBytes(data));
-		} else {
-			c.glGenBuffers(1, &self.bufferID);
-			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.bufferID);
-			c.glBufferStorage(c.GL_SHADER_STORAGE_BUFFER, @intCast(data.len*@sizeOf(T)), data.ptr, 0);
-		}
+		var self = SSBO{};
+		self.buffer = .init(data.len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
+		self.buffer.?.uploadData(0, std.mem.sliceAsBytes(data));
 		return self;
 	}
 
 	pub fn initStaticSize(comptime T: type, len: usize) SSBO {
-		var self = SSBO{.bufferID = undefined};
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.buffer = .init(len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
-		} else {
-			c.glGenBuffers(1, &self.bufferID);
-			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.bufferID);
-			c.glBufferStorage(c.GL_SHADER_STORAGE_BUFFER, @intCast(len*@sizeOf(T)), null, 0);
-		}
+		var self = SSBO{};
+		self.buffer = .init(len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
 		return self;
 	}
 
 	pub fn initDynamicSize(comptime T: type, len: usize) SSBO {
-		var self = SSBO{.bufferID = undefined};
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.buffer = .init(len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
-		} else {
-			c.glGenBuffers(1, &self.bufferID);
-			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.bufferID);
-			c.glBufferData(c.GL_SHADER_STORAGE_BUFFER, @intCast(len*@sizeOf(T)), null, c.GL_DYNAMIC_DRAW);
-			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, 0);
-		}
+		var self = SSBO{};
+		self.buffer = .init(len*@sizeOf(T), .{.usage = c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT});
 		return self;
 	}
 
 	pub fn deinit(self: SSBO) void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			if (self.buffer) |buffer| buffer.deferredDeinit();
-		} else {
-			c.glDeleteBuffers(1, &self.bufferID);
-		}
+		if (self.buffer) |buffer| buffer.deferredDeinit();
 	}
 
 	pub fn bind(self: SSBO, binding: c_uint) void {
@@ -1639,21 +1348,13 @@ pub const SSBO = struct { // MARK: SSBO
 	pub fn bufferData(self: SSBO, comptime T: type, data: []const T) void {
 		if (self.buffer) |buffer| {
 			buffer.uploadData(0, std.mem.sliceAsBytes(data));
-		} else {
-			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.bufferID);
-			c.glBufferData(c.GL_SHADER_STORAGE_BUFFER, @intCast(data.len*@sizeOf(T)), data.ptr, c.GL_STATIC_DRAW);
-			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, 0);
-		}
+		} // TODO
 	}
 
 	pub fn bufferSubData(self: SSBO, comptime T: type, data: []const T) void {
 		if (self.buffer) |buffer| {
 			buffer.uploadData(0, std.mem.sliceAsBytes(data));
-		} else {
-			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.bufferID);
-			c.glBufferSubData(c.GL_SHADER_STORAGE_BUFFER, 0, @intCast(data.len*@sizeOf(T)), data.ptr);
-			c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, 0);
-		}
+		} // TODO
 	}
 };
 
@@ -1680,19 +1381,12 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 		const Self = @This();
 
 		fn createBuffer(self: *Self, size: u31) void {
-			self.ssbo = .init();
+			self.ssbo = .{};
 			const bytes = @as(u63, size)*@sizeOf(Entry);
 			self.capacity = size;
-			if (main.settings.launch_config.vulkanTestingMode) {
-				self.ssbo.buffer = .init(bytes, .{
-					.usage = @as(c.VkBufferUsageFlags, c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) | self.options.extraUsageFlags,
-				});
-			} else {
-				c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.ssbo.bufferID);
-				const flags = c.GL_MAP_WRITE_BIT | c.GL_DYNAMIC_STORAGE_BIT;
-				c.glBufferStorage(c.GL_SHADER_STORAGE_BUFFER, bytes, null, flags);
-				self.ssbo.bind(self.binding);
-			}
+			self.ssbo.buffer = .init(bytes, .{
+				.usage = @as(c.VkBufferUsageFlags, c.VK_BUFFER_USAGE_TRANSFER_DST_BIT | c.VK_BUFFER_USAGE_TRANSFER_SRC_BIT | c.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) | self.options.extraUsageFlags,
+			});
 		}
 
 		const Options = struct {
@@ -1705,13 +1399,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 			self.options = options;
 			self.createBuffer(size);
 			self.activeFreeList = 0;
-			if (main.settings.launch_config.vulkanTestingMode) {
-				self.lastFrameFreed = vulkan.gpu_garbage_collection.currentFrame;
-			} else {
-				for (&self.fences) |*fence| {
-					fence.* = c.glFenceSync(c.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-				}
-			}
+			self.lastFrameFreed = vulkan.gpu_garbage_collection.currentFrame;
 			for (&self.fencedFreeLists) |*list| {
 				list.* = .init(allocator);
 			}
@@ -1721,11 +1409,6 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 		}
 
 		pub fn deinit(self: *Self) void {
-			if (!main.settings.launch_config.vulkanTestingMode) {
-				for (self.fences) |fence| {
-					c.glDeleteSync(fence);
-				}
-			}
 			for (self.fencedFreeLists) |list| {
 				list.deinit();
 			}
@@ -1733,28 +1416,7 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 			self.freeBlocks.deinit();
 		}
 
-		pub fn beginRender(self: *Self) void {
-			if (!main.settings.launch_config.vulkanTestingMode) {
-				self.activeFreeList += 1;
-				if (self.activeFreeList == self.fences.len) self.activeFreeList = 0;
-				const endTime = main.timestamp().addDuration(.fromMilliseconds(5));
-				while (self.fencedFreeLists[self.activeFreeList].popOrNull()) |allocation| {
-					self.finalFree(allocation);
-					if (main.timestamp().durationTo(endTime).nanoseconds < 0) break; // TODO: Remove after #1434
-				}
-				_ = c.glClientWaitSync(self.fences[self.activeFreeList], 0, c.GL_TIMEOUT_IGNORED); // Make sure the render calls that accessed these parts of the buffer have finished.
-			}
-		}
-
-		pub fn endRender(self: *Self) void {
-			if (main.settings.launch_config.vulkanTestingMode) return;
-
-			c.glDeleteSync(self.fences[self.activeFreeList]);
-			self.fences[self.activeFreeList] = c.glFenceSync(c.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-		}
-
 		pub fn processFreeLists(self: *Self) void {
-			if (!main.settings.launch_config.vulkanTestingMode) return;
 			if (self.activeFreeList == vulkan.gpu_garbage_collection.currentFrame) return;
 			const endTime = main.timestamp().addDuration(.fromMilliseconds(5));
 			while (self.lastFrameFreed != vulkan.gpu_garbage_collection.currentFrame) {
@@ -1794,45 +1456,35 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 				std.log.info("Resizing internal mesh buffer from {} MiB to {} MiB", .{@as(usize, self.capacity)*@sizeOf(Entry) >> 20, (@as(usize, self.capacity)*@sizeOf(Entry) >> 20)*2});
 				const oldCapacity = self.capacity;
 				var newCapacity = self.capacity*|2;
-				if (main.settings.launch_config.vulkanTestingMode) {
-					if (@as(usize, newCapacity)*@sizeOf(Entry) >= vulkan.deviceProperties.v10.limits.maxStorageBufferRange) newCapacity -= @sizeOf(Entry);
-					if (@as(usize, newCapacity)*@sizeOf(Entry) >= vulkan.deviceProperties.v10.limits.maxStorageBufferRange) @panic("Vulkan buffer size limit reached. Please lower your render distance.");
-				} else {
-					if (@as(usize, self.capacity)*@sizeOf(Entry)*2 > 1 << 31) @panic("OpenGL 2 GiB buffer size limit reached. Please lower your render distance.");
-				}
+				if (@as(usize, newCapacity)*@sizeOf(Entry) >= vulkan.deviceProperties.v10.limits.maxStorageBufferRange) newCapacity -= @sizeOf(Entry);
+				if (@as(usize, newCapacity)*@sizeOf(Entry) >= vulkan.deviceProperties.v10.limits.maxStorageBufferRange) @panic("Vulkan buffer size limit reached. Please lower your render distance.");
 				const oldBuffer = self.ssbo;
 				defer oldBuffer.deinit();
 				self.createBuffer(newCapacity);
 				self.used += self.capacity - oldCapacity;
 				self.finalFree(.{.start = oldCapacity, .len = self.capacity - oldCapacity});
 
-				if (main.settings.launch_config.vulkanTestingMode) {
-					vulkan.upload.commandBuffer().pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
-						.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-						.srcStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | c.VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-						.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
-						.dstStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
-						.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT,
-						.buffer = oldBuffer.buffer.?.handle,
-						.offset = 0,
-						.size = c.VK_WHOLE_SIZE,
-					}}});
-					vulkan.upload.commandBuffer().copyBuffer(self.ssbo.buffer.?, 0, oldBuffer.buffer.?, 0, @as(usize, oldCapacity)*@sizeOf(Entry));
-					vulkan.upload.commandBuffer().pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
-						.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
-						.srcStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
-						.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
-						.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
-						.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT,
-						.buffer = self.ssbo.buffer.?.handle,
-						.offset = 0,
-						.size = c.VK_WHOLE_SIZE,
-					}}});
-				} else {
-					c.glBindBuffer(c.GL_COPY_READ_BUFFER, oldBuffer.bufferID);
-					c.glBindBuffer(c.GL_COPY_WRITE_BUFFER, self.ssbo.bufferID);
-					c.glCopyBufferSubData(c.GL_COPY_READ_BUFFER, c.GL_COPY_WRITE_BUFFER, 0, 0, @as(c.GLsizeiptr, oldCapacity)*@sizeOf(Entry));
-				}
+				vulkan.upload.commandBuffer().pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+					.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+					.srcStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | c.VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+					.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
+					.dstStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
+					.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT,
+					.buffer = oldBuffer.buffer.?.handle,
+					.offset = 0,
+					.size = c.VK_WHOLE_SIZE,
+				}}});
+				vulkan.upload.commandBuffer().copyBuffer(self.ssbo.buffer.?, 0, oldBuffer.buffer.?, 0, @as(usize, oldCapacity)*@sizeOf(Entry));
+				vulkan.upload.commandBuffer().pipelineBarrier(.{.bufferMemoryBarriers = &.{.{
+					.sType = c.VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2,
+					.srcStageMask = c.VK_PIPELINE_STAGE_2_COPY_BIT,
+					.srcAccessMask = c.VK_ACCESS_2_MEMORY_WRITE_BIT,
+					.dstStageMask = c.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | c.VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT,
+					.dstAccessMask = c.VK_ACCESS_2_MEMORY_READ_BIT,
+					.buffer = self.ssbo.buffer.?.handle,
+					.offset = 0,
+					.size = c.VK_WHOLE_SIZE,
+				}}});
 
 				return rawAlloc(self, size);
 			}
@@ -1873,32 +1525,17 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 				return &.{};
 			}
 			allocation.* = self.rawAlloc(@intCast(len));
-			if (main.settings.launch_config.vulkanTestingMode) {
-				std.debug.assert(self.stagingBuffer == null);
-				self.stagingBuffer = vulkan.Buffer.createStagingBuffer(len*@sizeOf(Entry), .{.alignment = @alignOf(Entry)});
-				return std.mem.bytesAsSlice(Entry, @as([]align(@alignOf(Entry)) u8, @alignCast(self.stagingBuffer.?.mapping)));
-			} else {
-				c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.ssbo.bufferID);
-				const ptr: [*]Entry = @ptrCast(@alignCast(c.glMapBufferRange(
-					c.GL_SHADER_STORAGE_BUFFER,
-					@as(c.GLintptr, allocation.start)*@sizeOf(Entry),
-					@as(c.GLsizeiptr, allocation.len)*@sizeOf(Entry),
-					c.GL_MAP_WRITE_BIT | c.GL_MAP_INVALIDATE_RANGE_BIT,
-				)));
-				return ptr[0..len];
-			}
+
+			std.debug.assert(self.stagingBuffer == null);
+			self.stagingBuffer = vulkan.Buffer.createStagingBuffer(len*@sizeOf(Entry), .{.alignment = @alignOf(Entry)});
+			return std.mem.bytesAsSlice(Entry, @as([]align(@alignOf(Entry)) u8, @alignCast(self.stagingBuffer.?.mapping)));
 		}
 
 		pub fn unmapRange(self: *Self, range: []Entry, allocation: SubAllocation) void {
 			if (range.len == 0) return;
-			if (main.settings.launch_config.vulkanTestingMode) {
-				std.debug.assert(std.meta.eql(self.stagingBuffer.?.mapping, std.mem.sliceAsBytes(range)));
-				self.ssbo.buffer.?.uploadAndDestroyStaging(self.stagingBuffer.?, @as(usize, allocation.start)*@sizeOf(Entry));
-				self.stagingBuffer = null;
-			} else {
-				c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.ssbo.bufferID);
-				std.debug.assert(c.glUnmapBuffer(c.GL_SHADER_STORAGE_BUFFER) == c.GL_TRUE);
-			}
+			std.debug.assert(std.meta.eql(self.stagingBuffer.?.mapping, std.mem.sliceAsBytes(range)));
+			self.ssbo.buffer.?.uploadAndDestroyStaging(self.stagingBuffer.?, @as(usize, allocation.start)*@sizeOf(Entry));
+			self.stagingBuffer = null;
 		}
 
 		pub fn uploadData(self: *Self, data: []const Entry, allocation: *SubAllocation) void {
@@ -1908,37 +1545,19 @@ pub fn LargeBuffer(comptime Entry: type) type { // MARK: LargerBuffer
 				return;
 			}
 			allocation.* = self.rawAlloc(@intCast(data.len));
-			if (main.settings.launch_config.vulkanTestingMode) {
-				self.ssbo.buffer.?.uploadData(@as(usize, allocation.start)*@sizeOf(Entry), std.mem.sliceAsBytes(data));
-			} else {
-				c.glBindBuffer(c.GL_SHADER_STORAGE_BUFFER, self.ssbo.bufferID);
-				const ptr: [*]Entry = @ptrCast(@alignCast(c.glMapBufferRange(
-					c.GL_SHADER_STORAGE_BUFFER,
-					@as(c.GLintptr, allocation.start)*@sizeOf(Entry),
-					@as(c.GLsizeiptr, allocation.len)*@sizeOf(Entry),
-					c.GL_MAP_WRITE_BIT | c.GL_MAP_INVALIDATE_RANGE_BIT,
-				)));
-				@memcpy(ptr, data);
-				std.debug.assert(c.glUnmapBuffer(c.GL_SHADER_STORAGE_BUFFER) == c.GL_TRUE);
-			}
+			self.ssbo.buffer.?.uploadData(@as(usize, allocation.start)*@sizeOf(Entry), std.mem.sliceAsBytes(data));
 		}
 	};
 }
 
 pub const FrameBuffer = struct { // MARK: FrameBuffer
-	frameBuffer: c_uint,
-	texture: c_uint,
 	hasDepthTexture: bool,
-	depthTexture: c_uint,
 	color: vulkan.Image,
 	depth: vulkan.Image,
 	depthLayout: c.VkImageLayout = c.VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
 
 	pub fn init(_width: u31, _height: u31, format: c.VkFormat, hasDepthTexture: bool, textureFilter: vulkan.Image.ImageOptions.Filter, textureWrap: vulkan.Image.ImageOptions.AddressMode) FrameBuffer {
 		var self: FrameBuffer = .{
-			.frameBuffer = undefined,
-			.texture = undefined,
-			.depthTexture = undefined,
 			.hasDepthTexture = hasDepthTexture,
 			.color = undefined,
 			.depth = undefined,
@@ -1946,86 +1565,30 @@ pub const FrameBuffer = struct { // MARK: FrameBuffer
 
 		const width = @max(_width, 1);
 		const height = @max(_height, 1);
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.color = .init(.{width, height, 1}, .{
-				.usage = c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
-				.format = format,
+		self.color = .init(.{width, height, 1}, .{
+			.usage = c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
+			.format = format,
+			.magFilter = textureFilter,
+			.minFilter = textureFilter,
+			.addressMode = textureWrap,
+		});
+		if (self.hasDepthTexture) {
+			self.depth = .init(.{width, height, 1}, .{
+				.usage = c.VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
+				.format = c.VK_FORMAT_D32_SFLOAT,
 				.magFilter = textureFilter,
 				.minFilter = textureFilter,
 				.addressMode = textureWrap,
+				.aspect = .{.depth = true},
 			});
-			if (self.hasDepthTexture) {
-				self.depth = .init(.{width, height, 1}, .{
-					.usage = c.VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
-					.format = c.VK_FORMAT_D32_SFLOAT,
-					.magFilter = textureFilter,
-					.minFilter = textureFilter,
-					.addressMode = textureWrap,
-					.aspect = .{.depth = true},
-				});
-			}
-		} else {
-			c.glGenFramebuffers(1, &self.frameBuffer);
-			c.glBindFramebuffer(c.GL_FRAMEBUFFER, self.frameBuffer);
-			const glFilter = switch (textureFilter) {
-				.nearest => c.GL_NEAREST,
-				.linear => c.GL_LINEAR,
-			};
-			const glWrap = switch (textureWrap) {
-				.repeat => c.GL_REPEAT,
-				.mirroredRepeat => c.GL_MIRRORED_REPEAT,
-				.clampToEdge => c.GL_CLAMP_TO_EDGE,
-				.clampToBorder => c.GL_CLAMP_TO_BORDER,
-				.mirrorClampToEdge => c.GL_MIRROR_CLAMP_TO_EDGE,
-			};
-			if (hasDepthTexture) {
-				c.glGenTextures(1, &self.depthTexture);
-				c.glBindTexture(c.GL_TEXTURE_2D, self.depthTexture);
-				c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MIN_FILTER, glFilter);
-				c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, glFilter);
-				c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, glWrap);
-				c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, glWrap);
-				c.glFramebufferTexture2D(c.GL_FRAMEBUFFER, c.GL_DEPTH_ATTACHMENT, c.GL_TEXTURE_2D, self.depthTexture, 0);
-			}
-			c.glGenTextures(1, &self.texture);
-			c.glBindTexture(c.GL_TEXTURE_2D, self.texture);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MIN_FILTER, glFilter);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, glFilter);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, glWrap);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, glWrap);
-			c.glFramebufferTexture2D(c.GL_FRAMEBUFFER, c.GL_COLOR_ATTACHMENT0, c.GL_TEXTURE_2D, self.texture, 0);
-
-			if (self.hasDepthTexture) {
-				c.glBindTexture(c.GL_TEXTURE_2D, self.depthTexture);
-				c.glTexImage2D(c.GL_TEXTURE_2D, 0, c.GL_DEPTH_COMPONENT32F, width, height, 0, c.GL_DEPTH_COMPONENT, c.GL_FLOAT, null);
-			}
-
-			const glFormat: c_int = switch (format) {
-				c.VK_FORMAT_R16G16B16A16_SFLOAT => c.GL_RGBA16F,
-				c.VK_FORMAT_R8G8B8A8_UNORM => c.GL_RGBA8,
-				c.VK_FORMAT_B10G11R11_UFLOAT_PACK32 => c.GL_R11F_G11F_B10F,
-				c.VK_FORMAT_B8G8R8A8_UNORM => c.GL_RGBA,
-				else => @panic("Unrecognized format"),
-			};
-
-			c.glBindTexture(c.GL_TEXTURE_2D, self.texture);
-			c.glTexImage2D(c.GL_TEXTURE_2D, 0, glFormat, width, height, 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, null);
 		}
 		return self;
 	}
 
 	pub fn deinit(self: *FrameBuffer) void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.color.deferredDeinit();
-			if (self.hasDepthTexture) {
-				self.depth.deferredDeinit();
-			}
-		} else {
-			c.glDeleteFramebuffers(1, &self.frameBuffer);
-			if (self.hasDepthTexture) {
-				c.glDeleteRenderbuffers(1, &self.depthTexture);
-			}
-			c.glDeleteTextures(1, &self.texture);
+		self.color.deferredDeinit();
+		if (self.hasDepthTexture) {
+			self.depth.deferredDeinit();
 		}
 	}
 
@@ -2133,16 +1696,6 @@ pub const FrameBuffer = struct { // MARK: FrameBuffer
 		c.glClear(c.GL_COLOR_BUFFER_BIT | c.GL_DEPTH_BUFFER_BIT);
 	}
 
-	pub fn validate(self: *const FrameBuffer) bool {
-		c.glBindFramebuffer(c.GL_FRAMEBUFFER, self.frameBuffer);
-		defer c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
-		if (c.glCheckFramebufferStatus(c.GL_FRAMEBUFFER) != c.GL_FRAMEBUFFER_COMPLETE) {
-			std.log.err("Frame Buffer Object error: {}", .{c.glCheckFramebufferStatus(c.GL_FRAMEBUFFER)});
-			return false;
-		}
-		return true;
-	}
-
 	const TextureBindingOptions = struct {
 		targetLayout: c.VkImageLayout = c.VK_IMAGE_LAYOUT_READ_ONLY_OPTIMAL,
 	};
@@ -2194,7 +1747,6 @@ pub const FrameBuffer = struct { // MARK: FrameBuffer
 };
 
 pub const TextureArray = struct { // MARK: TextureArray
-	textureID: c_uint,
 	vulkanImage: vulkan.Image,
 
 	const Options = struct {
@@ -2223,28 +1775,14 @@ pub const TextureArray = struct { // MARK: TextureArray
 
 		const maxLOD = if (options.mipmapping) 1 + std.math.log2_int(u31, @max(maxWidth, maxHeight)) else 1;
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.vulkanImage = vulkan.Image.init(.{maxWidth, maxHeight, 1}, .{
-				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
-				.imageViewType = c.VK_IMAGE_VIEW_TYPE_2D_ARRAY,
-				.mipLevels = maxLOD,
-				.arrayLayers = @intCast(images.len),
-				.mipmapFilter = .linear,
-				.maxAnisotropy = if (options.anisotropicFiltering <= 1) null else @floatFromInt(options.anisotropicFiltering),
-			});
-		} else {
-			c.glGenTextures(1, &self.textureID);
-			self.bind();
-			for (0..maxLOD) |i| {
-				c.glTexImage3D(c.GL_TEXTURE_2D_ARRAY, @intCast(i), c.GL_RGBA8, @max(1, maxWidth >> @intCast(i)), @max(1, maxHeight >> @intCast(i)), @intCast(images.len), 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, null);
-			}
-			c.glTexParameteri(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_MAX_LOD, maxLOD);
-			c.glTexParameteri(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_MIN_FILTER, c.GL_NEAREST_MIPMAP_LINEAR);
-			c.glTexParameteri(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_MAG_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_WRAP_S, c.GL_REPEAT);
-			c.glTexParameteri(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_WRAP_T, c.GL_REPEAT);
-			c.glTexParameterf(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_MAX_ANISOTROPY, @floatFromInt(options.anisotropicFiltering));
-		}
+		self.vulkanImage = vulkan.Image.init(.{maxWidth, maxHeight, 1}, .{
+			.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
+			.imageViewType = c.VK_IMAGE_VIEW_TYPE_2D_ARRAY,
+			.mipLevels = maxLOD,
+			.arrayLayers = @intCast(images.len),
+			.mipmapFilter = .linear,
+			.maxAnisotropy = if (options.anisotropicFiltering <= 1) null else @floatFromInt(options.anisotropicFiltering),
+		});
 
 		const arena = main.stackAllocator.createArena();
 		defer main.stackAllocator.destroyArena(arena);
@@ -2305,15 +1843,11 @@ pub const TextureArray = struct { // MARK: TextureArray
 				const lod: u5 = @intCast(lodBuffer.len - 1 - _lod);
 				const curWidth = @max(1, maxWidth >> lod);
 				const curHeight = @max(1, maxHeight >> lod);
-				if (main.settings.launch_config.vulkanTestingMode) {
-					self.vulkanImage.uploadData(std.mem.sliceAsBytes(lodBuffer[lod]), .{
-						.imageExtent = .{.width = curWidth, .height = curHeight, .depth = 1},
-						.arrayLayer = @intCast(i),
-						.mipLevel = lod,
-					});
-				} else {
-					c.glTexSubImage3D(c.GL_TEXTURE_2D_ARRAY, lod, 0, 0, @intCast(i), curWidth, curHeight, 1, c.GL_RGBA, c.GL_UNSIGNED_BYTE, lodBuffer[lod].ptr);
-				}
+				self.vulkanImage.uploadData(std.mem.sliceAsBytes(lodBuffer[lod]), .{
+					.imageExtent = .{.width = curWidth, .height = curHeight, .depth = 1},
+					.arrayLayer = @intCast(i),
+					.mipLevel = lod,
+				});
 			}
 		}
 
@@ -2321,11 +1855,7 @@ pub const TextureArray = struct { // MARK: TextureArray
 	}
 
 	pub fn deinit(self: TextureArray) void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.vulkanImage.deferredDeinit();
-		} else {
-			c.glDeleteTextures(1, &self.textureID);
-		}
+		self.vulkanImage.deferredDeinit();
 	}
 
 	pub fn bind(self: TextureArray) void {
@@ -2369,27 +1899,15 @@ pub const TextureArray = struct { // MARK: TextureArray
 };
 
 pub const Texture = struct { // MARK: Texture
-	textureID: c_uint,
 	vulkanImage: vulkan.Image,
 
 	pub fn initFromImage(image: Image) Texture {
 		var self: Texture = undefined;
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.vulkanImage = vulkan.Image.init(.{image.width, image.height, 1}, .{
-				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
-			});
-			self.vulkanImage.uploadData(std.mem.sliceAsBytes(image.imageData), .{.imageExtent = .{.width = image.width, .height = image.height, .depth = 1}});
-		} else {
-			c.glGenTextures(1, &self.textureID);
-			self.bind();
-
-			c.glTexImage2D(c.GL_TEXTURE_2D, 0, c.GL_RGBA8, image.width, image.height, 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, image.imageData.ptr);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MIN_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, c.GL_REPEAT);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, c.GL_REPEAT);
-		}
+		self.vulkanImage = vulkan.Image.init(.{image.width, image.height, 1}, .{
+			.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
+		});
+		self.vulkanImage.uploadData(std.mem.sliceAsBytes(image.imageData), .{.imageExtent = .{.width = image.width, .height = image.height, .depth = 1}});
 		return self;
 	}
 
@@ -2407,27 +1925,12 @@ pub const Texture = struct { // MARK: Texture
 
 		const maxLod = std.math.log2_int(u31, largestSize);
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.vulkanImage = .init(.{largestSize, largestSize, 1}, .{
-				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
-				.mipLevels = 1 + std.math.log2_int(u31, largestSize),
-				.mipmapFilter = .linear,
-				.mipLodBias = lodBias,
-			});
-		} else {
-			c.glGenTextures(1, &self.textureID);
-			self.bind();
-			var curSize: u31 = largestSize;
-			while (curSize != 0) : (curSize /= 2) {
-				c.glTexImage2D(c.GL_TEXTURE_2D, maxLod - std.math.log2_int(u31, curSize), c.GL_RGBA8, curSize, curSize, 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, null);
-			}
-			c.glTexParameteri(c.GL_TEXTURE_2D_ARRAY, c.GL_TEXTURE_MAX_LOD, maxLod);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MIN_FILTER, c.GL_NEAREST_MIPMAP_LINEAR);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, c.GL_REPEAT);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, c.GL_REPEAT);
-			c.glTexParameterf(c.GL_TEXTURE_2D, c.GL_TEXTURE_LOD_BIAS, lodBias);
-		}
+		self.vulkanImage = .init(.{largestSize, largestSize, 1}, .{
+			.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
+			.mipLevels = 1 + std.math.log2_int(u31, largestSize),
+			.mipmapFilter = .linear,
+			.mipLodBias = lodBias,
+		});
 
 		var curSize: u31 = largestSize;
 		while (curSize != 0) : (curSize /= 2) {
@@ -2438,22 +1941,14 @@ pub const Texture = struct { // MARK: Texture
 				break :blk Image.defaultImage;
 			};
 			defer image.deinit(main.stackAllocator);
-			if (main.settings.launch_config.vulkanTestingMode) {
-				self.vulkanImage.uploadData(std.mem.sliceAsBytes(image.imageData), .{.imageExtent = .{.width = image.width, .height = image.height, .depth = 1}, .mipLevel = maxLod - std.math.log2_int(u31, curSize)});
-			} else {
-				c.glTexSubImage2D(c.GL_TEXTURE_2D, maxLod - std.math.log2_int(u31, curSize), 0, 0, curSize, curSize, c.GL_RGBA, c.GL_UNSIGNED_BYTE, image.imageData.ptr);
-			}
+			self.vulkanImage.uploadData(std.mem.sliceAsBytes(image.imageData), .{.imageExtent = .{.width = image.width, .height = image.height, .depth = 1}, .mipLevel = maxLod - std.math.log2_int(u31, curSize)});
 		}
 
 		return self;
 	}
 
 	pub fn deinit(self: Texture) void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.vulkanImage.deferredDeinit();
-		} else {
-			c.glDeleteTextures(1, &self.textureID);
-		}
+		self.vulkanImage.deferredDeinit();
 	}
 
 	pub fn bindTo(self: Texture, binding: u5) void {
@@ -2470,61 +1965,30 @@ pub const Texture = struct { // MARK: Texture
 	}
 
 	pub fn size(self: Texture) Vec2i {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			return .{self.vulkanImage.size[0], self.vulkanImage.size[1]};
-		}
-		self.bind();
-		var result: [2]i32 = undefined;
-		c.glGetTexLevelParameteriv(c.GL_TEXTURE_2D, 0, c.GL_TEXTURE_WIDTH, &result[0]);
-		c.glGetTexLevelParameteriv(c.GL_TEXTURE_2D, 0, c.GL_TEXTURE_HEIGHT, &result[1]);
-		return result;
+		return .{self.vulkanImage.size[0], self.vulkanImage.size[1]};
 	}
 };
 
 pub const CubeMapTexture = struct { // MARK: CubeMapTexture
-	textureID: c_uint,
 	vulkanImage: vulkan.Image,
 
 	pub fn init(width: u31, height: u31) CubeMapTexture {
 		var self: CubeMapTexture = undefined;
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.vulkanImage = .init(.{width, height, 1}, .{
-				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
-				.imageViewType = c.VK_IMAGE_VIEW_TYPE_CUBE,
-				.arrayLayers = 6,
-				.magFilter = .linear,
-				.minFilter = .linear,
-				.addressMode = .clampToEdge,
-			});
-		} else {
-			c.glGenTextures(1, &self.textureID);
-			self.bind();
-
-			c.glTexImage2D(c.GL_TEXTURE_CUBE_MAP_POSITIVE_X, 0, c.GL_RGBA8, width, height, 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, null);
-			c.glTexImage2D(c.GL_TEXTURE_CUBE_MAP_NEGATIVE_X, 0, c.GL_RGBA8, width, height, 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, null);
-			c.glTexImage2D(c.GL_TEXTURE_CUBE_MAP_POSITIVE_Y, 0, c.GL_RGBA8, width, height, 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, null);
-			c.glTexImage2D(c.GL_TEXTURE_CUBE_MAP_NEGATIVE_Y, 0, c.GL_RGBA8, width, height, 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, null);
-			c.glTexImage2D(c.GL_TEXTURE_CUBE_MAP_POSITIVE_Z, 0, c.GL_RGBA8, width, height, 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, null);
-			c.glTexImage2D(c.GL_TEXTURE_CUBE_MAP_NEGATIVE_Z, 0, c.GL_RGBA8, width, height, 0, c.GL_RGBA, c.GL_UNSIGNED_BYTE, null);
-			c.glTexParameteri(c.GL_TEXTURE_CUBE_MAP, c.GL_TEXTURE_MIN_FILTER, c.GL_LINEAR);
-			c.glTexParameteri(c.GL_TEXTURE_CUBE_MAP, c.GL_TEXTURE_MAG_FILTER, c.GL_LINEAR);
-			c.glTexParameteri(c.GL_TEXTURE_CUBE_MAP, c.GL_TEXTURE_WRAP_S, c.GL_CLAMP_TO_EDGE);
-			c.glTexParameteri(c.GL_TEXTURE_CUBE_MAP, c.GL_TEXTURE_WRAP_T, c.GL_CLAMP_TO_EDGE);
-			c.glTexParameteri(c.GL_TEXTURE_CUBE_MAP, c.GL_TEXTURE_WRAP_R, c.GL_CLAMP_TO_EDGE);
-			c.glTexParameteri(c.GL_TEXTURE_CUBE_MAP, c.GL_TEXTURE_BASE_LEVEL, 0);
-			c.glTexParameteri(c.GL_TEXTURE_CUBE_MAP, c.GL_TEXTURE_MAX_LEVEL, 0);
-		}
+		self.vulkanImage = .init(.{width, height, 1}, .{
+			.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
+			.imageViewType = c.VK_IMAGE_VIEW_TYPE_CUBE,
+			.arrayLayers = 6,
+			.magFilter = .linear,
+			.minFilter = .linear,
+			.addressMode = .clampToEdge,
+		});
 
 		return self;
 	}
 
 	pub fn deinit(self: CubeMapTexture) void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.vulkanImage.deferredDeinit();
-		} else {
-			c.glDeleteTextures(1, &self.textureID);
-		}
+		self.vulkanImage.deferredDeinit();
 	}
 
 	pub fn bindTo(self: CubeMapTexture, binding: u5) void {
@@ -2682,42 +2146,21 @@ pub const frame_uniforms = struct { // MARK: frame_uniforms
 		playerPositionFraction: [3]f32 align(16),
 	};
 
-	var buffers: [3]c_uint = undefined;
 	var vulkanBuffers: [3]vulkan.Buffer = undefined;
-	var fences: [3]c.GLsync = undefined;
 	var currentFrame: usize = 0;
 	var currentData: Data = undefined;
 
 	fn init() void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			for (&vulkanBuffers) |*buf| {
-				buf.* = .init(@sizeOf(Data), .{
-					.usage = c.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | c.VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-				});
-			}
-		} else {
-			c.glGenBuffers(buffers.len, &buffers);
-			for (buffers) |buffer| {
-				c.glBindBuffer(c.GL_UNIFORM_BUFFER, buffer);
-				c.glBufferStorage(c.GL_UNIFORM_BUFFER, @sizeOf(Data), null, c.GL_DYNAMIC_STORAGE_BIT);
-			}
-			for (&fences) |*fence| {
-				fence.* = c.glFenceSync(c.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-			}
-			c.glBindBuffer(c.GL_UNIFORM_BUFFER, 0);
+		for (&vulkanBuffers) |*buf| {
+			buf.* = .init(@sizeOf(Data), .{
+				.usage = c.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | c.VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+			});
 		}
 	}
 
 	fn deinit() void {
-		if (main.settings.launch_config.vulkanTestingMode) {
-			for (vulkanBuffers) |buf| {
-				buf.deferredDeinit();
-			}
-		} else {
-			c.glDeleteBuffers(buffers.len, &buffers);
-			for (fences) |fence| {
-				c.glDeleteSync(fence);
-			}
+		for (vulkanBuffers) |buf| {
+			buf.deferredDeinit();
 		}
 	}
 
@@ -2728,19 +2171,8 @@ pub const frame_uniforms = struct { // MARK: frame_uniforms
 	pub fn uploadNewFrame(data: Data) void {
 		currentData = data;
 		currentData.projectionAndViewMatrix = Mat4f.fromGl(currentData.projectionMatrix).mul(.fromGl(currentData.viewMatrix)).toGl();
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame = (currentFrame + 1)%buffers.len;
-			vulkanBuffers[currentFrame].uploadData(0, std.mem.asBytes(&currentData));
-		} else {
-			c.glDeleteSync(fences[currentFrame]);
-			fences[currentFrame] = c.glFenceSync(c.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-			currentFrame = (currentFrame + 1)%buffers.len;
-			_ = c.glClientWaitSync(fences[currentFrame], 0, c.GL_TIMEOUT_IGNORED); // Make sure the render calls that accessed these parts of the buffer have finished.
-			c.glBindBuffer(c.GL_UNIFORM_BUFFER, buffers[currentFrame]);
-			c.glBufferSubData(c.GL_UNIFORM_BUFFER, 0, @sizeOf(Data), &currentData);
-			c.glBindBuffer(c.GL_UNIFORM_BUFFER, 0);
-			c.glBindBufferBase(c.GL_UNIFORM_BUFFER, 0, buffers[currentFrame]);
-		}
+		currentFrame = (currentFrame + 1)%vulkanBuffers.len;
+		vulkanBuffers[currentFrame].uploadData(0, std.mem.asBytes(&currentData));
 	}
 
 	const binding = 31; // maxPushDescriptors is at least 32 for all devices that support it
@@ -2759,45 +2191,25 @@ pub const frame_uniforms = struct { // MARK: frame_uniforms
 	};
 
 	pub const StaticUbo = struct {
-		id: c_uint,
 		vulkanBuffer: vulkan.Buffer,
 
 		pub fn init(data: Data) StaticUbo {
 			var self: StaticUbo = undefined;
-			if (main.settings.launch_config.vulkanTestingMode) {
-				self.vulkanBuffer = .init(@sizeOf(Data), .{
-					.usage = c.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | c.VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-				});
-				self.vulkanBuffer.uploadData(0, std.mem.asBytes(&data));
-			} else {
-				c.glGenBuffers(1, &self.id);
-				c.glBindBuffer(c.GL_UNIFORM_BUFFER, self.id);
-				c.glBufferData(c.GL_UNIFORM_BUFFER, @sizeOf(Data), &data, c.GL_STATIC_DRAW);
-				c.glBindBuffer(c.GL_UNIFORM_BUFFER, 0);
-			}
+			self.vulkanBuffer = .init(@sizeOf(Data), .{
+				.usage = c.VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | c.VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+			});
+			self.vulkanBuffer.uploadData(0, std.mem.asBytes(&data));
 			return self;
 		}
 
 		pub fn deinit(self: StaticUbo) void {
-			if (main.settings.launch_config.vulkanTestingMode) {
-				self.vulkanBuffer.deferredDeinit();
-			} else {
-				c.glDeleteBuffers(1, &self.id);
-			}
-		}
-
-		pub fn bind(self: StaticUbo) void {
-			c.glBindBufferBase(c.GL_UNIFORM_BUFFER, 0, self.id);
+			self.vulkanBuffer.deferredDeinit();
 		}
 
 		pub fn bindToPipeline(self: StaticUbo, buf: CommandBuffer, pipeline: Pipeline) void {
 			buf.bindDescriptors(pipeline, &.{
 				.{.ubo = .{.binding = binding, .buffer = self.vulkanBuffer}},
 			});
-		}
-
-		pub fn unbind(_: StaticUbo) void {
-			c.glBindBufferBase(c.GL_UNIFORM_BUFFER, 0, buffers[currentFrame]); // Bind the current frame default instead
 		}
 	};
 };

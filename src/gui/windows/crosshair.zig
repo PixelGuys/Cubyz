@@ -23,14 +23,6 @@ pub var window = GuiWindow{
 
 var texture: Texture = undefined;
 var pipeline: graphics.Pipeline = undefined;
-var uniforms: struct {
-	screen: c_int,
-	start: c_int,
-	size: c_int,
-	color: c_int,
-	uvOffset: c_int,
-	uvDim: c_int,
-} = undefined;
 const Uniforms = extern struct {
 	start: [2]f32 align(8),
 	size: [2]f32 align(8),
@@ -45,7 +37,6 @@ pub fn init() void {
 		"assets/cubyz/shaders/graphics/Image.vert",
 		"assets/cubyz/shaders/graphics/Image.frag",
 		"",
-		&uniforms,
 		graphics.draw.SimpleVertex2D,
 		.{
 			.bindings = &.{.sampler(0, .{.fragment = true})},
@@ -72,15 +63,9 @@ pub fn deinit() void {
 }
 
 pub fn render(currentFrame: *graphics.vulkan.Frame) void {
-	if (main.settings.launch_config.vulkanTestingMode) {
-		currentFrame.guiCommands.bindPipeline(currentFrame, pipeline, graphics.draw.getScissor());
-		currentFrame.guiCommands.bindDescriptors(pipeline, &.{
-			.{.image = .{.binding = 0, .image = texture.vulkanImage}},
-		});
-		graphics.draw.customShadedImage(currentFrame, @as(Uniforms, undefined), pipeline, .{0, 0}, .{size, size});
-	} else {
-		texture.bindTo(0);
-		pipeline.bind(graphics.draw.getScissor());
-		graphics.draw.customShadedImageOpenGl(&uniforms, .{0, 0}, .{size, size});
-	}
+	currentFrame.guiCommands.bindPipeline(currentFrame, pipeline, graphics.draw.getScissor());
+	currentFrame.guiCommands.bindDescriptors(pipeline, &.{
+		.{.image = .{.binding = 0, .image = texture.vulkanImage}},
+	});
+	graphics.draw.customShadedImage(currentFrame, @as(Uniforms, undefined), pipeline, .{0, 0}, .{size, size});
 }
