@@ -20,15 +20,6 @@ struct Fog {
 	float fogHigher;
 };
 
-#ifdef OPEN_GL
-
-layout(location = 0) uniform vec3 ambientLight;
-
-#ifdef ENTITY
-layout(location = 14) uniform mat4 modelMatrix;
-#endif
-
-#else
 layout(push_constant, std430) uniform _ {
 	vec3 ambientLight;
 	float contrast;
@@ -38,7 +29,6 @@ layout(push_constant, std430) uniform _ {
 	float zNear;
 	float zFar;
 };
-#endif
 
 struct FaceData {
 	int encodedPositionAndLightIndex;
