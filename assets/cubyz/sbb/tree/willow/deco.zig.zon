@@ -1,0 +1,8 @@
+.{
+	.blueprints = .{
+		.{.id = null},
+		.{.id = "cubyz:deco/bolete_side", .chance = 0.04},
+		.{.id = "cubyz:deco/toadstool_side", .chance = 0.03},
+		.{.id = "cubyz:deco/ivy_side_2", .chance = 0.03},
+	},
+}

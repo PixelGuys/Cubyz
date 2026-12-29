@@ -1,0 +1,14 @@
+.{
+	.blueprints = .{
+		.{.id = "cubyz:tree/willow/vine/0"},
+		.{.id = "cubyz:tree/willow/vine/1"},
+		.{.id = "cubyz:tree/willow/vine/2"},
+		.{.id = "cubyz:tree/willow/vine/3"},
+		.{.id = "cubyz:tree/willow/vine/4"},
+		.{.id = "cubyz:tree/willow/vine/5"},
+		.{.id = "cubyz:tree/willow/vine/6"},
+		.{.id = "cubyz:tree/willow/vine/7"},
+		.{.id = "cubyz:tree/willow/vine/8"},
+		.{.id = "cubyz:tree/willow/vine/9"},
+	},
+}
