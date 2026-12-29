@@ -148,6 +148,8 @@ pub fn deinitWindowList() void {
 }
 
 pub fn init() void { // MARK: init()
+	hideGui = false;
+	reorderWindows = false;
 	inline for (@typeInfo(windowlist).@"struct".decl_names) |decl| {
 		const windowStruct = @field(windowlist, decl);
 		if (@hasDecl(windowStruct, "init")) {
@@ -171,6 +173,10 @@ pub fn init() void { // MARK: init()
 pub fn deinit() void {
 	save();
 	gamepad_cursor.deinit();
+	selectedWindow = null;
+	modalWindow = null;
+	setSelectedTextInput(null);
+	hoveredItemSlot = null;
 	for (openWindows.items) |window| {
 		window.onCloseFn();
 	}
@@ -191,6 +197,8 @@ pub fn deinit() void {
 			WindowStruct.deinit();
 		}
 	}
+	// Commands queued by the previous world or its close callbacks are no longer valid.
+	while (gui_command_queue.commands.popFront() != null) {}
 }
 
 pub fn save() void { // MARK: save()

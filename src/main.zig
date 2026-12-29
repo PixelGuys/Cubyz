@@ -89,6 +89,7 @@ pub const std_options: std.Options = .{ // MARK: std_options
 
 // MARK: Callbacks
 fn escape(mods: window.Key.Modifiers) void {
+	if (gui.isWindowOpen("connecting")) return gui.windowlist.connecting.cancel();
 	if (gui.selectedTextInput != null) gui.setSelectedTextInput(null);
 	inventory(mods);
 }
@@ -490,12 +491,13 @@ pub fn clientMain() void { // MARK: clientMain()
 		window.handleEvents(deltaTime);
 
 		if (shouldExitToMenu.load(.monotonic)) {
-			shouldExitToMenu.store(false, .monotonic);
 			window.setMouseGrabbed(false);
 			if (game.world) |world| {
 				world.deinit();
 				game.world = null;
 			}
+			// Disconnecting the outgoing world can request the same transition.
+			shouldExitToMenu.store(false, .monotonic);
 			gui.openWindow("main");
 			audio.setMusic("cubyz:totaldemented/cubyz_remastered");
 		}

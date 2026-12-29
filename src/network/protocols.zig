@@ -46,7 +46,7 @@ pub fn init() void { // MARK: init()
 }
 
 pub fn onReceive(conn: *Connection, protocolIndex: u8, data: []const u8) !void { // MARK: onReceive()
-	if (conn.handShakeState.raw != .complete and protocolIndex != handshake.id) return error.HandshakeIncomplete;
+	if (conn.handShakeState.load(.acquire) != .complete and protocolIndex != handshake.id) return error.HandshakeIncomplete;
 	const protocolReceive = blk: {
 		if (conn.isServerSide()) break :blk serverReceiveList[protocolIndex] orelse return error.Invalid;
 		break :blk clientReceiveList[protocolIndex] orelse return error.Invalid;
@@ -75,11 +75,11 @@ pub const reload = struct { // MARK: reload
 		conn.send(.lossy, id, writer.data.items);
 		conn.send(.slow, id, writer.data.items);
 	}
-	pub fn informServerOfRestart(conn: *Connection) void {
+	fn informServerOfRestart(conn: *Connection, restartCounter: u32) void {
 		var writer = utils.BinaryWriter.init(main.stackAllocator);
 		defer writer.deinit();
 
-		writer.writeInt(u32, conn.restartCounter);
+		writer.writeInt(u32, restartCounter);
 		conn.send(.secure, id, writer.data.items);
 		conn.send(.lossy, id, writer.data.items);
 		conn.send(.slow, id, writer.data.items);
@@ -89,7 +89,7 @@ pub const reload = struct { // MARK: reload
 pub const handshake = struct { // MARK: handshake
 	pub const id: u8 = 1;
 	var assetsLoadedCondition: std.Io.Condition = .init;
-	var hasFinishedLoadingAssets: bool = false;
+	var pendingClient: ?*Connection = null;
 	var handshakeZon: ZonElement = undefined;
 
 	pub fn clientReceive(conn: *Connection, reader: *utils.BinaryReader) !void {
@@ -123,16 +123,22 @@ pub const handshake = struct { // MARK: handshake
 					try utils.compression.unpack(dir, reader.remaining);
 				},
 				.serverData => {
+					conn.mutex.lock();
+					defer conn.mutex.unlock();
+					if (conn.connectionState.load(.monotonic) == .disconnected) return;
 					handshakeZon = ZonElement.parseFromString(main.stackAllocator, null, reader.remaining);
 					defer handshakeZon.deinit(main.stackAllocator);
+					pendingClient = conn;
+					defer pendingClient = null;
 					conn.handShakeState.store(.complete, .monotonic);
-					conn.handShakeWaiting.broadcast(main.io); // Notify the waiting client thread.
-					conn.mutex.lock();
-					while (!hasFinishedLoadingAssets) {
-						assetsLoadedCondition.waitUncancelable(main.io, &conn.mutex.super);
+					conn.handShakeWaiting.broadcast(main.io);
+					// Keep the parsed data alive until the main thread has finished using it.
+					// Cancellation before the client picks it up may only notify handShakeWaiting.
+					while (pendingClient == conn) {
+						if (conn.connectionState.load(.monotonic) == .disconnected) return error.DisconnectedByServer;
+						assetsLoadedCondition.waitTimeout(main.io, &conn.mutex.super, .{.duration = .{.raw = .fromMilliseconds(16), .clock = .awake}}) catch continue;
 					}
-					conn.mutex.unlock();
-					hasFinishedLoadingAssets = false;
+					if (conn.handShakeState.load(.monotonic) != .complete) return error.AssetLoadFailed;
 				},
 				.start, .complete => {},
 			}
@@ -243,9 +249,11 @@ pub const handshake = struct { // MARK: handshake
 		conn.send(.secure, id, outData);
 	}
 
-	pub fn clientSide(conn: *Connection, name: []const u8) !ZonElement {
+	pub fn clientSide(conn: *Connection, name: []const u8, expectedRestartCounter: u32) !ZonElement {
 		switch (conn.handShakeState.load(.monotonic)) {
 			.start => {
+				// A restarted server cannot resume an unverified handshake on this connection.
+				if (expectedRestartCounter != 0) return error.ServerRestartedDuringVerification;
 				const zonObject = ZonElement.initObject(main.stackAllocator);
 				defer zonObject.deinit(main.stackAllocator);
 
@@ -254,7 +262,7 @@ pub const handshake = struct { // MARK: handshake
 				if (main.network.authentication.key_collection.initialized) {
 					zonObject.put("keys", main.network.authentication.key_collection.getPublicKeys(main.stackAllocator));
 				}
-				try conn.secureChannel.startTlsHandshake();
+				try conn.secureChannel.startTlsHandshake(conn);
 				conn.secureChannel.finishedCollectingClientVerificationData = true;
 
 				const prefix: [1]u8 = .{@backingInt(Connection.HandShakeState.userData)};
@@ -264,35 +272,35 @@ pub const handshake = struct { // MARK: handshake
 				conn.send(.secure, id, data);
 			},
 			.reload => {
+				// Acknowledge the same generation on every channel before sending
+				// the handshake, including when the initial join is retried.
+				reload.informServerOfRestart(conn, expectedRestartCounter);
 				conn.send(.secure, id, &.{@backingInt(Connection.HandShakeState.reload)});
 			},
 			else => unreachable,
 		}
 
-		while (true) {
-			conn.mutex.lock();
-			defer conn.mutex.unlock();
-			const expectedRestartCounter = conn.restartCounter;
-			while (true) {
-				try main.io.checkCancel();
-				conn.handShakeWaiting.waitTimeout(main.io, &conn.mutex.super, .{.duration = .{.raw = .fromMilliseconds(16), .clock = .awake}}) catch {
-					main.heap.garbage_collection.syncPoint();
-					continue;
-				};
-				break;
-			}
+		conn.mutex.lock();
+		defer conn.mutex.unlock();
+		while (pendingClient != conn) {
 			if (conn.restartCounter != expectedRestartCounter) return error.RestartAgain;
 			if (conn.connectionState.load(.monotonic) == .disconnected) return error.DisconnectedByServer;
-			if (conn.connectionState.load(.monotonic) != .connected) continue;
-			break;
+			try main.io.checkCancel();
+			conn.handShakeWaiting.waitTimeout(main.io, &conn.mutex.super, .{.duration = .{.raw = .fromMilliseconds(16), .clock = .awake}}) catch |err| switch (err) {
+				error.Timeout => main.heap.garbage_collection.syncPoint(),
+				error.Canceled => return err,
+			};
 		}
-
 		return handshakeZon;
 	}
 
-	pub fn signalLoadedAssets() void {
-		main.network.protocols.handshake.hasFinishedLoadingAssets = true;
-		main.network.protocols.handshake.assetsLoadedCondition.signal(main.io);
+	pub fn signalLoadedAssets(conn: *Connection, success: bool) void {
+		conn.mutex.lock();
+		defer conn.mutex.unlock();
+		std.debug.assert(pendingClient == conn);
+		if (!success) conn.handShakeState.store(.serverData, .monotonic);
+		pendingClient = null;
+		assetsLoadedCondition.signal(main.io);
 	}
 };
 
@@ -1041,17 +1049,5 @@ pub const block_entity_update = struct { // MARK: block_entity_update
 		for (users) |user| {
 			block_update.send(user.conn, &.{.{.pos = pos, .newBlock = block, .blockEntityData = writer.data.items}});
 		}
-	}
-
-	pub fn sendServerDataUpdateToClients(pos: Vec3i) void {
-		const simChunk = main.server.world.?.getSimulationChunkAndIncreaseRefCount(pos[0], pos[1], pos[2]) orelse return;
-		defer simChunk.decreaseRefCount();
-		const ch = simChunk.chunk.load(.monotonic) orelse return;
-		ch.mutex.lock();
-		defer ch.mutex.unlock();
-		const block = ch.getBlock(pos[0] - ch.super.pos.wx, pos[1] - ch.super.pos.wy, pos[2] - ch.super.pos.wz);
-		const blockEntity = block.blockEntity() orelse return;
-
-		sendServerDataUpdateToClientsInternal(pos, &ch.super, block, blockEntity);
 	}
 };

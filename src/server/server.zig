@@ -166,6 +166,7 @@ pub const User = struct { // MARK: User
 		// reset
 		self.* = .{
 			.conn = self.conn,
+			.isLocal = self.isLocal,
 			.name = self.name,
 			.newKeyString = self.newKeyString,
 			.playerIndex = self.playerIndex,
@@ -182,19 +183,39 @@ pub const User = struct { // MARK: User
 		if (self.newKeyString) |str| main.globalAllocator.free(str);
 		main.globalAllocator.destroy(self);
 	}
-	pub fn deferredPauseAndDeinit(self: *User) void {
-		self.conn.disconnect();
-		if (self.inventory != null) {
-			world.?.savePlayer(self) catch |err| {
-				std.log.err("Failed to save player: {s}", .{@errorName(err)});
-				return;
-			};
-		}
-
-		main.heap.garbage_collection.deferredFree(.{.ptr = self, .freeFunction = main.meta.castFunctionSelfToAnyopaque(privateDeinit)});
-		main.heap.garbage_collection.deferredFree(.{.ptr = self, .freeFunction = main.meta.castFunctionSelfToAnyopaque(pause)});
+	fn saveBeforeLeaving(self: *User) void {
+		if (self.inventory == null) return;
+		world.?.savePlayer(self) catch |err| {
+			std.log.err("Failed to save player {s}: {s}", .{self.name, @errorName(err)});
+		};
 	}
+
+	fn deferredPauseAndDeinit(self: *User) void {
+		self.conn.disconnect();
+		// A reconnect can load this record before the next GC cycle.
+		self.saveBeforeLeaving();
+		retiredUsers.append(main.globalAllocator, self);
+		main.heap.garbage_collection.deferredFree(.{.ptr = self, .freeFunction = main.meta.castFunctionSelfToAnyopaque(finishDisconnect)});
+	}
+
+	fn finishDisconnect(self: *User) void {
+		// GC callbacks run on the thread that queued them. Shutdown may have
+		// already released this user's world resources while workers were paused.
+		for (retiredUsers.items, 0..) |user, i| {
+			if (user != self) continue;
+			_ = retiredUsers.swapRemove(i);
+			self.releaseWorldResources();
+			break;
+		}
+		self.privateDeinit();
+	}
+
 	pub fn pause(self: *User) void {
+		self.saveBeforeLeaving();
+		self.releaseWorldResources();
+	}
+
+	fn releaseWorldResources(self: *User) void {
 		self.state = switch (self.state) {
 			.awaitingKeyVerification => .awaitingKeyVerification,
 			.connectedVerified => .awaitingReloadVerified,
@@ -208,11 +229,6 @@ pub const User = struct { // MARK: User
 		self.inventoryClientToServerIdMap.deinit();
 
 		if (self.inventory != null) {
-			world.?.savePlayer(self) catch |err| {
-				std.log.err("Failed to save player: {s}", .{@errorName(err)});
-				return;
-			};
-
 			main.items.Inventory.server.destroyExternallyManagedInventory(self.inventory.?);
 			main.items.Inventory.server.destroyExternallyManagedInventory(self.handInventory.?);
 		}
@@ -575,64 +591,49 @@ const updateTime: std.Io.Duration = .fromNanoseconds(1000000000/20);
 pub var world: ?*ServerWorld = null;
 var userMutex: main.utils.Mutex = .{};
 var users: main.ListManaged(*User) = undefined;
+// Server thread only. The owning GC callback frees the User itself.
+var retiredUsers: main.List(*User) = .empty;
 var userDeinitList: main.utils.ConcurrentQueue(*User) = undefined;
 var userConnectList: main.utils.ConcurrentQueue(*User) = undefined;
 
 pub var connectionManager: *ConnectionManager = undefined;
 
 pub var running: std.atomic.Value(bool) = .init(false);
-var restart: bool = true;
+var restart: bool = false;
+var joining: std.atomic.Value(bool) = .init(false);
+var startupDone: std.atomic.Value(bool) = .init(false);
+var startupError: ?anyerror = null;
 
 var lastTime: std.Io.Timestamp = undefined;
 
 var thread: ?std.Thread = null;
 
-fn init(name: []const u8, singlePlayerPort: ?u16, mode: ServerWorld.Mode) void { // MARK: init()
+fn init() void {
 	main.heap.allocators.createWorldArena();
 	std.debug.assert(world == null); // There can only be one world.
 	command.init();
 	users = .init(main.globalAllocator);
-	lastTime = main.timestamp();
 
 	main.systems.server.init();
 	main.entity.server.init();
 	main.items.Inventory.server.init();
 	main.sync.server.init();
-
-	world = ServerWorld.init(name, mode) catch |err| {
-		std.log.err("Failed to create world: {s}", .{@errorName(err)});
-		@panic("Can't create world.");
-	};
-
-	world.?.generate() catch |err| {
-		std.log.err("Failed to generate world: {s}", .{@errorName(err)});
-		@panic("Can't generate world.");
-	};
-
-	connectionManager.@"continue"() catch |err| {
-		std.log.err("Couldn't create thread: {s}", .{@errorName(err)});
-		@panic("Could not open Server.");
-	};
-	if (singlePlayerPort) |port| blk: {
-		const ipString = main.stackAllocator.print("127.0.0.1:{}", .{port});
-		defer main.stackAllocator.free(ipString);
-		const user = User.init(connectionManager, ipString) catch |err| {
-			std.log.err("Cannot create singleplayer user {s}", .{@errorName(err)});
-			break :blk;
-		};
-		user.isLocal = true;
-	}
 }
 
-fn deinit() void {
+fn deinit(managerReady: bool, save: bool) void {
 	main.threadPool.pause();
 	defer main.threadPool.@"continue"();
 
-	connectionManager.pause();
+	if (managerReady and connectionManager.running.load(.monotonic)) connectionManager.pause();
 
 	main.threadPool.unschedulePlayers();
 
 	users.clearAndFree();
+	// The network thread has stopped. Handshakes from this world must not
+	// reach the next one, and deferred disconnects still need its inventories.
+	while (userConnectList.popFront()) |_| {}
+	for (retiredUsers.items) |user| user.releaseWorldResources();
+	retiredUsers.clearAndFree(main.globalAllocator);
 
 	while (userDeinitList.popFront()) |user| {
 		user.pause();
@@ -640,7 +641,7 @@ fn deinit() void {
 	}
 
 	if (world) |_world| {
-		_world.deinit();
+		_world.deinit(save);
 	}
 	world = null;
 
@@ -679,8 +680,11 @@ fn update() void { // MARK: update()
 	main.systems.server.update();
 	stdin_handler.update();
 
+	while (userDeinitList.popFront()) |user| {
+		user.deferredPauseAndDeinit();
+	}
 	while (userConnectList.popFront()) |user| {
-		connectInternal(user);
+		if (user.connected.load(.acquire)) connectInternal(user);
 	}
 
 	const userList = getUserList(main.stackAllocator);
@@ -717,43 +721,62 @@ fn update() void { // MARK: update()
 			main.network.protocols.generic_update.sendBiome(user.conn, biomeId);
 		}
 	}
-
-	while (userDeinitList.popFront()) |user| {
-		user.deferredPauseAndDeinit();
-	}
 }
 
-pub fn startAndCreateThread(name: []const u8, port: u16, mode: ServerWorld.Mode) void {
-	thread = std.Thread.spawn(.{}, main.server.startFromNewThread, .{name, port, mode}) catch |err| {
-		std.log.err("Encountered error while starting server thread: {s}", .{@errorName(err)});
-		return;
-	};
+pub fn startAndCreateThread(name: []const u8, port: u16, mode: ServerWorld.Mode) !void {
+	// A failed in-game restart may have already cleared world.
+	if (thread != null) {
+		if (running.load(.acquire)) return error.ServerAlreadyRunning;
+		stop(.stopAndWait);
+	}
+	joining.store(false, .seq_cst);
+	startupDone.store(false, .monotonic);
+	startupError = null;
+	thread = try std.Thread.spawn(.{}, main.server.startFromNewThread, .{name, port, mode});
 	thread.?.setName(main.io, "Server") catch |err| {
 		std.log.warn("Failed to rename Server thread: {s}", .{@errorName(err)});
 	};
+	while (!startupDone.load(.acquire)) {
+		main.io.sleep(.fromMilliseconds(1), .awake) catch {};
+		main.heap.garbage_collection.syncPoint();
+	}
+	if (startupError) |err| {
+		stop(.stopAndWait);
+		return err;
+	}
 }
 
 fn startFromNewThread(name: []const u8, port: u16, mode: ServerWorld.Mode) void {
 	main.initThreadLocals();
 	defer main.deinitThreadLocals();
-	startFromExistingThread(name, port, mode);
+	runServer(name, port, mode) catch |err| {
+		if (!startupDone.load(.monotonic)) {
+			startupError = err;
+			startupDone.store(true, .release);
+		} else {
+			std.log.err("Server restart failed: {s}", .{@errorName(err)});
+		}
+	};
 }
 
 pub fn startFromExistingThread(name: []const u8, port: ?u16, mode: ServerWorld.Mode) void {
+	runServer(name, port, mode) catch |err| {
+		std.log.err("Server startup failed: {s}", .{@errorName(err)});
+	};
+}
+
+fn runServer(name: []const u8, port: ?u16, mode: ServerWorld.Mode) !void {
 	std.debug.assert(!running.load(.monotonic)); // There can only be one server.
 
 	const worldName: []const u8 = main.globalAllocator.dupe(u8, name);
 	defer main.globalAllocator.free(worldName);
 
-	connectionManager = ConnectionManager.init(main.settings.defaultPort, .{.allowNewConnections = mode == .multiplayer}) catch |err| {
-		std.log.err("Couldn't create socket: {s}", .{@errorName(err)});
-		@panic("Could not open Server.");
-	}; // TODO Configure the second argument in the server settings.
+	var managerReady = false;
 	userDeinitList = .init(main.globalAllocator, 16);
 	userConnectList = .init(main.globalAllocator, 16);
 
 	defer {
-		connectionManager.deinit();
+		if (managerReady) connectionManager.deinit();
 		connectionManager = undefined;
 
 		while (userDeinitList.popFront()) |user| {
@@ -765,14 +788,41 @@ pub fn startFromExistingThread(name: []const u8, port: ?u16, mode: ServerWorld.M
 	}
 
 	restart = true;
-	while (restart) {
+	while (restart and !joining.load(.seq_cst)) {
 		restart = false;
 
-		init(worldName, port, mode);
-		defer deinit();
+		init();
+		var ready = false;
+		defer deinit(managerReady, ready);
 
-		running.store(true, .release);
-		while (running.load(.monotonic)) {
+		world = try ServerWorld.init(worldName, mode);
+		try world.?.generate();
+
+		// The manager accepts clients as soon as it starts. Only expose a
+		// fully loaded world, and reuse the existing connections on restart.
+		if (managerReady) {
+			try connectionManager.@"continue"();
+		} else {
+			connectionManager = try ConnectionManager.init(main.settings.defaultPort, .{.allowNewConnections = mode == .multiplayer});
+			managerReady = true;
+			if (port) |localPort| {
+				const ipString = main.stackAllocator.print("127.0.0.1:{}", .{localPort});
+				defer main.stackAllocator.free(ipString);
+				const user = try User.init(connectionManager, ipString);
+				user.isLocal = true;
+			}
+		}
+
+		lastTime = main.timestamp();
+		world.?.lastUpdateTime = lastTime;
+		world.?.milliTime = lastTime;
+		world.?.lastUnimportantDataSent = lastTime;
+		world.?.lastItemDropSaveTime = lastTime;
+		ready = true;
+		running.store(true, .seq_cst);
+		startupDone.store(true, .release);
+		defer running.store(false, .release);
+		while (running.load(.monotonic) and !joining.load(.seq_cst)) {
 			main.heap.garbage_collection.syncPoint();
 			const newTime = main.timestamp();
 			if (lastTime.durationTo(newTime).nanoseconds < updateTime.nanoseconds) {
@@ -789,12 +839,16 @@ pub fn startFromExistingThread(name: []const u8, port: ?u16, mode: ServerWorld.M
 
 pub const StopType = enum { stop, stopAndWait, restart };
 pub fn stop(typ: StopType) void {
+	if (typ == .stopAndWait) joining.store(true, .seq_cst);
 	if (typ == .restart) {
 		restart = true;
 	}
 	running.store(false, .release);
 	if (typ == .stopAndWait) {
-		if (thread) |t| t.join();
+		if (thread) |t| {
+			t.join();
+			thread = null;
+		}
 	}
 }
 

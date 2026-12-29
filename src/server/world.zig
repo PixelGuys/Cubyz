@@ -333,7 +333,6 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 		}
 		simulationChunkHashMap.deinit();
 		server.terrain.deinit();
-		main.assets.unloadAssets();
 		storage.deinit();
 	}
 
@@ -351,9 +350,9 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 		const ch = getOrGenerateChunkAndIncreaseRefCount(pos);
 		switch (source) {
 			.player => |player| {
+				defer ch.decreaseRefCount();
 				const user = server.getUserByIndex(player) orelse return;
 				main.network.protocols.chunk_transmisison.sendChunk(user.conn, ch);
-				ch.decreaseRefCount();
 			},
 			.simulationChunk => |simulationChunk| {
 				simulationChunk.setChunkAndDecreaseRefCount(ch);
@@ -493,6 +492,9 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			.regionUpdateQueue = .init(main.globalAllocator, 256),
 			.mode = mode,
 		};
+		errdefer main.globalAllocator.free(self.path);
+		errdefer self.chunkUpdateQueue.deinit();
+		errdefer self.regionUpdateQueue.deinit();
 		self.itemDropManager.init(main.globalAllocator, self);
 		errdefer self.itemDropManager.deinit();
 
@@ -522,10 +524,22 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 
 		const worldData = try dir.readToZonChecked(arena, "world.zig.zon");
 		try self.loadWorldConfig(arena, dir, worldData);
+		errdefer main.globalAllocator.free(self.name);
 		try players.loadPlayerLoginInfo(dir, self.path, worldData.get(usize, "localPlayer") orelse 0);
 
 		try main.assets.loadWorldAssets(arena.print("{s}/saves/{s}/assets/", .{files.cubyzDirStr(), path}), self.blockPalette, self.itemPalette, self.proceduralItemPalette, self.biomePalette, self.entityModelPalette, self.entityComponentPalette);
 		errdefer main.assets.unloadAssets();
+		self.chunkManager = try ChunkManager.init(self, worldData.getChild("generatorSettings"));
+		errdefer self.chunkManager.deinit();
+
+		var permissionDir = try dir.openIterableDir("permission");
+		defer permissionDir.close();
+		errdefer permission.deinit();
+		try permission.loadGroups(permissionDir, self.path);
+		std.debug.assert(main.entity_model.getById("cubyz:missing") != null);
+
+		try loadItemDrops(&self.itemDropManager, dir);
+
 		// Store the block palette now that everything is loaded.
 		try dir.writeZon("palette.zig.zon", self.blockPalette.storeToZon(arena));
 		try dir.writeZon("item_palette.zig.zon", self.itemPalette.storeToZon(arena));
@@ -534,13 +548,17 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		try dir.writeZon("entity_model_palette.zig.zon", self.entityModelPalette.storeToZon(arena));
 		try dir.writeZon("entity_component_palette.zig.zon", self.entityComponentPalette.storeToZon(arena));
 
-		self.chunkManager = try ChunkManager.init(self, worldData.getChild("generatorSettings"));
-		errdefer self.chunkManager.deinit();
-
-		try permission.loadGroups(try dir.openIterableDir("permission"), self.path);
-		std.debug.assert(main.entity_model.getById("cubyz:missing") != null);
-
 		return self;
+	}
+
+	fn loadItemDrops(manager: *ItemDropManager, dir: files.Dir) !void {
+		const data = dir.read(main.stackAllocator, "itemdrops.bin") catch |err| switch (err) {
+			error.FileNotFound => return,
+			else => return err,
+		};
+		defer main.stackAllocator.free(data);
+		var reader = main.utils.BinaryReader.init(data);
+		try manager.loadFromBytes(&reader);
 	}
 
 	pub fn loadPalette(allocator: NeverFailingAllocator, worldName: []const u8, paletteName: []const u8, firstEntry: ?[]const u8) !*Palette {
@@ -563,23 +581,25 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		return main.assets.Palette.init(main.globalAllocator, paletteZon, firstEntry);
 	}
 
-	pub fn deinit(self: *ServerWorld) void {
-		self.saveWorldConfig() catch |err| {
-			std.log.err("Error while saving world config: {s}", .{@errorName(err)});
-		};
-		self.saveAllPlayers() catch |err| {
-			std.log.err("Error while saving player data: {s}", .{@errorName(err)});
-		};
-		self.saveItemdrops() catch |err| {
-			std.log.err("Error while saving item data: {s}", .{@errorName(err)});
-		};
+	pub fn deinit(self: *ServerWorld, save: bool) void {
+		if (save) {
+			self.saveWorldConfig() catch |err| {
+				std.log.err("Error while saving world config: {s}", .{@errorName(err)});
+			};
+			self.saveAllPlayers() catch |err| {
+				std.log.err("Error while saving player data: {s}", .{@errorName(err)});
+			};
+			self.saveItemdrops() catch |err| {
+				std.log.err("Error while saving item data: {s}", .{@errorName(err)});
+			};
+		}
 		while (self.chunkUpdateQueue.popFront()) |updateRequest| {
-			updateRequest.ch.save(self);
+			if (save) updateRequest.ch.save(self);
 			updateRequest.ch.decreaseRefCount();
 		}
 		self.chunkUpdateQueue.deinit();
 		while (self.regionUpdateQueue.popFront()) |updateRequest| {
-			updateRequest.region.store() catch |err| {
+			if (save) updateRequest.region.store() catch |err| {
 				// The last reference will retry once during cache teardown.
 				std.log.err("Failed to flush region {}: {s}", .{updateRequest.region.pos, @errorName(err)});
 			};
@@ -587,6 +607,7 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 		}
 		self.regionUpdateQueue.deinit();
 		self.chunkManager.deinit();
+		main.assets.unloadAssets();
 		self.itemDropManager.deinit();
 		self.blockPalette.deinit();
 		self.itemPalette.deinit();
@@ -952,22 +973,6 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			}
 		}
 		try self.saveWorldConfig();
-		loadItemDrops: {
-			const itemsPath = main.stackAllocator.print("saves/{s}/itemdrops.bin", .{self.path});
-			defer main.stackAllocator.free(itemsPath);
-			const itemDropData: []const u8 = files.cubyzDir().read(main.stackAllocator, itemsPath) catch |err| {
-				if (err != error.FileNotFound) {
-					std.log.err("Got error while loading {s}: {s}", .{itemsPath, @errorName(err)});
-				}
-				break :loadItemDrops;
-			};
-			defer main.stackAllocator.free(itemDropData);
-			var reader = main.utils.BinaryReader.init(itemDropData);
-			self.itemDropManager.loadFromBytes(&reader) catch |err| {
-				std.log.err("Failed to load item drop data: {s}", .{@errorName(err)});
-				std.log.debug("Data: {any}", .{itemDropData});
-			};
-		}
 	}
 
 	pub fn loadPlayer(self: *ServerWorld, user: *User) !void {
@@ -1391,6 +1396,21 @@ test "only a missing palette may use defaults" {
 	try std.testing.expectError(error.InvalidPaletteFormat, ServerWorld.readPalette(dir, arena, path, "cubyz:air"));
 	try dir.write(path, ".{\"cubyz:stone\"}");
 	try std.testing.expectError(error.FirstItemMismatch, ServerWorld.readPalette(dir, arena, path, "cubyz:air"));
+}
+
+test "item drop loading distinguishes missing, unsupported and empty saves" {
+	var tmp = std.testing.tmpDir(.{});
+	defer tmp.cleanup();
+	const dir = files.Dir.init(tmp.dir);
+	var manager: ItemDropManager = undefined;
+	manager.init(main.globalAllocator, null);
+	defer manager.deinit();
+
+	try ServerWorld.loadItemDrops(&manager, dir);
+	try dir.write("itemdrops.bin", "\xff");
+	try std.testing.expectError(error.UnsupportedVersion, ServerWorld.loadItemDrops(&manager, dir));
+	try dir.write("itemdrops.bin", "\x00");
+	try ServerWorld.loadItemDrops(&manager, dir);
 }
 
 test "version 4 migration preserves numeric player files and can resume" {

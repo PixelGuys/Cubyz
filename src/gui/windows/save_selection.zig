@@ -62,12 +62,9 @@ pub fn openWorld(name: []const u8) !void {
 	}
 
 	std.log.info("Opening world {s}", .{name});
-	main.server.startAndCreateThread(name, clientConnection.localPort, mode);
+	try main.server.startAndCreateThread(name, clientConnection.localPort, mode);
+	errdefer main.server.stop(.stopAndWait);
 
-	while (!main.server.running.load(.acquire)) {
-		main.io.sleep(.fromMilliseconds(1), .awake) catch {};
-		main.heap.garbage_collection.syncPoint();
-	}
 	const ipPort = main.stackAllocator.print("127.0.0.1:{}", .{main.server.connectionManager.localPort});
 	defer main.stackAllocator.free(ipPort);
 	const zon = main.game.testWorld.init(ipPort, clientConnection) catch |err| {

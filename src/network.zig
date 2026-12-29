@@ -591,21 +591,22 @@ pub const ConnectionManager = struct { // MARK: ConnectionManager
 		result.mutex.lock();
 		defer result.mutex.unlock();
 
-		for (result.connections.items) |conn| {
-			conn.@"continue"();
-		}
-
 		result.requests = .empty;
 		result.packetSendRequests = .initContext({});
 		result.running.store(true, .monotonic);
+		errdefer result.running.store(false, .monotonic);
 		result.thread = try std.Thread.spawn(.{}, run, .{result});
+		for (result.connections.items) |conn| {
+			conn.@"continue"();
+		}
 		result.thread.setName(main.io, "Network Thread") catch |err| std.log.warn("Couldn't rename thread: {s}", .{@errorName(err)});
 	}
 	pub fn deinit(self: *ConnectionManager) void {
 		if (self.running.load(.monotonic)) self.pause();
 
-		for (self.connections.items) |conn| {
-			conn.disconnect();
+		// disconnect removes the connection from this list.
+		while (self.connections.items.len != 0) {
+			self.connections.items[self.connections.items.len - 1].disconnect();
 		}
 
 		self.socket.deinit();
@@ -698,8 +699,8 @@ pub const ConnectionManager = struct { // MARK: ConnectionManager
 		self.connections.append(main.globalAllocator, conn);
 	}
 
-	pub fn finishCurrentReceive(self: *ConnectionManager) void {
-		std.debug.assert(self.threadId != std.Thread.getCurrentId()); // WOuld cause deadlock, since we are in a receive.
+	fn finishCurrentReceive(self: *ConnectionManager) void {
+		std.debug.assert(self.threadId != std.Thread.getCurrentId()); // A receive cannot wait for itself.
 		self.mutex.lock();
 		defer self.mutex.unlock();
 		self.waitingToFinishReceive.waitUncancelable(main.io, &self.mutex.super);
@@ -746,17 +747,17 @@ pub const ConnectionManager = struct { // MARK: ConnectionManager
 			}
 			if (self.online.load(.acquire) and source.address.eql(&self.externalAddress.address)) return;
 		}
-		if (self.allowNewConnections or source.address.eql(&IpAddress{.ip4 = .loopback(source.address.getPort())})) {
+		if (self.allowNewConnections) {
 			if (data.len != 0 and data[0] == @backingInt(Connection.ChannelId.init)) {
 				const ip = main.stackAllocator.print("{f}", .{source});
 				defer main.stackAllocator.free(ip);
-				const user = main.server.User.init(main.server.connectionManager, ip) catch |err| {
+				const user = main.server.User.init(self, ip) catch |err| {
 					std.log.err("Cannot connect user from external IP {f}: {s}", .{source, @errorName(err)});
 					return;
 				};
 				user.conn.receive(data);
 			}
-		} else {
+		} else if (!source.address.eql(&IpAddress{.ip4 = .loopback(source.address.getPort())})) {
 			// TODO: Reduce the number of false alarms in the short period after a disconnect.
 			std.log.warn("Unknown connection from address: {f}", .{source});
 			std.log.debug("Message: {any}", .{data});
@@ -780,7 +781,16 @@ pub const ConnectionManager = struct { // MARK: ConnectionManager
 				if (err == error.Timeout) {
 					// No message within the last ~100 ms.
 				} else if (err == error.ConnectionResetByPeer) {
-					std.log.err("Got error.ConnectionResetByPeer on receive. This indicates that a previous message did not find a valid destination.", .{});
+					// Winsock reports asynchronous UDP port-unreachable notifications on receive.
+					// In-flight datagrams can outlive the last connection during shutdown.
+					self.mutex.lock();
+					const idle = self.connections.items.len == 0 and self.requests.items.len == 0;
+					self.mutex.unlock();
+					if (idle) {
+						std.log.debug("Late UDP reset with no active connections or requests", .{});
+					} else {
+						std.log.err("ConnectionResetByPeer on receive: a previous datagram did not reach its destination", .{});
+					}
 				} else {
 					std.log.warn("Got error on receive: {s}", .{@errorName(err)});
 				}
@@ -1523,8 +1533,9 @@ pub const Connection = struct { // MARK: Connection
 			self.super.connect(remoteStart);
 		}
 
-		pub fn startTlsHandshake(self: *SecureChannel) !void {
+		pub fn startTlsHandshake(self: *SecureChannel, conn: *const Connection) !void {
 			while (true) {
+				if (conn.connectionState.load(.acquire) == .disconnected) return error.DisconnectedByServer;
 				self.mutex.lock();
 				const result = c.mbedtls_ssl_handshake(&self.sslContext);
 				self.mutex.unlock();
@@ -1741,9 +1752,12 @@ pub const Connection = struct { // MARK: Connection
 	}
 
 	pub fn deinit(self: *Connection) void {
-		if (self.connectionState.load(.monotonic) != .disconnected) {
-			self.disconnect();
-			self.manager.finishCurrentReceive(); // Wait until all currently received packets are done.
+		const disconnected = self.connectionState.load(.acquire) == .disconnected;
+		if (!disconnected) self.disconnect();
+		// A remote disconnect publishes its state before the receive thread is
+		// done with this connection. Server GC may outlive the manager itself.
+		if ((!self.isServerSide() or !disconnected) and self.manager.running.load(.acquire)) {
+			self.manager.finishCurrentReceive();
 		}
 		self.lossyChannel.deinit();
 		self.secureChannel.deinit();
@@ -1791,13 +1805,17 @@ pub const Connection = struct { // MARK: Connection
 		if (!conn.isServerSide()) {
 			const state = try reader.readEnum(main.server.User.State);
 
+			conn.mutex.lock();
+			defer conn.mutex.unlock();
 			if (conn.restartCounter < restartCounter) {
 				conn.restartCounter = restartCounter;
-				switch (state) {
-					.awaitingKeyVerification => main.game.world.?.shouldReload = false,
-					.connectedVerified, .awaitingReloadVerified => main.game.world.?.shouldReload = true,
-				}
-				main.game.world.?.shouldRestart.store(true, .release);
+				// A restart can arrive during the handshake, before the world is published.
+				const clientWorld = conn.manager.world orelse &main.game.testWorld;
+				clientWorld.shouldReload = switch (state) {
+					.awaitingKeyVerification => false,
+					.connectedVerified, .awaitingReloadVerified => true,
+				};
+				clientWorld.shouldRestart.store(true, .release);
 				conn.handShakeWaiting.broadcast(main.io);
 			}
 		}
@@ -1808,8 +1826,9 @@ pub const Connection = struct { // MARK: Connection
 	}
 
 	pub fn send(self: *Connection, comptime channel: ChannelId, protocolIndex: u8, data: []const u8) void {
-		std.debug.assert(self.handShakeState.raw == .complete or protocolIndex == protocols.handshake.id or protocolIndex == protocols.reload.id);
-		std.debug.assert(self.handShakeState.raw != .complete or protocolIndex != protocols.handshake.id);
+		const state = self.handShakeState.load(.acquire);
+		std.debug.assert(state == .complete or protocolIndex == protocols.handshake.id or protocolIndex == protocols.reload.id);
+		std.debug.assert(state != .complete or protocolIndex != protocols.handshake.id);
 		_ = protocols.bytesSent[protocolIndex].fetchAdd(data.len, .monotonic);
 		self.mutex.lock();
 		defer self.mutex.unlock();
@@ -2013,7 +2032,7 @@ pub const Connection = struct { // MARK: Connection
 			return;
 		}
 		if (self.connectionState.load(.monotonic) != .connected) return; // Reject all non-handshake packets until the handshake is done.
-		if (self.handShakeState.load(.monotonic) != .complete and (channel == .lossy or channel == .slow)) return; // Reject all non-handshake packets from other channels.
+		if (self.handShakeState.load(.acquire) != .complete and (channel == .lossy or channel == .slow)) return; // Reject all non-handshake packets from other channels.
 		switch (channel) {
 			.lossy => {
 				const start = try reader.readInt(SequenceIndex);
@@ -2051,9 +2070,8 @@ pub const Connection = struct { // MARK: Connection
 			},
 			.init => unreachable,
 			.keepalive => {},
-			.disconnect => {
-				self.disconnect();
-			},
+			// The peer already closed its end. Do not echo to the closed UDP port.
+			.disconnect => self.finishDisconnect(),
 		}
 
 		// TODO: Packet statistics
@@ -2140,10 +2158,11 @@ pub const Connection = struct { // MARK: Connection
 
 	pub fn disconnect(self: *Connection) void {
 		self.manager.send(&.{@backingInt(ChannelId.disconnect)}, self.remoteAddress, null);
-		self.connectionState.store(.disconnected, .monotonic);
-		if (builtin.target.os.tag == .windows and !self.isServerSide() and main.server.world != null) {
-			main.io.sleep(.fromMilliseconds(10), .awake) catch {}; // Windows is too eager to close the socket, without waiting here we get a ConnectionResetByPeer on the other side.
-		}
+		self.finishDisconnect();
+	}
+
+	fn finishDisconnect(self: *Connection) void {
+		if (self.connectionState.swap(.disconnected, .acq_rel) == .disconnected) return;
 		self.manager.removeConnection(self);
 		if (self.user) |user| {
 			main.server.disconnect(user);
