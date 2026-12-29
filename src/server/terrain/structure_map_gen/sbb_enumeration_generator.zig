@@ -16,6 +16,7 @@ const ServerChunk = main.chunk.ServerChunk;
 const simple_structure_gen = @import("simple_structure_gen.zig");
 const SimpleStructure = simple_structure_gen.SimpleStructure;
 const StructureBuildingBlock = terrain.sbb.StructureBuildingBlock;
+const BlueprintIndex = terrain.sbb.BlueprintIndex;
 const vec = main.vec;
 const Vec3d = vec.Vec3d;
 const Vec3f = vec.Vec3f;
@@ -134,6 +135,21 @@ pub fn init(parameters: ZonElement) void {
 	signBlock.data = 6;
 }
 
+fn getBlueprints(sbb: *const StructureBuildingBlock, list: *main.ListManaged(BlueprintIndex), pastSbbs: *main.ListManaged(*const StructureBuildingBlock)) void {
+	for (sbb.blueprints.items) |blueprints| {
+		const blueprint = blueprints.items orelse continue;
+		if (std.mem.containsAtLeastScalar(BlueprintIndex, list.items, blueprint, 1)) continue;
+		list.append(blueprint);
+	}
+	for (sbb.children) |child| {
+		if (child) |c| {
+			if (std.mem.containsAtLeastScalar(*const StructureBuildingBlock, pastSbbs.items, c, 1)) continue;
+			pastSbbs.append(c);
+			getBlueprints(c, list, pastSbbs);
+		}
+	}
+}
+
 pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 	const size = StructureMapFragment.size*map.pos.voxelSize;
 	const margin = 16;
@@ -146,19 +162,44 @@ pub fn generate(map: *StructureMapFragment, worldSeed: u64) void {
 			const wpy = py +% map.pos.wy;
 			const index: u32 = @intCast(@mod(@divFloor(wpx, 32), @as(i32, @intCast(sbbList.len))));
 			const sbb = &sbbList[index];
+			const sbbData: *SbbGen = @ptrCast(@alignCast(sbb.data));
 
-			inline for (.{0, 128}) |startZ| blk: {
+			inline for (.{0, 128, 256}) |startZ| blk: {
 				const relZ = startZ -% map.pos.wz;
 				if (relZ < -32 or relZ >= size + 32) break :blk;
 
 				const signRow = wpy & 1023 == 0;
-				if (signRow) {
+				if (startZ == 256) {
+					var blueprints: main.ListManaged(BlueprintIndex) = .init(main.stackAllocator);
+					defer blueprints.deinit();
+					var pastSbbs: main.ListManaged(*const StructureBuildingBlock) = .init(main.stackAllocator);
+					defer pastSbbs.deinit();
+
+					getBlueprints(sbbData.structureRef, &blueprints, &pastSbbs);
+					const blueprintIndex: u32 = @intCast(@mod(@divFloor(wpy, 32), @as(i32, @intCast(std.mem.alignForward(usize, blueprints.items.len + 1, 32)))));
+					if (blueprintIndex >= blueprints.items.len) break :blk;
+					const blueprint = blueprints.items[blueprintIndex];
+					const structure = map.allocator.create(BlueprintGenerator);
+					structure.* = .{
+						.wx = wpx,
+						.wy = wpy,
+						.wz = map.pos.wz +% relZ,
+						.blueprint = blueprint,
+					};
+					map.addStructure(.{
+						.internal = .{
+							.data = structure,
+							.generateFn = main.meta.castFunctionSelfToConstAnyopaque(BlueprintGenerator.generate),
+						},
+						.priority = sbb.priority,
+					}, .{px, py, structure.wz -% map.pos.wz}, .{px +% 1, py +% 1, structure.wz -% map.pos.wz +% 1});
+				} else if (signRow) {
 					const structure = map.allocator.create(SignGenerator);
 					structure.* = .{
 						.wx = wpx,
 						.wy = wpy,
 						.wz = map.pos.wz +% relZ,
-						.id = @as(*SbbGen, @ptrCast(@alignCast(sbb.data))).structureRef.id,
+						.id = sbbData.structureRef.id,
 					};
 					map.addStructure(.{
 						.internal = .{
@@ -204,6 +245,28 @@ const SignGenerator = struct {
 		if (signBlock.blockEntity()) |blockEntity| {
 			chunk.updateBlockIfDegradable(relX, relY, relZ, signBlock);
 			var reader: main.utils.BinaryReader = .init(self.id);
+			blockEntity.onLoadServer(.{self.wx, self.wy, self.wz}, &chunk.super, &reader) catch |err| {
+				std.log.err("Error while loading id to sign: {s}", .{@errorName(err)});
+			};
+		}
+	}
+};
+
+const BlueprintGenerator = struct {
+	wx: i32,
+	wy: i32,
+	wz: i32,
+	blueprint: BlueprintIndex,
+
+	pub fn generate(self: *const BlueprintGenerator, chunk: *ServerChunk, _: terrain.cave_map.CaveMapView, _: terrain.cave_biome_map.CaveBiomeMapView) void {
+		const relX = self.wx - chunk.super.pos.wx;
+		const relY = self.wy - chunk.super.pos.wy;
+		const relZ = self.wz - chunk.super.pos.wz;
+		self.blueprint.originalBlueprint().pasteInGeneration(.{relX +% 1, relY +% 1, relZ}, chunk, .{});
+		if (chunk.super.pos.voxelSize != 1) return;
+		if (signBlock.blockEntity()) |blockEntity| {
+			chunk.updateBlockIfDegradable(relX, relY, relZ, signBlock);
+			var reader: main.utils.BinaryReader = .init(self.blueprint.id());
 			blockEntity.onLoadServer(.{self.wx, self.wy, self.wz}, &chunk.super, &reader) catch |err| {
 				std.log.err("Error while loading id to sign: {s}", .{@errorName(err)});
 			};

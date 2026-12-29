@@ -63,12 +63,12 @@ pub fn paste(self: *SbbGen, worldPos: Vec3i, seed: *u64) void {
 fn placeSbb(self: *SbbGen, structure: *const sbb.StructureBuildingBlock, placementPosition: Vec3i, placementDirection: ?Neighbor, rotation: sbb.Rotation, seed: *u64, comptime options: struct { duringWorldGeneration: bool }, chunk: if (options.duringWorldGeneration) *ServerChunk else void) void {
 	const blueprints = &(structure.getBlueprints(seed).* orelse return);
 
-	const origin = blueprints[0].originBlock;
+	const origin = blueprints.get()[0].originBlock;
 	const blueprintRotation = rotation.apply(alignDirections(origin.direction(), placementDirection orelse origin.direction()) catch |err| {
 		std.log.err("Could not align directions for structure '{s}' for directions '{s}'' and '{s}', error: {s}", .{structure.id, @tagName(origin.direction()), @tagName(placementDirection orelse origin.direction()), @errorName(err)});
 		return;
 	});
-	const rotated = &blueprints[@backingInt(blueprintRotation.fixed)];
+	const rotated = &blueprints.get()[@backingInt(blueprintRotation.fixed)];
 	const rotatedOrigin = rotated.originBlock.pos();
 	const pastePosition = placementPosition - rotatedOrigin - (placementDirection orelse origin.direction()).relPos();
 
