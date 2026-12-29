@@ -136,14 +136,17 @@ pub const Blueprint = struct { // MARK: Blueprint
 		pub const Mode = enum(u1) { all, degradable };
 	};
 
-	pub fn pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, options: PasteOptions) void {
-		switch (options) {
-			inline else => |comptimeOptions| _pasteInGeneration(self, pos, chunk, comptimeOptions),
-		}
+	pub fn pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, options: PasteOptions, treeOrigin: ?Vec3i) void {
+		const leafTag = if (treeOrigin != null and chunk.super.pos.voxelSize >= 4) Tag.get("leaf") else null;
+		const sampledLeaf = switch (options) {
+			inline else => |comptimeOptions| _pasteInGeneration(self, pos, chunk, comptimeOptions, leafTag),
+		};
+		if (treeOrigin) |origin| self.restoreTreeColumn(pos, origin, chunk, leafTag, sampledLeaf);
 	}
 
-	fn _pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, comptime options: PasteOptions) void {
+	fn _pasteInGeneration(self: Blueprint, pos: Vec3i, chunk: *ServerChunk, comptime options: PasteOptions, leafTag: ?Tag) bool {
 		std.debug.assert(options.preserveVoid == false);
+		var sampledLeaf = false;
 
 		const indexEndX: i32 = @min(@as(i32, chunk.super.width) - pos[0], @as(i32, @intCast(self.blocks.width)));
 		const indexEndY: i32 = @min(@as(i32, chunk.super.width) - pos[1], @as(i32, @intCast(self.blocks.depth)));
@@ -166,15 +169,20 @@ pub const Blueprint = struct { // MARK: Blueprint
 						.all => chunk.updateBlockInGeneration(chunkX, chunkY, chunkZ, block),
 						.degradable => chunk.updateBlockIfDegradable(chunkX, chunkY, chunkZ, block),
 					}
+					if (leafTag) |leaf| {
+						if (!sampledLeaf and block.hasTag(leaf)) sampledLeaf = chunk.getBlock(chunkX, chunkY, chunkZ).hasTag(leaf);
+					}
 				}
 			}
 		}
+		return sampledLeaf;
 	}
 
-	// A thin trunk can lie entirely between the normal blueprint samples.
+	// A thin trunk or an entire crown can lie between coarse blueprint samples.
 	// Inspect just the tree's origin column, clipped to this chunk.
 	fn stemColumn(self: Blueprint, pos: Vec3i, origin: Vec3i, width: i32, stride: u31) ?[]const Block {
-		if (stride == 1 or stride >= self.blocks.height) return null;
+		// A shallow crown can still cover a full voxel horizontally.
+		if (stride == 1 or stride > @max(self.blocks.height, @min(self.blocks.width, self.blocks.depth))) return null;
 		const x = pos[0] + origin[0];
 		const y = pos[1] + origin[1];
 		if (x < 0 or x >= width or y < 0 or y >= width) return null;
@@ -185,11 +193,34 @@ pub const Blueprint = struct { // MARK: Blueprint
 		return self.blocks.mem[column + start..column + @as(usize, @intCast(end))];
 	}
 
-	pub fn restoreTreeStem(self: Blueprint, pos: Vec3i, origin: Vec3i, chunk: *ServerChunk) void {
-		const column = self.stemColumn(pos, origin, chunk.super.width, chunk.super.pos.voxelSize) orelse return;
-		const logTag = Tag.get("log") orelse return;
+	fn crownIndex(column: []const Block, stride: u31, leaves: Mask.Entry.Inner) ?usize {
+		if (stride < 4) return null;
+		for (column, 0..) |block, start| {
+			if (!leaves.match(block)) continue;
+			var end = start + 1;
+			while (end < column.len and leaves.match(column[end])) end += 1;
+			return start + (end - start)/2;
+		}
+		return null;
+	}
+
+	fn restoreTreeColumn(self: Blueprint, pos: Vec3i, origin: Vec3i, chunk: *ServerChunk, leafTag: ?Tag, sampledLeaf: bool) void {
+		const stride = chunk.super.pos.voxelSize;
+		const column = self.stemColumn(pos, origin, chunk.super.width, stride) orelse return;
 		const x = pos[0] + origin[0];
 		const y = pos[1] + origin[1];
+		// The oak canopy also contains a single log at its base. At coarse
+		// strides preserve a leaf from the crown before that log can fill it.
+		if (leafTag) |leaf| {
+			if (crownIndex(column, stride, .{.blockTag = leaf})) |i| {
+				if (sampledLeaf) return;
+				const z = @max(pos[2], 0) + @as(i32, @intCast(i));
+				if (chunk.getBlock(x, y, z).typ == 0) chunk.updateBlockInGeneration(x, y, z, column[i]);
+				return;
+			}
+		}
+		if (stride >= self.blocks.height) return;
+		const logTag = Tag.get("log") orelse return;
 		for (column, 0..) |block, i| {
 			if (!block.hasTag(logTag)) continue;
 			const z = @max(pos[2], 0) + @as(i32, @intCast(i));
@@ -644,6 +675,37 @@ test "coarse tree stem preserves the odd center column and clips at chunk bounda
 	try std.testing.expectEqual(@as(usize, 2), top.len);
 	try std.testing.expect(tree.stemColumn(.{-2, 0, 0}, origin, 64, 2) == null);
 	try std.testing.expect(tree.stemColumn(.{0, 63, 0}, origin, 64, 2) == null);
+}
+
+test "coarse oak crown prefers the leaf run over its basal log" {
+	const tree: Blueprint = .{.blocks = .init(main.stackAllocator, 8, 7, 8)};
+	defer tree.deinit(main.stackAllocator);
+	@memset(tree.blocks.mem, Block.air);
+	// cubyz:tree/oak/young/canopy/3 has its origin at (4, 3, 0).
+	tree.blocks.set(4, 3, 1, .{.typ = 1, .data = 2});
+	for (4..8) |z| tree.blocks.set(4, 3, z, .{.typ = 2, .data = 0});
+	const origin = Vec3i{4, 3, 0};
+	const pos = Vec3i{0, 0, 0};
+	const column = tree.stemColumn(pos, origin, 64, 8).?;
+	const leaves = Mask.Entry.Inner{.blockType = 2};
+	try std.testing.expectEqual(@as(usize, 6), Blueprint.crownIndex(column, 8, leaves).?);
+	try std.testing.expectEqual(@as(usize, 6), Blueprint.crownIndex(column, 4, leaves).?);
+	try std.testing.expect(Blueprint.crownIndex(column, 2, leaves) == null);
+	try std.testing.expect(Blueprint.crownIndex(column[0..4], 4, leaves) == null);
+	try std.testing.expect(tree.stemColumn(pos, origin, 64, 16) == null);
+}
+
+test "shallow oak leaf piece qualifies only when its footprint covers the stride" {
+	// cubyz:tree/oak/leaf/3 is only three blocks high, but five by four wide.
+	const tree: Blueprint = .{.blocks = .init(main.stackAllocator, 5, 4, 3)};
+	defer tree.deinit(main.stackAllocator);
+	@memset(tree.blocks.mem, Block.air);
+	for (1..3) |z| tree.blocks.set(2, 2, z, .{.typ = 2, .data = 0});
+	const origin = Vec3i{2, 2, 0};
+	const pos = Vec3i{0, 0, 0};
+	const column = tree.stemColumn(pos, origin, 64, 4).?;
+	try std.testing.expectEqual(@as(usize, 2), Blueprint.crownIndex(column, 4, .{.blockType = 2}).?);
+	try std.testing.expect(tree.stemColumn(pos, origin, 64, 8) == null);
 }
 
 test "Mask match block type with any data" {
