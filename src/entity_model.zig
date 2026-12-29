@@ -336,11 +336,6 @@ pub const EntityModel = struct { // MARK: EntityModel
 			else => unreachable,
 		};
 	}
-
-	pub fn bind(self: *EntityModel) void {
-		self.vao.?.bind();
-		self.defaultTexture.?.bindTo(0);
-	}
 };
 
 pub const EntityModelIndex = struct {

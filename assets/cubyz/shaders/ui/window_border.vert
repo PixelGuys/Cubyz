@@ -6,14 +6,6 @@ layout(location = 0) flat out vec2 startCoord;
 layout(location = 1) flat out vec2 endCoord;
 layout(location = 2) flat out vec4 fColor;
 
-#ifdef OPEN_GL
-// in pixel
-layout(location = 0) uniform vec2 start;
-layout(location = 1) uniform vec2 size;
-layout(location = 2) uniform vec2 screen;
-
-layout(location = 3) uniform int color;
-#else
 layout(push_constant, std430) uniform _ {
 	vec2 start;
 	vec2 size;
@@ -22,7 +14,6 @@ layout(push_constant, std430) uniform _ {
 	float scale;
 	vec2 effectLength;
 };
-#endif
 
 void main() {
 	vec2 position_percentage = (start + vertex_pos*size)/screen;

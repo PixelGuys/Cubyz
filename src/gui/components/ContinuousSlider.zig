@@ -140,17 +140,11 @@ pub fn mainButtonReleased(self: *ContinuousSlider, _: Vec2f) void {
 }
 
 pub fn render(self: *ContinuousSlider, currentFrame: *graphics.vulkan.Frame, mousePosition: Vec2f) void {
-	if (main.settings.launch_config.vulkanTestingMode) {
-		currentFrame.guiCommands.bindPipeline(currentFrame, Button.pipeline, graphics.draw.getScissor());
-		currentFrame.guiCommands.bindDescriptors(Button.pipeline, &.{
-			.{.image = .{.binding = 0, .image = texture.vulkanImage}},
-		});
-		draw.customShadedRect(currentFrame, @as(Button.ButtonUniforms, undefined), Button.pipeline, self.pos, self.size);
-	} else {
-		Button.pipeline.bind(draw.getScissor());
-		texture.bindTo(0);
-		draw.customShadedRectOpenGl(Button.buttonUniforms, self.pos, self.size);
-	}
+	currentFrame.guiCommands.bindPipeline(currentFrame, Button.pipeline, graphics.draw.getScissor());
+	currentFrame.guiCommands.bindDescriptors(Button.pipeline, &.{
+		.{.image = .{.binding = 0, .image = texture.vulkanImage}},
+	});
+	draw.customShadedRect(currentFrame, @as(Button.ButtonUniforms, undefined), Button.pipeline, self.pos, self.size);
 
 	{
 		const oldColor = draw.setColor(0x80000000);

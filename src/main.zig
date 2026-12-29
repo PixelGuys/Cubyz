@@ -451,19 +451,7 @@ pub fn clientMain() void { // MARK: clientMain()
 		const isHidden = c.glfwGetWindowAttrib(window.window, c.GLFW_ICONIFIED) == c.GLFW_TRUE;
 		var currentFrame: *graphics.vulkan.Frame = undefined;
 		if (!isHidden) {
-			if (settings.launch_config.vulkanTestingMode) {
-				currentFrame = graphics.vulkan.beginRender();
-			} else {
-				c.glfwSwapBuffers(window.window);
-				// Clear may also wait on vsync, so it's done before handling events:
-				gui.windowlist.gpu_performance_measuring.startQuery(.screenbuffer_clear, undefined);
-				c.glDepthFunc(c.GL_LESS);
-				c.glDepthMask(c.GL_TRUE);
-				c.glDisable(c.GL_SCISSOR_TEST);
-				c.glClearColor(0.5, 1, 1, 1);
-				c.glClear(c.GL_DEPTH_BUFFER_BIT | c.GL_STENCIL_BUFFER_BIT | c.GL_COLOR_BUFFER_BIT);
-				gui.windowlist.gpu_performance_measuring.stopQuery(undefined);
-			}
+			currentFrame = graphics.vulkan.beginRender();
 		} else {
 			io.sleep(.fromMilliseconds(16), .awake) catch {};
 		}
@@ -515,13 +503,11 @@ pub fn clientMain() void { // MARK: clientMain()
 				renderer.menu_background.render(currentFrame, deltaTime);
 			}
 			// Render the GUI
-			gui.windowlist.gpu_performance_measuring.startQuery(.gui, if (settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
+			gui.windowlist.gpu_performance_measuring.startQuery(.gui, currentFrame.guiCommands);
 			gui.updateAndRenderGui(currentFrame);
-			gui.windowlist.gpu_performance_measuring.stopQuery(if (settings.launch_config.vulkanTestingMode) currentFrame.guiCommands else undefined);
+			gui.windowlist.gpu_performance_measuring.stopQuery(currentFrame.guiCommands);
 
-			if (settings.launch_config.vulkanTestingMode) {
-				graphics.vulkan.endRender();
-			}
+			graphics.vulkan.endRender();
 		}
 	}
 

@@ -248,21 +248,12 @@ const ItemTexture = struct {
 	white: ?graphics.Texture,
 
 	var itemImagePipeline: graphics.Pipeline = undefined;
-	var itemImageUniforms: struct {
-		screen: c_int,
-		start: c_int,
-		size: c_int,
-		color: c_int,
-		uvOffset: c_int,
-		uvDim: c_int,
-	} = undefined;
 
 	fn globalInit() void {
 		itemImagePipeline = graphics.Pipeline.init(
 			"assets/cubyz/shaders/graphics/Image.vert",
 			"assets/cubyz/shaders/items/item_image.frag",
 			"",
-			&itemImageUniforms,
 			graphics.draw.SimpleVertex2D,
 			.{
 				.bindings = &.{.sampler(0, .{.fragment = true}), .sampler(1, .{.fragment = true})},
@@ -298,14 +289,12 @@ const ItemTexture = struct {
 			return;
 		}
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			currentFrame.guiCommands.bindPipeline(currentFrame, itemImagePipeline, graphics.draw.getScissor());
-			currentFrame.guiCommands.bindDescriptors(itemImagePipeline, &.{
-				.{.image = .{.binding = 0, .image = self.black.vulkanImage}},
-				.{.image = .{.binding = 1, .image = self.white.?.vulkanImage}},
-			});
-			graphics.draw.customShadedImage(currentFrame, @as(graphics.draw.ImageUniforms, undefined), itemImagePipeline, _pos, _dim);
-		}
+		currentFrame.guiCommands.bindPipeline(currentFrame, itemImagePipeline, graphics.draw.getScissor());
+		currentFrame.guiCommands.bindDescriptors(itemImagePipeline, &.{
+			.{.image = .{.binding = 0, .image = self.black.vulkanImage}},
+			.{.image = .{.binding = 1, .image = self.white.?.vulkanImage}},
+		});
+		graphics.draw.customShadedImage(currentFrame, @as(graphics.draw.ImageUniforms, undefined), itemImagePipeline, _pos, _dim);
 	}
 };
 
@@ -466,9 +455,6 @@ pub const BaseItem = struct { // MARK: BaseItem
 
 const block_texture = struct { // MARK: block_texture
 	var ubo: graphics.frame_uniforms.StaticUbo = undefined;
-	var uniforms: struct {
-		transparent: c_int,
-	} = undefined;
 	const Uniforms = extern struct {
 		transparent: c_int,
 	};
@@ -481,7 +467,6 @@ const block_texture = struct { // MARK: block_texture
 			"assets/cubyz/shaders/items/item_texture_post.vert",
 			"assets/cubyz/shaders/items/item_texture_post.frag",
 			"",
-			&uniforms,
 			graphics.draw.SimpleVertex2D,
 			.{
 				.bindings = &.{
@@ -504,26 +489,16 @@ const block_texture = struct { // MARK: block_texture
 
 		@memset(&data, depth);
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			depthTexture.vulkanImage = .init(.{textureSize, textureSize, 1}, .{
-				.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
-				.format = c.VK_FORMAT_D32_SFLOAT,
-				.aspect = .{.depth = true},
-			});
-			depthTexture.vulkanImage.uploadData(std.mem.sliceAsBytes(&data), .{.imageExtent = .{.width = textureSize, .height = textureSize, .depth = 1}, .aspect = .{.depth = true}});
-		} else {
-			c.glGenTextures(1, &depthTexture.textureID);
-			depthTexture.bind();
-			c.glTexImage2D(c.GL_TEXTURE_2D, 0, c.GL_R32F, textureSize, textureSize, 0, c.GL_RED, c.GL_FLOAT, &data);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MIN_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_MAG_FILTER, c.GL_NEAREST);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_S, c.GL_REPEAT);
-			c.glTexParameteri(c.GL_TEXTURE_2D, c.GL_TEXTURE_WRAP_T, c.GL_REPEAT);
-		}
+		depthTexture.vulkanImage = .init(.{textureSize, textureSize, 1}, .{
+			.usage = c.VK_IMAGE_USAGE_TRANSFER_DST_BIT | c.VK_IMAGE_USAGE_SAMPLED_BIT,
+			.format = c.VK_FORMAT_D32_SFLOAT,
+			.aspect = .{.depth = true},
+		});
+		depthTexture.vulkanImage.uploadData(std.mem.sliceAsBytes(&data), .{.imageExtent = .{.width = textureSize, .height = textureSize, .depth = 1}, .aspect = .{.depth = true}});
 
 		ubo = .init(.{
-			.projectionMatrix = Mat4f.perspective(0.013, 1, 64, 256).toGl(),
-			.viewMatrix = Mat4f.identity().mul(Mat4f.rotationX(std.math.pi/4.0)).mul(Mat4f.rotationZ(1.0*std.math.pi/4.0)).toGl(),
+			.projectionMatrix = Mat4f.perspective(0.013, 1, 64, 256).toGlsl(),
+			.viewMatrix = Mat4f.identity().mul(Mat4f.rotationX(std.math.pi/4.0)).mul(Mat4f.rotationZ(1.0*std.math.pi/4.0)).toGlsl(),
 			.playerPositionInteger = @splat(0),
 			.playerPositionFraction = blk: {
 				const i = 4; // Easily switch between the 8 diagonal coordinates.
@@ -547,12 +522,7 @@ const block_texture = struct { // MARK: block_texture
 		var frameBuffer: graphics.FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R16G16B16A16_SFLOAT, false, .nearest, .repeat);
 		defer frameBuffer.deinit();
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			frameBuffer.bindAndClear(graphics.vulkan.upload.commandBuffer(), .{.clearColor = .{.clearColor = .{.float32 = clearColor}}, .clearDepth = .dontCare});
-		} else {
-			frameBuffer.bind();
-			frameBuffer.clear(clearColor);
-		}
+		frameBuffer.bindAndClear(graphics.vulkan.upload.commandBuffer(), .{.clearColor = .{.clearColor = .{.float32 = clearColor}}, .clearDepth = .dontCare});
 
 		{
 			if (block.transparent()) {
@@ -561,56 +531,32 @@ const block_texture = struct { // MARK: block_texture
 				main.renderer.chunk_meshing.bindShaderAndUniforms(graphics.vulkan.upload.commandBuffer(), currentFrame, ubo, .{1, 1, 1}, 0.25, 0);
 			}
 
-			if (main.settings.launch_config.vulkanTestingMode) {
-				graphics.vulkan.upload.commandBuffer().drawIndexed(indexCount, .{.firstVertex = allocation.start*4, .firstInstance = chunkAllocation.start});
-			}
+			graphics.vulkan.upload.commandBuffer().drawIndexed(indexCount, .{.firstVertex = allocation.start*4, .firstInstance = chunkAllocation.start});
 		}
 
 		var finalFrameBuffer: graphics.FrameBuffer = .init(textureSize, textureSize, c.VK_FORMAT_R8G8B8A8_UNORM, false, .nearest, .repeat);
-		defer if (!main.settings.launch_config.vulkanTestingMode) c.glDeleteFramebuffers(1, &finalFrameBuffer.frameBuffer);
-		var texture = graphics.Texture{.textureID = finalFrameBuffer.texture, .vulkanImage = undefined};
 
-		if (main.settings.launch_config.vulkanTestingMode) {
-			graphics.vulkan.upload.commandBuffer().endRendering();
-			frameBuffer.prepareTexturesForBinding(graphics.vulkan.upload.commandBuffer(), .{});
-			finalFrameBuffer.bindAndClear(graphics.vulkan.upload.commandBuffer(), .{.clearColor = .dontCare, .clearDepth = .dontCare});
+		graphics.vulkan.upload.commandBuffer().endRendering();
+		frameBuffer.prepareTexturesForBinding(graphics.vulkan.upload.commandBuffer(), .{});
+		finalFrameBuffer.bindAndClear(graphics.vulkan.upload.commandBuffer(), .{.clearColor = .dontCare, .clearDepth = .dontCare});
 
-			graphics.vulkan.upload.commandBuffer().bindPipeline(currentFrame, pipeline, null);
-			const uniformData: Uniforms = .{
-				.transparent = if (block.transparent()) c.VK_TRUE else c.VK_FALSE,
-			};
-			graphics.vulkan.upload.commandBuffer().pushConstants(pipeline, &uniformData);
-			graphics.vulkan.upload.commandBuffer().bindDescriptors(pipeline, &.{
-				.{.image = .{.binding = 3, .image = frameBuffer.color}},
-			});
-			graphics.vulkan.upload.commandBuffer().bindVertexArray(graphics.draw.rectVao);
-			graphics.vulkan.upload.commandBuffer().draw(4, 0);
+		graphics.vulkan.upload.commandBuffer().bindPipeline(currentFrame, pipeline, null);
+		const uniformData: Uniforms = .{
+			.transparent = if (block.transparent()) c.VK_TRUE else c.VK_FALSE,
+		};
+		graphics.vulkan.upload.commandBuffer().pushConstants(pipeline, &uniformData);
+		graphics.vulkan.upload.commandBuffer().bindDescriptors(pipeline, &.{
+			.{.image = .{.binding = 3, .image = frameBuffer.color}},
+		});
+		graphics.vulkan.upload.commandBuffer().bindVertexArray(graphics.draw.rectVao);
+		graphics.vulkan.upload.commandBuffer().draw(4, 0);
 
-			graphics.vulkan.upload.commandBuffer().endRendering();
-			finalFrameBuffer.prepareTexturesForBinding(graphics.vulkan.upload.commandBuffer(), .{});
-			texture.vulkanImage = finalFrameBuffer.color;
-		} else {
-			c.glDisable(c.GL_CULL_FACE);
-			finalFrameBuffer.bind();
-			pipeline.bind(null);
-			c.glUniform1i(uniforms.transparent, if (block.transparent()) c.GL_TRUE else c.GL_FALSE);
-			frameBuffer.bindTexture(c.GL_TEXTURE3);
-
-			graphics.draw.rectVao.bind();
-			c.glDrawArrays(c.GL_TRIANGLE_STRIP, 0, 4);
-
-			c.glBindFramebuffer(c.GL_FRAMEBUFFER, 0);
-
-			c.glViewport(0, 0, main.window.width, main.window.height);
-		}
-		return texture;
+		graphics.vulkan.upload.commandBuffer().endRendering();
+		finalFrameBuffer.prepareTexturesForBinding(graphics.vulkan.upload.commandBuffer(), .{});
+		return .{.vulkanImage = finalFrameBuffer.color};
 	}
 
 	pub fn generateBlockTexture(block: main.blocks.Block) ItemTexture {
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			c.glViewport(0, 0, textureSize, textureSize);
-		}
-
 		var fakeFrame: graphics.vulkan.Frame = undefined;
 		fakeFrame.extent = .{.width = textureSize, .height = textureSize};
 		fakeFrame.minDepth = 0;
@@ -1744,13 +1690,13 @@ fn loadPixelSources(assetFolder: []const u8, id: []const u8, layerPostfix: []con
 	const proceduralItem = split.rest();
 	const path = main.stackAllocator.print("{s}/{s}/tools/{s}{s}.png", .{assetFolder, mod, proceduralItem, layerPostfix});
 	defer main.stackAllocator.free(path);
-	const image = main.graphics.Image.readFromFile(main.stackAllocator, path, .{.orientation = .openGl}) catch |err| blk: {
+	const image = main.graphics.Image.readFromFile(main.stackAllocator, path, .{.orientation = .gpuReady}) catch |err| blk: {
 		if (err != error.FileNotFound) {
 			std.log.err("Error while reading procedural item image '{s}': {s}", .{path, @errorName(err)});
 		}
 		const replacementPath = main.stackAllocator.print("assets/{s}/tools/{s}{s}.png", .{mod, proceduralItem, layerPostfix});
 		defer main.stackAllocator.free(replacementPath);
-		break :blk main.graphics.Image.readFromFile(main.stackAllocator, replacementPath, .{.orientation = .openGl}) catch |err2| {
+		break :blk main.graphics.Image.readFromFile(main.stackAllocator, replacementPath, .{.orientation = .gpuReady}) catch |err2| {
 			if (layerPostfix.len == 0 or err2 != error.FileNotFound) {
 				std.log.err("Error while reading procedural item image. Tried '{s}' and '{s}': {s}", .{path, replacementPath, @errorName(err2)});
 			}

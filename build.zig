@@ -75,7 +75,6 @@ fn linkLibraries(b: *std.Build, exe: *std.Build.Step.Compile, useLocalDeps: bool
 		exe.root_module.linkSystemLibrary("crypt32", .{});
 		exe.root_module.linkSystemLibrary("gdi32", .{});
 		exe.root_module.linkSystemLibrary("ole32", .{});
-		exe.root_module.linkSystemLibrary("opengl32", .{});
 		exe.root_module.linkSystemLibrary("ws2_32", .{});
 	} else if (t.os.tag == .macos) {
 		exe.root_module.linkFramework("Cocoa", .{});
@@ -128,7 +127,6 @@ fn createLaunchConfig(b: *std.Build) !void {
 	std.Io.Dir.cwd().access(io.io(), "launchConfig.zon", .{}) catch {
 		const launchConfig =
 			\\.{
-			\\    .legacyOpenGLMode = false, // If Vulkan doesn't work, you can use this as a fallback. This fallback will be removed in 0.6.0, so please report any issues you find so we can fix them.
 			\\    .cubyzDir = "",
 			\\    .autoEnterWorld = "",
 			\\    .headlessServer = false,

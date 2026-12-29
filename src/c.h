@@ -12,7 +12,6 @@
 #include <hb-ft.h>
 
 // used for rendering, windowing and inputs
-#include <glad/gl.h>
 // NOTE(blackedout): glad is currently not used on macOS, so use Vulkan header from the Vulkan-Headers repository instead
 #ifdef __MACH__
 #include <vulkan/vulkan.h>
@@ -20,6 +19,7 @@
 #else
 #include <glad/vulkan.h>
 #endif
+#define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 // vulkan memory allocator
 #include <vk_mem_alloc_extended.h>

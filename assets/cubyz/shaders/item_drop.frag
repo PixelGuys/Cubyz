@@ -18,19 +18,8 @@ layout(location = 0) out vec4 fragColor;
 layout(binding = 0) uniform sampler2DArray textureSampler;
 layout(binding = 1) uniform sampler2DArray emissionSampler;
 layout(binding = 2) uniform sampler2DArray reflectivityAndAbsorptionSampler;
-#ifdef OPEN_GL
-layout(binding = 4) uniform samplerCube reflectionMap;
-#else
 layout(binding = 11) uniform samplerCube reflectionMap;
-#endif
 
-#ifdef OPEN_GL
-layout(location = 5) uniform vec3 ambientLight;
-layout(location = 7) uniform float sizeScale;
-layout(location = 8) uniform float reflectionMapSize;
-layout(location = 9) uniform float contrast;
-layout(location = 10) uniform vec2 glDepthRange;
-#else
 layout(push_constant, std430) uniform _ {
 	mat4 modelMatrix;
 	vec3 ambientLight;
@@ -41,7 +30,6 @@ layout(push_constant, std430) uniform _ {
 	float contrast;
 	vec2 glDepthRange;
 };
-#endif
 
 const float[6] normalVariations = float[6](
 	1.0,
@@ -52,11 +40,7 @@ const float[6] normalVariations = float[6](
 	0.85
 );
 
-#ifdef OPEN_GL
-layout(std430, binding = 1) buffer _animatedTexture
-#else
 layout(std430, binding = 5) buffer _animatedTexture
-#endif
 {
 	float animatedTexture[];
 };
@@ -113,11 +97,7 @@ void mainBlockDrop() {
 }
 
 // itemDrops -------------------------------------------------------------------------------------------------------------------------
-#ifdef OPEN_GL
-layout(std430, binding = 2) buffer _modelInfo
-#else
 layout(std430, binding = 6) buffer _modelInfo
-#endif
 {
 	uint modelInfo[];
 };

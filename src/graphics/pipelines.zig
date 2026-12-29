@@ -8,9 +8,7 @@ const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
 const c = @import("c");
 
-const Shader = struct { // MARK: Shader
-	id: c_uint,
-
+const shader = struct { // MARK: shader
 	const ShaderStage = enum(c.glslang_stage_t) {
 		vert = c.GLSLANG_STAGE_VERTEX,
 		frag = c.GLSLANG_STAGE_FRAGMENT,
@@ -46,24 +44,24 @@ const Shader = struct { // MARK: Shader
 			.callbacks = .{}, // TODO: Add support for shader includes
 			.callbacks_ctx = null,
 		};
-		const shader = c.glslang_shader_create(&input);
-		defer c.glslang_shader_delete(shader);
-		if (c.glslang_shader_preprocess(shader, &input) == 0) {
-			std.log.err("Error preprocessing shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(shader), c.glslang_shader_get_info_debug_log(shader)});
+		const glslangShader = c.glslang_shader_create(&input);
+		defer c.glslang_shader_delete(glslangShader);
+		if (c.glslang_shader_preprocess(glslangShader, &input) == 0) {
+			std.log.err("Error preprocessing shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(glslangShader), c.glslang_shader_get_info_debug_log(glslangShader)});
 			return error.FailedCompiling;
 		}
 
-		if (c.glslang_shader_parse(shader, &input) == 0) {
-			std.log.err("Error parsing shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(shader), c.glslang_shader_get_info_debug_log(shader)});
+		if (c.glslang_shader_parse(glslangShader, &input) == 0) {
+			std.log.err("Error parsing shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(glslangShader), c.glslang_shader_get_info_debug_log(glslangShader)});
 			return error.FailedCompiling;
 		}
 
 		const program = c.glslang_program_create();
 		defer c.glslang_program_delete(program);
-		c.glslang_program_add_shader(program, shader);
+		c.glslang_program_add_shader(program, glslangShader);
 
 		if (c.glslang_program_link(program, c.GLSLANG_MSG_SPV_RULES_BIT | c.GLSLANG_MSG_VULKAN_RULES_BIT) == 0) {
-			std.log.err("Error linking shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(shader), c.glslang_shader_get_info_debug_log(shader)});
+			std.log.err("Error linking shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(glslangShader), c.glslang_shader_get_info_debug_log(glslangShader)});
 			return error.FailedCompiling;
 		}
 
@@ -129,84 +127,6 @@ const Shader = struct { // MARK: Shader
 		return result.toOwnedSlice();
 	}
 
-	fn addShader(self: *const Shader, filename: []const u8, defines: []const u8, shaderStage: c_uint) !void {
-		const extraDefines = std.mem.concat(main.stackAllocator.allocator, u8, &.{defines, "#define gl_VertexIndex gl_VertexID\n#define OPEN_GL\n"}) catch unreachable;
-		defer main.stackAllocator.free(extraDefines);
-		const source = try loadShaderFile(main.stackAllocator, filename, extraDefines);
-		defer main.stackAllocator.free(source);
-
-		const shader = c.glCreateShader(shaderStage);
-		defer c.glDeleteShader(shader);
-
-		const versionLineEnd = if (std.mem.indexOfScalar(u8, source, '\n')) |len| len + 1 else 0;
-		const versionLine = source[0..versionLineEnd];
-		const sourceLines = source[versionLineEnd..];
-
-		const sourceLen: [3]c_int = .{@intCast(versionLine.len), @intCast(defines.len), @intCast(sourceLines.len)};
-		c.glShaderSource(shader, 3, &[3][*c]const u8{versionLine.ptr, defines.ptr, sourceLines.ptr}, &sourceLen);
-
-		c.glCompileShader(shader);
-
-		var success: c_int = undefined;
-		c.glGetShaderiv(shader, c.GL_COMPILE_STATUS, &success);
-		if (success != c.GL_TRUE) {
-			var len: u32 = undefined;
-			c.glGetShaderiv(shader, c.GL_INFO_LOG_LENGTH, @ptrCast(&len));
-			var buf: [4096]u8 = undefined;
-			c.glGetShaderInfoLog(shader, 4096, @ptrCast(&len), &buf);
-			std.log.err("Error compiling shader {s}:\n{s}\n", .{filename, buf[0..len]});
-			return error.FailedCompiling;
-		}
-
-		c.glAttachShader(self.id, shader);
-	}
-
-	fn link(self: *const Shader, file: []const u8) !void {
-		c.glLinkProgram(self.id);
-
-		var success: c_int = undefined;
-		c.glGetProgramiv(self.id, c.GL_LINK_STATUS, &success);
-		if (success != c.GL_TRUE) {
-			var len: u32 = undefined;
-			c.glGetProgramiv(self.id, c.GL_INFO_LOG_LENGTH, @ptrCast(&len));
-			var buf: [4096]u8 = undefined;
-			c.glGetProgramInfoLog(self.id, 4096, @ptrCast(&len), &buf);
-			std.log.err("Error Linking Shader program {s}:\n{s}\n", .{file, buf[0..len]});
-			return error.FailedLinking;
-		}
-	}
-
-	fn init(vertex: []const u8, fragment: []const u8, defines: []const u8, uniformStruct: anytype) Shader {
-		const shader = Shader{.id = c.glCreateProgram()};
-		shader.addShader(vertex, defines, c.GL_VERTEX_SHADER) catch return shader;
-		shader.addShader(fragment, defines, c.GL_FRAGMENT_SHADER) catch return shader;
-		shader.link(fragment) catch return shader;
-
-		if (@TypeOf(uniformStruct) != @TypeOf(null)) {
-			inline for (@typeInfo(@TypeOf(uniformStruct.*)).@"struct".field_names, @typeInfo(@TypeOf(uniformStruct.*)).@"struct".field_types) |field, fieldType| {
-				if (fieldType == c_int) {
-					@field(uniformStruct, field) = c.glGetUniformLocation(shader.id, field[0..]);
-				}
-			}
-		}
-		return shader;
-	}
-
-	fn initCompute(compute: []const u8, defines: []const u8, uniformStruct: anytype) Shader {
-		const shader = Shader{.id = c.glCreateProgram()};
-		shader.addShader(compute, defines, c.GL_COMPUTE_SHADER) catch return shader;
-		shader.link(compute) catch return shader;
-
-		if (@TypeOf(uniformStruct) != @TypeOf(null)) {
-			inline for (@typeInfo(@TypeOf(uniformStruct.*)).@"struct".field_names, @typeInfo(@TypeOf(uniformStruct.*)).@"struct".field_types) |field, fieldType| {
-				if (fieldType == c_int) {
-					@field(uniformStruct, field) = c.glGetUniformLocation(shader.id, field[0..]);
-				}
-			}
-		}
-		return shader;
-	}
-
 	fn createShaderModule(path: []const u8, defines: []const u8, stage: ShaderStage) !c.VkShaderModule {
 		const source = try loadShaderFile(main.stackAllocator, path, defines);
 		defer main.stackAllocator.free(source);
@@ -223,14 +143,6 @@ const Shader = struct { // MARK: Shader
 		var shaderModule: c.VkShaderModule = undefined;
 		try vulkan.checkResultErr(c.vkCreateShaderModule(vulkan.device, &createInfo, null, &shaderModule));
 		return shaderModule;
-	}
-
-	fn bind(self: *const Shader) void {
-		c.glUseProgram(self.id);
-	}
-
-	fn deinit(self: *const Shader) void {
-		c.glDeleteProgram(self.id);
 	}
 };
 
@@ -442,30 +354,6 @@ const ColorBlendAttachmentState = struct { // MARK: ColorBlendAttachmentState
 		oneMinusSrc1Color = c.VK_BLEND_FACTOR_ONE_MINUS_SRC1_COLOR,
 		src1Alpha = c.VK_BLEND_FACTOR_SRC1_ALPHA,
 		oneMinusSrc1Alpha = c.VK_BLEND_FACTOR_ONE_MINUS_SRC1_ALPHA,
-
-		fn toGl(self: BlendFactor) c.GLenum {
-			return switch (self) {
-				.zero => c.GL_ZERO,
-				.one => c.GL_ONE,
-				.srcColor => c.GL_SRC_COLOR,
-				.oneMinusSrcColor => c.GL_ONE_MINUS_SRC_COLOR,
-				.dstColor => c.GL_DST_COLOR,
-				.oneMinusDstColor => c.GL_ONE_MINUS_DST_COLOR,
-				.srcAlpha => c.GL_SRC_ALPHA,
-				.oneMinusSrcAlpha => c.GL_ONE_MINUS_SRC_ALPHA,
-				.dstAlpha => c.GL_DST_ALPHA,
-				.oneMinusDstAlpha => c.GL_ONE_MINUS_DST_ALPHA,
-				.constantColor => c.GL_CONSTANT_COLOR,
-				.oneMinusConstantColor => c.GL_ONE_MINUS_CONSTANT_COLOR,
-				.constantAlpha => c.GL_CONSTANT_ALPHA,
-				.oneMinusConstantAlpha => c.GL_ONE_MINUS_CONSTANT_ALPHA,
-				.srcAlphaSaturate => c.GL_SRC_ALPHA_SATURATE,
-				.src1Color => c.GL_SRC1_COLOR,
-				.oneMinusSrc1Color => c.GL_ONE_MINUS_SRC1_COLOR,
-				.src1Alpha => c.GL_SRC1_ALPHA,
-				.oneMinusSrc1Alpha => c.GL_ONE_MINUS_SRC1_ALPHA,
-			};
-		}
 	};
 
 	const BlendOp = enum(c.VkBlendOp) {
@@ -474,16 +362,6 @@ const ColorBlendAttachmentState = struct { // MARK: ColorBlendAttachmentState
 		reverseSubtract = c.VK_BLEND_OP_REVERSE_SUBTRACT,
 		min = c.VK_BLEND_OP_MIN,
 		max = c.VK_BLEND_OP_MAX,
-
-		fn toGl(self: BlendOp) c.GLenum {
-			return switch (self) {
-				.add => c.GL_FUNC_ADD,
-				.subtract => c.GL_FUNC_SUBTRACT,
-				.reverseSubtract => c.GL_FUNC_REVERSE_SUBTRACT,
-				.min => c.GL_MIN,
-				.max => c.GL_MAX,
-			};
-		}
 	};
 
 	const ColorComponentFlags = packed struct {
@@ -624,7 +502,6 @@ pub const InputAssemblyState = struct { // MARK: InputAssemblyState
 };
 
 pub const Pipeline = struct { // MARK: Pipeline
-	shader: Shader = undefined,
 	rasterState: RasterizationState,
 	multisampleState: MultisampleState = .{}, // TODO: Not implemented
 	depthStencilState: DepthStencilState,
@@ -635,9 +512,9 @@ pub const Pipeline = struct { // MARK: Pipeline
 	graphicsPipeline: c.VkPipeline = undefined,
 
 	fn initVulkan(self: *Pipeline, vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, VertexType: type, options: Options) !void {
-		const vertModule = try Shader.createShaderModule(vertexPath, defines, .vert);
+		const vertModule = try shader.createShaderModule(vertexPath, defines, .vert);
 		defer c.vkDestroyShaderModule(vulkan.device, vertModule, null);
-		const fragModule = try Shader.createShaderModule(fragmentPath, defines, .frag);
+		const fragModule = try shader.createShaderModule(fragmentPath, defines, .frag);
 		defer c.vkDestroyShaderModule(vulkan.device, fragModule, null);
 
 		const shaderStages = [_]c.VkPipelineShaderStageCreateInfo{
@@ -773,7 +650,7 @@ pub const Pipeline = struct { // MARK: Pipeline
 		pushConstantSize: usize = 0,
 	};
 
-	pub fn init(vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, uniformStruct: anytype, VertexType: type, options: Options) Pipeline {
+	pub fn init(vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, VertexType: type, options: Options) Pipeline {
 		std.debug.assert(options.depthStencilState.depthBoundsTest == null); // Only available in Vulkan 1.3
 		std.debug.assert(options.depthStencilState.stencilTest == null); // TODO: Not yet implemented
 		std.debug.assert(options.rasterState.lineWidth <= 1); // Larger values are poorly supported among drivers
@@ -784,118 +661,24 @@ pub const Pipeline = struct { // MARK: Pipeline
 			.depthStencilState = options.depthStencilState,
 			.blendState = options.blendState,
 		};
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.initVulkan(vertexPath, fragmentPath, defines, VertexType, options) catch |err| {
-				std.log.err("Vulkan pipeline creation for paths {s} {s} failed with error {s}", .{vertexPath, fragmentPath, @errorName(err)});
-			};
-		} else {
-			self.shader = .init(vertexPath, fragmentPath, defines, uniformStruct);
-		}
-		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.graphicsPipeline else @ptrFromInt(self.shader.id)}, .{});
+		self.initVulkan(vertexPath, fragmentPath, defines, VertexType, options) catch |err| {
+			std.log.err("Vulkan pipeline creation for paths {s} {s} failed with error {s}", .{vertexPath, fragmentPath, @errorName(err)});
+		};
+		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = self.graphicsPipeline}, .{});
 		return self;
 	}
 
 	pub fn deinit(self: Pipeline) void {
-		main.utils.leak.freeAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.graphicsPipeline else @ptrFromInt(self.shader.id)});
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			self.shader.deinit();
-		}
+		main.utils.leak.freeAllocation(.{.allocator = .pipeline, .pointer = self.graphicsPipeline});
 		if (self.vulkanCreationSuccessful) {
 			c.vkDestroyPipeline(vulkan.device, self.graphicsPipeline, null);
 			c.vkDestroyPipelineLayout(vulkan.device, self.pipelineLayout, null);
 			c.vkDestroyDescriptorSetLayout(vulkan.device, self.descriptorSetLayout, null);
 		}
 	}
-
-	fn conditionalEnable(typ: c.GLenum, val: bool) void {
-		if (val) {
-			c.glEnable(typ);
-		} else {
-			c.glDisable(typ);
-		}
-	}
-
-	pub fn bind(self: Pipeline, scissor: ?c.VkRect2D) void {
-		self.shader.bind();
-		if (scissor) |s| {
-			c.glEnable(c.GL_SCISSOR_TEST);
-			var viewport: [4]c_int = undefined;
-			c.glGetIntegerv(c.GL_VIEWPORT, &viewport);
-			const width: c_int = @intCast(s.extent.width);
-			const height: c_int = @intCast(s.extent.height);
-			c.glScissor(s.offset.x, viewport[1] + viewport[3] - (s.offset.y + height), width, height);
-		} else {
-			c.glDisable(c.GL_SCISSOR_TEST);
-		}
-
-		conditionalEnable(c.GL_DEPTH_CLAMP, self.rasterState.depthClamp);
-		conditionalEnable(c.GL_RASTERIZER_DISCARD, self.rasterState.rasterizerDiscard);
-		conditionalEnable(c.GL_RASTERIZER_DISCARD, self.rasterState.rasterizerDiscard);
-		c.glPolygonMode(c.GL_FRONT_AND_BACK, switch (self.rasterState.polygonMode) {
-			.fill => c.GL_FILL,
-			.line => c.GL_LINE,
-			.point => c.GL_POINT,
-		});
-		if (self.rasterState.cullMode != .none) {
-			c.glEnable(c.GL_CULL_FACE);
-			c.glCullFace(switch (self.rasterState.cullMode) {
-				.front => c.GL_FRONT,
-				.back => c.GL_BACK,
-				.frontAndBack => c.GL_FRONT_AND_BACK,
-				else => unreachable,
-			});
-		} else {
-			c.glDisable(c.GL_CULL_FACE);
-		}
-		c.glFrontFace(switch (self.rasterState.frontFace) {
-			.counterClockwise => c.GL_CW, // OpenGL needs the opposite winding order of Vulkan, since it stores inverted framebuffer coordinates
-			.clockwise => c.GL_CCW,
-		});
-		if (self.rasterState.depthBias) |depthBias| {
-			c.glEnable(c.GL_POLYGON_OFFSET_FILL);
-			c.glEnable(c.GL_POLYGON_OFFSET_LINE);
-			c.glEnable(c.GL_POLYGON_OFFSET_POINT);
-			c.glPolygonOffset(depthBias.slopeFactor, depthBias.constantFactor);
-		} else {
-			c.glDisable(c.GL_POLYGON_OFFSET_FILL);
-			c.glDisable(c.GL_POLYGON_OFFSET_LINE);
-			c.glDisable(c.GL_POLYGON_OFFSET_POINT);
-		}
-		c.glLineWidth(self.rasterState.lineWidth);
-
-		// TODO: Multisampling
-
-		conditionalEnable(c.GL_DEPTH_TEST, self.depthStencilState.depthTest);
-		c.glDepthMask(@intFromBool(self.depthStencilState.depthWrite));
-		c.glDepthFunc(switch (self.depthStencilState.depthCompare) {
-			.never => c.GL_NEVER,
-			.less => c.GL_LESS,
-			.equal => c.GL_EQUAL,
-			.lessOrEqual => c.GL_LEQUAL,
-			.greater => c.GL_GREATER,
-			.notEqual => c.GL_NOTEQUAL,
-			.greateOrEqual => c.GL_GEQUAL,
-			.always => c.GL_ALWAYS,
-		});
-		// TODO: stencilTest
-
-		// TODO: logicOp
-		for (self.blendState.attachments, 0..) |attachment, i| {
-			c.glColorMask(@intFromBool(attachment.colorWriteMask.r), @intFromBool(attachment.colorWriteMask.g), @intFromBool(attachment.colorWriteMask.b), @intFromBool(attachment.colorWriteMask.a));
-			if (!attachment.enabled) {
-				c.glDisable(c.GL_BLEND);
-				continue;
-			}
-			c.glEnable(c.GL_BLEND);
-			c.glBlendEquationSeparatei(@intCast(i), attachment.colorBlendOp.toGl(), attachment.alphaBlendOp.toGl());
-			c.glBlendFuncSeparatei(@intCast(i), attachment.srcColorBlendFactor.toGl(), attachment.dstColorBlendFactor.toGl(), attachment.srcAlphaBlendFactor.toGl(), attachment.dstAlphaBlendFactor.toGl());
-		}
-		c.glBlendColor(self.blendState.blendConstants[0], self.blendState.blendConstants[1], self.blendState.blendConstants[2], self.blendState.blendConstants[3]);
-	}
 };
 
 pub const ComputePipeline = struct { // MARK: ComputePipeline
-	shader: Shader = undefined,
 	computePipeline: c.VkPipeline = undefined,
 	descriptorSetLayout: c.VkDescriptorSetLayout = undefined,
 	pipelineLayout: c.VkPipelineLayout = undefined,
@@ -906,21 +689,17 @@ pub const ComputePipeline = struct { // MARK: ComputePipeline
 		pushConstantSize: usize = 0,
 	};
 
-	pub fn init(computePath: []const u8, defines: []const u8, uniformStruct: anytype, options: Options) ComputePipeline {
+	pub fn init(computePath: []const u8, defines: []const u8, options: Options) ComputePipeline {
 		var self: ComputePipeline = .{};
-		if (main.settings.launch_config.vulkanTestingMode) {
-			self.initVulkan(computePath, defines, options) catch |err| {
-				std.log.err("Vulkan compute pipeline creation for paths {s} failed with error {s}", .{computePath, @errorName(err)});
-			};
-		} else {
-			self.shader = .initCompute(computePath, defines, uniformStruct);
-		}
-		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.computePipeline else @ptrFromInt(self.shader.id)}, .{});
+		self.initVulkan(computePath, defines, options) catch |err| {
+			std.log.err("Vulkan compute pipeline creation for paths {s} failed with error {s}", .{computePath, @errorName(err)});
+		};
+		main.utils.leak.registerAllocation(.{.allocator = .pipeline, .pointer = self.computePipeline}, .{});
 		return self;
 	}
 
 	fn initVulkan(self: *ComputePipeline, computePath: []const u8, defines: []const u8, options: Options) !void {
-		const computeModule = try Shader.createShaderModule(computePath, defines, .comp);
+		const computeModule = try shader.createShaderModule(computePath, defines, .comp);
 		defer c.vkDestroyShaderModule(vulkan.device, computeModule, null);
 
 		const shaderStage: c.VkPipelineShaderStageCreateInfo = .{
@@ -966,19 +745,12 @@ pub const ComputePipeline = struct { // MARK: ComputePipeline
 	}
 
 	pub fn deinit(self: ComputePipeline) void {
-		main.utils.leak.freeAllocation(.{.allocator = .pipeline, .pointer = if (main.settings.launch_config.vulkanTestingMode) self.computePipeline else @ptrFromInt(self.shader.id)});
-		if (!main.settings.launch_config.vulkanTestingMode) {
-			self.shader.deinit();
-		}
+		main.utils.leak.freeAllocation(.{.allocator = .pipeline, .pointer = self.computePipeline});
 		if (self.vulkanCreationSuccessful) {
 			c.vkDestroyPipeline(vulkan.device, self.computePipeline, null);
 			c.vkDestroyPipelineLayout(vulkan.device, self.pipelineLayout, null);
 			c.vkDestroyDescriptorSetLayout(vulkan.device, self.descriptorSetLayout, null);
 		}
-	}
-
-	pub fn bind(self: ComputePipeline) void {
-		self.shader.bind();
 	}
 };
 

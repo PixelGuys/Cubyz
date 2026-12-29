@@ -114,17 +114,12 @@ pub fn render(self: *CheckBox, currentFrame: *graphics.vulkan.Frame, mousePositi
 			}
 		}
 	};
-	if (main.settings.launch_config.vulkanTestingMode) {
-		currentFrame.guiCommands.bindPipeline(currentFrame, Button.pipeline, graphics.draw.getScissor());
-		currentFrame.guiCommands.bindDescriptors(Button.pipeline, &.{
-			.{.image = .{.binding = 0, .image = texture.vulkanImage}},
-		});
-		draw.customShadedRect(currentFrame, @as(Button.ButtonUniforms, undefined), Button.pipeline, self.pos + Vec2f{0, self.size[1]/2 - boxSize/2}, @as(Vec2f, @splat(boxSize)));
-	} else {
-		Button.pipeline.bind(draw.getScissor());
-		texture.bindTo(0);
-		draw.customShadedRectOpenGl(Button.buttonUniforms, self.pos + Vec2f{0, self.size[1]/2 - boxSize/2}, @as(Vec2f, @splat(boxSize)));
-	}
+	currentFrame.guiCommands.bindPipeline(currentFrame, Button.pipeline, graphics.draw.getScissor());
+	currentFrame.guiCommands.bindDescriptors(Button.pipeline, &.{
+		.{.image = .{.binding = 0, .image = texture.vulkanImage}},
+	});
+	draw.customShadedRect(currentFrame, @as(Button.ButtonUniforms, undefined), Button.pipeline, self.pos + Vec2f{0, self.size[1]/2 - boxSize/2}, @as(Vec2f, @splat(boxSize)));
+
 	self.hovered = false;
 	const textPos = self.pos + Vec2f{boxSize/2, 0} + self.size/@as(Vec2f, @splat(2.0)) - self.label.size/@as(Vec2f, @splat(2.0));
 	self.label.pos = textPos;

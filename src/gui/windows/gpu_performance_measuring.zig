@@ -53,7 +53,6 @@ var writtenValues: [buffers][names.len]bool = @splat(@splat(false));
 
 const buffers = 4;
 var curBuffer: u2 = 0;
-var queryObjects: [buffers][@typeInfo(Samples).@"enum".field_names.len]c_uint = undefined;
 var queryPools: [buffers]graphics.vulkan.QueryPool = undefined;
 
 var activeSample: ?Samples = null;
@@ -61,33 +60,18 @@ var activeSampleBuffer: u32 = undefined;
 var supported: bool = false;
 
 pub fn init() void {
-	if (main.settings.launch_config.vulkanTestingMode) {
-		supported = graphics.vulkan.deviceProperties.v10.limits.timestampComputeAndGraphics == c.VK_TRUE;
-		if (!supported) return;
-		for (&queryPools) |*pool| {
-			pool.* = .init(2*@typeInfo(Samples).@"enum".field_names.len, .timestamp);
-		}
-		queryPools[curBuffer].reset();
-	} else {
-		supported = true;
-		for (&queryObjects) |*buf| {
-			c.glGenQueries(buf.len, buf);
-			for (buf) |queryObject| { // Start them to get an initial value.
-				c.glBeginQuery(c.GL_TIME_ELAPSED, queryObject);
-				c.glEndQuery(c.GL_TIME_ELAPSED);
-			}
-		}
+	supported = graphics.vulkan.deviceProperties.v10.limits.timestampComputeAndGraphics == c.VK_TRUE;
+	if (!supported) return;
+	for (&queryPools) |*pool| {
+		pool.* = .init(2*@typeInfo(Samples).@"enum".field_names.len, .timestamp);
 	}
+	queryPools[curBuffer].reset();
 }
 
 pub fn deinit() void {
 	if (!supported) return;
-	if (main.settings.launch_config.vulkanTestingMode) {
-		for (queryPools) |pool| {
-			pool.deinit();
-		}
-	} else {
-		c.glDeleteQueries(queryObjects.len*buffers, @ptrCast(&queryObjects));
+	for (queryPools) |pool| {
+		pool.deinit();
 	}
 }
 
@@ -98,21 +82,13 @@ pub fn startQuery(sample: Samples, commandBuffer: graphics.CommandBuffer) void {
 	activeSample = sample;
 	activeSampleBuffer = curBuffer;
 	writtenValues[curBuffer][@backingInt(sample)] = true;
-	if (main.settings.launch_config.vulkanTestingMode) {
-		queryPools[curBuffer].writeTimestamp(commandBuffer, 2*@backingInt(sample));
-	} else {
-		c.glBeginQuery(c.GL_TIME_ELAPSED, queryObjects[curBuffer][@backingInt(sample)]);
-	}
+	queryPools[curBuffer].writeTimestamp(commandBuffer, 2*@backingInt(sample));
 }
 
 pub fn stopQuery(commandBuffer: graphics.CommandBuffer) void {
 	if (!supported) return;
 	if (activeSample == null) return;
-	if (main.settings.launch_config.vulkanTestingMode) {
-		queryPools[activeSampleBuffer].writeTimestamp(commandBuffer, 2*@backingInt(activeSample.?) + 1);
-	} else {
-		c.glEndQuery(c.GL_TIME_ELAPSED);
-	}
+	queryPools[activeSampleBuffer].writeTimestamp(commandBuffer, 2*@backingInt(activeSample.?) + 1);
 	activeSample = null;
 }
 
@@ -136,26 +112,17 @@ pub fn render(currentFrame: *graphics.vulkan.Frame) void {
 	curBuffer +%= 1;
 	var sum: f64 = 0;
 	var y: f32 = 8;
-	if (main.settings.launch_config.vulkanTestingMode) {
-		for (0..names.len) |i| {
-			if (!writtenValues[curBuffer][i]) continue;
-			var data: [2]u32 = undefined;
-			queryPools[curBuffer].getResults(&data, @intCast(2*i));
-			const deltaTime: f64 = @as(f64, data[1] -% data[0])*graphics.vulkan.deviceProperties.v10.limits.timestampPeriod; // TODO: scaling
-			draw.print(currentFrame, "{s}: {d:.0} µs", .{names[i], deltaTime/1000}, 0, y, 8);
-			sum += deltaTime;
-			y += 8;
-		}
-		queryPools[curBuffer].reset();
-	} else {
-		inline for (0..queryObjects[curBuffer].len) |i| {
-			var result: u32 = undefined;
-			c.glGetQueryObjectuiv(queryObjects[curBuffer][i], c.GL_QUERY_RESULT, &result);
-			draw.print(currentFrame, "{s}: {} µs", .{names[i], @divTrunc(result, 1000)}, 0, y, 8);
-			sum += result;
-			y += 8;
-		}
+	for (0..names.len) |i| {
+		if (!writtenValues[curBuffer][i]) continue;
+		var data: [2]u32 = undefined;
+		queryPools[curBuffer].getResults(&data, @intCast(2*i));
+		const deltaTime: f64 = @as(f64, data[1] -% data[0])*graphics.vulkan.deviceProperties.v10.limits.timestampPeriod; // TODO: scaling
+		draw.print(currentFrame, "{s}: {d:.0} µs", .{names[i], deltaTime/1000}, 0, y, 8);
+		sum += deltaTime;
+		y += 8;
 	}
+	queryPools[curBuffer].reset();
+
 	writtenValues[curBuffer] = @splat(false);
 	draw.print(currentFrame, "Total: {d:.0} µs", .{sum/1000}, 0, 0, 8);
 }

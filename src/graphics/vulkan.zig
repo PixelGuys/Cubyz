@@ -204,9 +204,7 @@ pub fn deinit() void {
 // MARK: Utility
 
 pub fn waitForDeviceToFinish() void {
-	if (main.settings.launch_config.vulkanTestingMode) {
-		checkResult(c.vkDeviceWaitIdle(device));
-	}
+	checkResult(c.vkDeviceWaitIdle(device));
 }
 
 // MARK: Instance
