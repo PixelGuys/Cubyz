@@ -684,8 +684,8 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 	lastTransparentUpdatePos: Vec3i = Vec3i{0, 0, 0},
 
 	needsLightRefresh: std.atomic.Value(bool) = .init(false),
-	needsMeshUpdate: bool = false,
-	finishedMeshing: bool = false, // Must be synced with node.finishedMeshing in mesh_storage.zig
+	needsMeshUpdate: Atomic(bool) = .init(false),
+	lightingStarted: Atomic(bool) = .init(false),
 	finishedLighting: bool = false,
 	litNeighbors: Atomic(u32) = .init(0),
 	mutex: main.utils.Mutex = .{},
@@ -749,7 +749,7 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 		return self.opaqueMesh.vertexCount == 0 and self.transparentMesh.vertexCount == 0;
 	}
 
-	fn initLight(self: *ChunkMesh, lightRefreshList: *main.ListManaged(chunk.ChunkPosition)) void {
+	fn initLight(self: *ChunkMesh, lightStartMap: *main.server.terrain.light_map.LightMapFragment, lightRefreshList: *main.ListManaged(chunk.ChunkPosition)) void {
 		self.mutex.lock();
 		var lightEmittingBlocks = main.ListManaged(chunk.BlockPos).init(main.stackAllocator);
 		defer lightEmittingBlocks.deinit();
@@ -759,11 +759,10 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 		}
 		self.mutex.unlock();
 		self.lightingData[0].propagateLights(lightEmittingBlocks.items, true, lightRefreshList);
-		sunLight: {
+		{
 			var allSun: bool = self.chunk.data.palette().len == 1 and self.chunk.data.palette()[0].load(.unordered).typ == 0;
 			var sunStarters: [chunk.chunkSize*chunk.chunkSize]chunk.BlockPos = undefined;
 			var index: usize = 0;
-			const lightStartMap = mesh_storage.getLightMapPiece(self.pos.wx, self.pos.wy, self.pos.voxelSize) orelse break :sunLight;
 			var x: u8 = 0;
 			while (x < chunk.chunkSize) : (x += 1) {
 				var y: u8 = 0;
@@ -788,11 +787,16 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 	}
 
 	pub fn generateLightingData(self: *ChunkMesh) error{ AlreadyStored, NoLongerNeeded }!void {
-		try mesh_storage.addMeshToStorage(self);
+		const map = try mesh_storage.addMeshToStorage(self) orelse return;
+		self.startLighting(map);
+	}
 
+	fn startLighting(self: *ChunkMesh, map: *main.server.terrain.light_map.LightMapFragment) void {
+		// A queued position may be occupied by a newly loaded mesh.
+		if (self.lightingStarted.swap(true, .acq_rel)) return;
 		var lightRefreshList = main.ListManaged(chunk.ChunkPosition).init(main.stackAllocator);
 		defer lightRefreshList.deinit();
-		self.initLight(&lightRefreshList);
+		self.initLight(map, &lightRefreshList);
 
 		self.mutex.lock();
 		self.finishedLighting = true;
@@ -1524,14 +1528,19 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 	// MARK: light refresh
 	// --------------------------------------------------------------------------------------------
 
+	pub fn scheduleInitialLighting(pos: chunk.ChunkPosition) void {
+		LightRefreshTask.schedule(pos, true);
+	}
+
 	pub fn scheduleLightRefresh(pos: chunk.ChunkPosition) void {
 		if (mesh_storage.getMesh(pos)) |mesh| {
 			mesh.needsLightRefresh.store(true, .release);
 		}
-		LightRefreshTask.schedule(pos);
+		LightRefreshTask.schedule(pos, false);
 	}
 	const LightRefreshTask = struct {
 		pos: chunk.ChunkPosition,
+		initial: bool,
 
 		pub const vtable = main.utils.ThreadPool.VTable{
 			.getPriority = main.meta.castFunctionSelfToAnyopaque(getPriority),
@@ -1541,10 +1550,11 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 			.taskType = .misc,
 		};
 
-		pub fn schedule(pos: chunk.ChunkPosition) void {
+		pub fn schedule(pos: chunk.ChunkPosition, initial: bool) void {
 			const task = main.globalAllocator.create(LightRefreshTask);
 			task.* = .{
 				.pos = pos,
+				.initial = initial,
 			};
 			main.threadPool.addTask(task, &vtable);
 		}
@@ -1561,6 +1571,10 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 		pub fn run(self: *LightRefreshTask) void {
 			defer main.globalAllocator.destroy(self);
 			const mesh = mesh_storage.getMesh(self.pos) orelse return;
+			if (self.initial) {
+				const map = mesh_storage.pendingLightMap(mesh) orelse return;
+				return mesh.startLighting(map);
+			}
 			if (mesh.needsLightRefresh.swap(false, .acq_rel)) {
 				mesh.mutex.lock();
 				mesh.finishData();
@@ -1592,19 +1606,20 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 			@memcpy(self.lightList, lightList.items);
 			self.finishedLightingMeshData = true;
 		}
-
-		self.min = @min(self.opaqueMesh.min, self.transparentMesh.min);
-		self.max = @max(self.opaqueMesh.max, self.transparentMesh.max);
 	}
 
 	// --------------------------------------------------------------------------------------------
 	// MARK: data upload
 	// --------------------------------------------------------------------------------------------
 
-	pub fn uploadData(self: *ChunkMesh) void {
-		if (!self.meshUploadMutex.tryLock()) return;
+	pub fn tryUploadData(self: *ChunkMesh) bool {
+		if (!self.meshUploadMutex.tryLock()) return false;
 		defer self.meshUploadMutex.unlock();
-		if (!self.finishedLightingMeshData) return;
+		if (!self.finishedLightingMeshData) return false;
+
+		// Publish bounds with the matching geometry on the render thread.
+		self.min = @min(self.opaqueMesh.min, self.transparentMesh.min);
+		self.max = @max(self.opaqueMesh.max, self.transparentMesh.max);
 
 		self.opaqueMesh.uploadData(self.isNeighborLod);
 		self.transparentMesh.uploadData(self.isNeighborLod);
@@ -1613,6 +1628,7 @@ pub const ChunkMesh = struct { // MARK: ChunkMesh
 		lightBuffers[std.math.log2_int(u32, self.pos.voxelSize)].uploadData(self.lightList, &self.lightAllocation);
 
 		self.uploadChunkPosition();
+		return true;
 	}
 
 	fn uploadChunkPosition(self: *ChunkMesh) void {
