@@ -1,0 +1,14 @@
+.{
+	.onTick = .{
+		.type = .spawn_structure,
+		.sbb = .{
+			.structure = "cubyz:tree/palm/coconut",
+			.placeMode = .degradable,
+			.averageSpawnSeconds = 600,
+		},
+	},
+	.texture = "cubyz:sapling/palm",
+	.item = .{
+		.texture = "sapling/palm.png",
+	},
+}

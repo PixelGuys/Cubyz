@@ -1,0 +1,14 @@
+.{
+	.onTick = .{
+		.type = .spawn_structure,
+		.sbb = .{
+			.structure = "cubyz:tree/mahogany/khaya_ivorensis/medium",
+			.placeMode = .degradable,
+			.averageSpawnSeconds = 600,
+		},
+	},
+	.texture = "cubyz:sapling/mahogany",
+	.item = .{
+		.texture = "sapling/mahogany.png",
+	},
+}

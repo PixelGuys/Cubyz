@@ -1,0 +1,14 @@
+.{
+	.onTick = .{
+		.type = .spawn_structure,
+		.sbb = .{
+			.structure = "cubyz:tree/cirrus/base",
+			.placeMode = .degradable,
+			.averageSpawnSeconds = 600,
+		},
+	},
+	.texture = "cubyz:sapling/cirrus",
+	.item = .{
+		.texture = "sapling/cirrus.png",
+	},
+}
