@@ -8,7 +8,7 @@ const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 
 const c = @import("c");
 
-const Shader = struct { // MARK: Shader
+const shader = struct { // MARK: shader
 	const ShaderStage = enum(c.glslang_stage_t) {
 		vert = c.GLSLANG_STAGE_VERTEX,
 		frag = c.GLSLANG_STAGE_FRAGMENT,
@@ -44,24 +44,24 @@ const Shader = struct { // MARK: Shader
 			.callbacks = .{}, // TODO: Add support for shader includes
 			.callbacks_ctx = null,
 		};
-		const shader = c.glslang_shader_create(&input);
-		defer c.glslang_shader_delete(shader);
-		if (c.glslang_shader_preprocess(shader, &input) == 0) {
-			std.log.err("Error preprocessing shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(shader), c.glslang_shader_get_info_debug_log(shader)});
+		const glslangShader = c.glslang_shader_create(&input);
+		defer c.glslang_shader_delete(glslangShader);
+		if (c.glslang_shader_preprocess(glslangShader, &input) == 0) {
+			std.log.err("Error preprocessing shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(glslangShader), c.glslang_shader_get_info_debug_log(glslangShader)});
 			return error.FailedCompiling;
 		}
 
-		if (c.glslang_shader_parse(shader, &input) == 0) {
-			std.log.err("Error parsing shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(shader), c.glslang_shader_get_info_debug_log(shader)});
+		if (c.glslang_shader_parse(glslangShader, &input) == 0) {
+			std.log.err("Error parsing shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(glslangShader), c.glslang_shader_get_info_debug_log(glslangShader)});
 			return error.FailedCompiling;
 		}
 
 		const program = c.glslang_program_create();
 		defer c.glslang_program_delete(program);
-		c.glslang_program_add_shader(program, shader);
+		c.glslang_program_add_shader(program, glslangShader);
 
 		if (c.glslang_program_link(program, c.GLSLANG_MSG_SPV_RULES_BIT | c.GLSLANG_MSG_VULKAN_RULES_BIT) == 0) {
-			std.log.err("Error linking shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(shader), c.glslang_shader_get_info_debug_log(shader)});
+			std.log.err("Error linking shader {s}:\n{s}\n{s}\n", .{filename, c.glslang_shader_get_info_log(glslangShader), c.glslang_shader_get_info_debug_log(glslangShader)});
 			return error.FailedCompiling;
 		}
 
@@ -502,7 +502,6 @@ pub const InputAssemblyState = struct { // MARK: InputAssemblyState
 };
 
 pub const Pipeline = struct { // MARK: Pipeline
-	shader: Shader = undefined,
 	rasterState: RasterizationState,
 	multisampleState: MultisampleState = .{}, // TODO: Not implemented
 	depthStencilState: DepthStencilState,
@@ -513,9 +512,9 @@ pub const Pipeline = struct { // MARK: Pipeline
 	graphicsPipeline: c.VkPipeline = undefined,
 
 	fn initVulkan(self: *Pipeline, vertexPath: []const u8, fragmentPath: []const u8, defines: []const u8, VertexType: type, options: Options) !void {
-		const vertModule = try Shader.createShaderModule(vertexPath, defines, .vert);
+		const vertModule = try shader.createShaderModule(vertexPath, defines, .vert);
 		defer c.vkDestroyShaderModule(vulkan.device, vertModule, null);
-		const fragModule = try Shader.createShaderModule(fragmentPath, defines, .frag);
+		const fragModule = try shader.createShaderModule(fragmentPath, defines, .frag);
 		defer c.vkDestroyShaderModule(vulkan.device, fragModule, null);
 
 		const shaderStages = [_]c.VkPipelineShaderStageCreateInfo{
@@ -680,7 +679,6 @@ pub const Pipeline = struct { // MARK: Pipeline
 };
 
 pub const ComputePipeline = struct { // MARK: ComputePipeline
-	shader: Shader = undefined,
 	computePipeline: c.VkPipeline = undefined,
 	descriptorSetLayout: c.VkDescriptorSetLayout = undefined,
 	pipelineLayout: c.VkPipelineLayout = undefined,
@@ -701,7 +699,7 @@ pub const ComputePipeline = struct { // MARK: ComputePipeline
 	}
 
 	fn initVulkan(self: *ComputePipeline, computePath: []const u8, defines: []const u8, options: Options) !void {
-		const computeModule = try Shader.createShaderModule(computePath, defines, .comp);
+		const computeModule = try shader.createShaderModule(computePath, defines, .comp);
 		defer c.vkDestroyShaderModule(vulkan.device, computeModule, null);
 
 		const shaderStage: c.VkPipelineShaderStageCreateInfo = .{
