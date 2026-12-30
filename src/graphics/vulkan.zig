@@ -994,7 +994,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 	pub fn setVsync(value: bool) void {
 		if (vsync != value) {
 			vsync = value;
-			requireSwapChainRecreation();
+			scheduleSwapChainRecreation();
 		}
 	}
 

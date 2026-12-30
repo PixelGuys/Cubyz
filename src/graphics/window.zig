@@ -556,7 +556,7 @@ pub const glfw_callbacks = struct { // MARK: glfw_callbacks
 		std.log.info("Framebuffer: {}, {}", .{newWidth, newHeight});
 		width = @intCast(newWidth);
 		height = @intCast(newHeight);
-		vulkan.SwapChain.requireSwapChainRecreation();
+		vulkan.SwapChain.scheduleSwapChainRecreation();
 		main.renderer.updateViewport(width, height);
 		main.gui.updateGuiScale();
 		main.gui.updateWindowPositions();
