@@ -998,7 +998,7 @@ pub const SwapChain = struct { // MARK: SwapChain
 		}
 	}
 
-	pub fn requireSwapChainRecreation() void {
+	pub fn scheduleSwapChainRecreation() void {
 		requiresSwapChainRecreation = true;
 	}
 };
