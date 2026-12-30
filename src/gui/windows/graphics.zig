@@ -133,7 +133,7 @@ fn resolutionScaleCallback(newValue: u16) void {
 fn windowDecorationsCallback(newValue: bool) void {
 	settings.windowDecorations = newValue;
 	settings.save();
-	main.Window.setWindowDecoration(newValue);
+	main.window.setWindowDecoration(newValue);
 }
 
 pub fn onOpen() void {
