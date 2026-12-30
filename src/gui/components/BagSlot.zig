@@ -126,6 +126,6 @@ pub fn render(self: *BagSlot, currentFrame: *graphics.vulkan.Frame, _: Vec2f) vo
 }
 
 pub fn getTooltip(self: *BagSlot, _: main.vec.Vec2f) ?[]const u8 {
-	if (main.Window.grabbed) return null;
+	if (main.window.grabbed) return null;
 	return self.inventory.peek(0).item.getTooltip();
 }
