@@ -53,6 +53,7 @@ pub fn onOpen() void {
 	const list = VerticalList.init(.{padding, 16 + padding}, 300, 16);
 	const width = 128 + padding;
 	textComponent = TextInput.init(.{0, 0}, width, 16*4 + 8, oldText, .{.onNewline = .init(apply)});
+	textComponent.select();
 	list.add(textComponent);
 	list.add(Button.initText(.{0, 0}, 100, "Apply", .{.onAction = .init(apply)}));
 	list.finish(.center);
