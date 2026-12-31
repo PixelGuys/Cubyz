@@ -2061,6 +2061,8 @@ pub fn SparseSet(comptime T: type, comptime IdType: type) type { // MARK: Sparse
 	return struct {
 		const Self = @This();
 
+		pub const Child = T;
+
 		dense: main.List(T) = .empty,
 		denseToSparseIndex: main.List(IdType) = .empty,
 		sparseToDenseIndex: main.List(IdType) = .empty,

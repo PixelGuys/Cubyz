@@ -95,7 +95,7 @@ pub const Permissions = struct { // MARK: Permissions
 		return self.list(listType).map.remove(permissionPath);
 	}
 
-	pub fn hasPermission(self: *Permissions, permissionPath: []const u8) PermissionResult {
+	pub fn hasPermission(self: *const Permissions, permissionPath: []const u8) PermissionResult {
 		sync.threadContext.assertCorrectContext(.server);
 		var current = permissionPath;
 

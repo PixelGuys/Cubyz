@@ -70,7 +70,7 @@ pub fn execute(args: Args, source: Source) void {
 			const group = params.group.group;
 			switch (params.action) {
 				.add => {
-					main.entity.components.@"cubyz:permissions".server.addToGroup(target.user.id, group);
+					main.entity.components.@"cubyz:permissions".server.getOrPut(target.user.id).addToGroup(group);
 					source.sendMessage("#00ff00User {f}§#00ff00 added to group {f}", .{target.user, group});
 				},
 				.remove => {
@@ -78,7 +78,7 @@ pub fn execute(args: Args, source: Source) void {
 						source.sendMessage("#ff0000Users can't be removed from the default group", .{});
 						return;
 					}
-					if (!main.entity.components.@"cubyz:permissions".server.removeFromGroup(target.user.id, group)) {
+					if (!main.entity.components.@"cubyz:permissions".server.getOrPut(target.user.id).removeFromGroup(group)) {
 						source.sendMessage("#ff0000Could not leave group {f}§#ff0000 as {f}§#ff0000 was already not a member", .{group, target.user});
 						return;
 					}
@@ -88,7 +88,7 @@ pub fn execute(args: Args, source: Source) void {
 		},
 		.@"/group <list> @<playerIndex>" => |params| {
 			const target = command.Target.fromPlayerIndex(params.playerIndex, source) catch return;
-			const groups = main.entity.components.@"cubyz:permissions".server.getPermissionGroups(target.user.id).?;
+			const groups = main.entity.components.@"cubyz:permissions".server.getOrPut(target.user.id).permissionGroups;
 			source.sendMessage("#00ff00User {f}§#00ff00 is part of these groups:", .{target.user});
 
 			var it = groups.keyIterator();

@@ -31,43 +31,30 @@ const c = @import("c");
 pub var entityComponentID: main.entity.EntityComponentId = undefined;
 pub const entityComponentVersion = 0;
 
-// ############################# Client only stuff ################################
-pub const client = struct {
-	pub fn load(entity: Entity, reader: *utils.BinaryReader, version: u32) main.entity.EntityComponentLoadError!void {
-		_ = entity;
+
+const Component = struct {
+	pub fn init(reader: *main.utils.BinaryReader, version: u32) !Component {
 		_ = reader;
 		_ = version;
+		return .{};
 	}
-	pub fn unload(entity: Entity) void {
-		_ = entity;
+
+	pub fn initEmpty() Component {
+		return .{};
 	}
-	pub fn init() void {}
-	pub fn deinit() void {}
-	pub fn clear() void {}
-};
-// ############################# Server only stuff ################################
-pub const server = struct {
-	pub const ExampleComponent = struct {
-		pub fn save(self: ExampleComponent, writer: *utils.BinaryWriter, audience: main.entity.AudienceInfo) main.entity.ComponentSaveBehaviour {
-			_ = self;
-			_ = writer;
-			_ = audience;
-			// do i want to be saved?
-			return .save;
-		}
-	};
-	pub fn init() void {}
-	pub fn deinit() void {}
-	pub fn get(entity: Entity) ?ExampleComponent {
-		_ = entity;
-		return null;
+
+	pub fn deinit(self: Component) void {
+		_ = self;
 	}
-	pub fn loadFromData(entity: Entity, reader: *utils.BinaryReader, version: u32) main.entity.EntityComponentLoadError!void {
-		_ = entity;
-		_ = reader;
-		_ = version;
-	}
-	pub fn unload(entity: Entity) void {
-		_ = entity;
+
+	pub fn save(self: Component, writer: *utils.BinaryWriter, audience: main.entity.AudienceInfo) main.entity.ComponentSaveBehaviour {
+		_ = self;
+		_ = writer;
+		_ = audience;
+		// do i want to be saved?
+		return .discard;
 	}
 };
+
+pub const client = main.entity.ClientComponent(@This(), main.utils.SparseSet(Component, Entity));
+pub const server = main.entity.ServerComponent(@This(), main.utils.SparseSet(Component, Entity));
