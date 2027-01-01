@@ -1,5 +1,20 @@
 const std = @import("std");
 
+const testText: []const u8 = blk: {
+	const testTextSpaces =
+		\\
+		\\const main = @import("main");
+		\\test "abc" {
+		\\    @setEvalBranchQuota(1000000);
+		\\    main.refAllDeclsRecursiveExceptCImports(@This());
+		\\}
+	;
+	var out: [std.mem.replacementSize(u8, testTextSpaces, "    ", "\t")]u8 = undefined;
+	_ = std.mem.replace(u8, testTextSpaces, "    ", "\t", &out);
+	const copy = out;
+	break :blk &copy;
+};
+
 pub fn makeModFeatureList(io: std.Io, gpa: std.mem.Allocator, modsFolder: []const u8, name: []const u8, outputFolder: []const u8) !void {
 	var featureList: std.ArrayListUnmanaged(u8) = .empty;
 	defer featureList.deinit(gpa);
@@ -64,16 +79,6 @@ pub fn makeModFeatureList(io: std.Io, gpa: std.mem.Allocator, modsFolder: []cons
 		try featureList.append(gpa, '\n');
 	}
 
-	const testTextSpaces =
-		\\
-		\\const main = @import("main");
-		\\test "abc" {
-		\\    @setEvalBranchQuota(1000000);
-		\\    main.refAllDeclsRecursiveExceptCImports(@This());
-		\\}
-	;
-	const testText = try std.mem.replaceOwned(u8, gpa, testTextSpaces, "    ", "\t");
-	defer gpa.free(testText);
 	try featureList.appendSlice(gpa, testText);
 	try featureList.append(gpa, '\n');
 
