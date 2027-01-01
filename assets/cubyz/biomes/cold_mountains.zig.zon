@@ -1,13 +1,13 @@
 .{
 	.climate = .{.mountain, .cold, .wet},
 	.tags = .{.surface_layer, .pine, .snowy},
+	.chance = 5,
 	.minHeight = 80,
 	.maxHeight = 256,
 	.smoothBeaches = true,
-	.radius = 420,
+	.radius = 1000,
 	.mountains = 150,
 	.maxSubBiomeCount = 1,
-	.chance = 0.5,
 	.stoneBlock = "cubyz:glacite/smooth",
 	.music = "cubyz:sinanimea/sunrise",
 	.ground_structure = .{

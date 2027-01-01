@@ -9,7 +9,7 @@
 	.minHeight = 1000,
 	.maxHeight = 1000,
 	.smoothBeaches = true,
-	.radius = 40,
+	.radius = 60,
 	.mountains = 50,
 	.hills = 10,
 	.chance = 0,
