@@ -58,6 +58,7 @@ hovered: bool = false,
 hideBackground: bool = false,
 onAction: main.callbacks.SimpleCallback,
 child: GuiComponent,
+disabledReason: ?[]const u8 = null,
 
 pub fn globalInit() void {
 	pipeline = graphics.Pipeline.init(
@@ -93,6 +94,7 @@ const Options = struct {
 	disabled: bool = false,
 	hideBackground: bool = false,
 	border: f32 = 4,
+	disabledReason: ?[]const u8 = null,
 };
 
 pub fn initText(pos: Vec2f, width: f32, text: []const u8, options: Options) *Button {
@@ -105,6 +107,7 @@ pub fn initText(pos: Vec2f, width: f32, text: []const u8, options: Options) *But
 		.child = label.toComponent(),
 		.disabled = options.disabled,
 		.hideBackground = options.hideBackground,
+		.disabledReason = options.disabledReason,
 	};
 	return self;
 }
@@ -119,6 +122,7 @@ pub fn initIcon(pos: Vec2f, iconSize: Vec2f, iconTexture: Texture, options: Opti
 		.child = icon.toComponent(),
 		.disabled = options.disabled,
 		.hideBackground = options.hideBackground,
+		.disabledReason = options.disabledReason,
 	};
 	return self;
 }
@@ -182,4 +186,9 @@ fn renderBackground(self: *Button, currentFrame: *graphics.vulkan.Frame, mousePo
 	const cornerSize = (textures.outlineTextureSize - Vec2f{1, 1})/Vec2f{2, 2};
 
 	graphics.draw.nineSliceImage(currentFrame, textures.outlineTexture, self.pos, self.size, textures.outlineTextureSize, cornerSize, 2);
+}
+
+pub fn getTooltip(self: *Button, _: Vec2f) ?[]const u8 {
+	if (!self.disabled) return null;
+	return self.disabledReason;
 }
