@@ -14,6 +14,7 @@ const Mat4f = vec.Mat4f;
 const ZonElement = main.ZonElement;
 
 pub const rotations = @import("rotations");
+pub const rotations_traits = @import("rotations_traits");
 
 pub const RayIntersectionResult = struct {
 	distance: f32,
@@ -175,6 +176,8 @@ pub const RotationMode = struct { // MARK: RotationMode
 	getBlockTags: *const fn () []const Tag = default_functions.getBlockTags,
 
 	formatBlockData: *const fn (block: Block, _list: *main.ListManaged(u8)) void = default_functions.formatBlockData,
+
+	traits: rotations_traits.Traits = undefined,
 };
 
 var rotationModes: std.StringHashMap(RotationMode) = undefined;
@@ -260,5 +263,33 @@ pub fn register(comptime id: []const u8, comptime Mode: type) void {
 			}
 		}
 	}
+	var traits: rotations_traits.Traits = .{};
+
+	const TraitsTypeInfo = @typeInfo(rotations_traits.Traits).@"struct";
+
+	inline for (TraitsTypeInfo.field_names, TraitsTypeInfo.field_types) |field, FieldType| {
+		if (@hasDecl(rotations_traits.implementations, id)) {
+			const implementations = @field(rotations_traits.implementations, id);
+			var found = false;
+
+			inline for (implementations) |implementation| {
+				if (@hasDecl(implementation, field)) {
+					const traitImplementation = @field(implementation, field);
+
+					if (FieldType != @TypeOf(traitImplementation)) {
+						std.log.err("Trait {s} in {s} has mismatched type.", .{field, @typeName(implementation)});
+					}
+					if (found) {
+						std.log.err("Multiple implementations found for trait {s} in {s}", .{field, @typeName(implementation)});
+					} else {
+						@field(traits, field) = &@field(Mode, field);
+						std.log.debug("Registered rotation trait {s} for {s} from {s}", .{field, id, @typeName(implementation)});
+						found = true;
+					}
+				}
+			}
+		}
+	}
+	std.log.debug("Registered rotation mode {s}", .{id});
 	rotationModes.putNoClobber(id, result) catch unreachable;
 }
