@@ -1,5 +1,20 @@
 const std = @import("std");
 
+const testText: []const u8 = blk: {
+	const testTextSpaces =
+		\\
+		\\const main = @import("main");
+		\\test "abc" {
+		\\    @setEvalBranchQuota(1000000);
+		\\    main.refAllDeclsRecursiveExceptCImports(@This());
+		\\}
+	;
+	var out: [std.mem.replacementSize(u8, testTextSpaces, "    ", "\t")]u8 = undefined;
+	_ = std.mem.replace(u8, testTextSpaces, "    ", "\t", &out);
+	const copy = out;
+	break :blk &copy;
+};
+
 pub fn makeModFeatureList(io: std.Io, gpa: std.mem.Allocator, modsFolder: []const u8, name: []const u8, outputFolder: []const u8) !void {
 	var featureList: std.ArrayListUnmanaged(u8) = .empty;
 	defer featureList.deinit(gpa);
@@ -64,22 +79,34 @@ pub fn makeModFeatureList(io: std.Io, gpa: std.mem.Allocator, modsFolder: []cons
 		try featureList.append(gpa, '\n');
 	}
 
-	const testTextSpaces =
-		\\
-		\\const main = @import("main");
-		\\test "abc" {
-		\\    @setEvalBranchQuota(1000000);
-		\\    main.refAllDeclsRecursiveExceptCImports(@This());
-		\\}
-	;
-	const testText = try std.mem.replaceOwned(u8, gpa, testTextSpaces, "    ", "\t");
-	defer gpa.free(testText);
 	try featureList.appendSlice(gpa, testText);
 	try featureList.append(gpa, '\n');
 
 	const outputFile = try std.fmt.allocPrint(gpa, "{s}/{s}.zig", .{outputFolder, name});
 	defer gpa.free(outputFile);
 	try std.Io.Dir.cwd().writeFile(io, .{.data = featureList.items, .sub_path = outputFile});
+}
+
+pub fn makeModList(io: std.Io, gpa: std.mem.Allocator, modsFolder: []const u8, outputFolder: []const u8) !void {
+	var modList: std.ArrayListUnmanaged(u8) = .empty;
+	defer modList.deinit(gpa);
+
+	var modDir = try std.Io.Dir.cwd().openDir(io, modsFolder, .{.iterate = true});
+	defer modDir.close(io);
+
+	var iterator = modDir.iterate();
+	while (try iterator.next(io)) |modEntry| {
+		if (modEntry.kind != .directory) continue;
+
+		try modList.print(gpa, "pub const {s} = @import(\"{s}/info.zig\");\n", .{modEntry.name, modEntry.name});
+	}
+
+	try modList.appendSlice(gpa, testText);
+	try modList.append(gpa, '\n');
+
+	const outputFile = try std.fmt.allocPrint(gpa, "{s}/mods.zig", .{outputFolder});
+	defer gpa.free(outputFile);
+	try std.Io.Dir.cwd().writeFile(io, .{.data = modList.items, .sub_path = outputFile});
 }
 
 fn printUsage(args: std.process.Init) !noreturn {
@@ -95,6 +122,8 @@ pub fn main(args: std.process.Init) !void {
 	const modsFolder = argsIterator.next() orelse try printUsage(args);
 	const outputFolder = argsIterator.next() orelse try printUsage(args);
 	if (argsIterator.next() != null) try printUsage(args);
+
+	try makeModList(args.io, args.gpa, modsFolder, outputFolder);
 	
 	try makeModFeatureList(args.io, args.gpa, modsFolder, "rotations", outputFolder);
 }

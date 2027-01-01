@@ -427,7 +427,7 @@ pub const ChunkManager = struct { // MARK: ChunkManager
 	}
 };
 
-pub const worldDataVersion: u32 = 5;
+pub const worldDataVersion: u32 = 6;
 pub const defaultTickSpeed: u32 = 12;
 
 pub const ServerWorld = struct { // MARK: ServerWorld
@@ -640,6 +640,12 @@ pub const ServerWorld = struct { // MARK: ServerWorld
 			}
 
 			worldData.put("version", 5);
+			try dir.writeZon("world.zig.zon", worldData);
+		}
+
+		if ((worldData.get(u32, "version") orelse 0) == 5) { // TODO: #2458
+			worldData.put("mods", ZonElement.parseFromString(arena, null, ".{.cubyz = .{.migrationVersion = 0}}"));
+			worldData.put("version", 6);
 			try dir.writeZon("world.zig.zon", worldData);
 		}
 

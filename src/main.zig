@@ -55,6 +55,8 @@ pub const ListManaged = utils.list.ListManaged;
 pub const List = utils.list.List;
 pub const MultiArray = utils.list.MultiArray;
 
+pub const mods = @import("mods");
+
 pub threadlocal var stackAllocator: heap.NeverFailingAllocator = if (builtin.is_test) heap.testingAllocator else undefined;
 pub threadlocal var seed: u64 = undefined;
 threadlocal var stackAllocatorBase: heap.StackAllocator = undefined;
@@ -88,9 +90,9 @@ pub const std_options: std.Options = .{ // MARK: std_options
 };
 
 // MARK: Callbacks
-fn escape(mods: window.Key.Modifiers) void {
+fn escape(modifiers: window.Key.Modifiers) void {
 	if (gui.selectedTextInput != null) gui.setSelectedTextInput(null);
-	inventory(mods);
+	inventory(modifiers);
 }
 fn inventory(_: window.Key.Modifiers) void {
 	if (game.world == null) return;
@@ -103,21 +105,21 @@ fn ungrabMouse(_: window.Key.Modifiers) void {
 		gui.toggleGameMenu();
 	}
 }
-fn openCreativeInventory(mods: window.Key.Modifiers) void {
+fn openCreativeInventory(modifiers: window.Key.Modifiers) void {
 	if (game.world == null) return;
 	if (game.player.getGamemode() != .creative) return;
-	ungrabMouse(mods);
+	ungrabMouse(modifiers);
 	gui.openWindow("creative_inventory");
 }
-fn openChat(mods: window.Key.Modifiers) void {
+fn openChat(modifiers: window.Key.Modifiers) void {
 	if (!gui.isWindowOpen("chat")) return;
-	ungrabMouse(mods);
+	ungrabMouse(modifiers);
 	gui.openWindow("chat");
 	gui.windowlist.chat.input.select();
 }
-fn openCommand(mods: window.Key.Modifiers) void {
+fn openCommand(modifiers: window.Key.Modifiers) void {
 	if (!gui.isWindowOpen("chat")) return;
-	openChat(mods);
+	openChat(modifiers);
 	gui.windowlist.chat.input.clear();
 	gui.windowlist.chat.input.inputCharacter('/');
 }
