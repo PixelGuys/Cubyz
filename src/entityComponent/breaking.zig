@@ -26,8 +26,6 @@ const items = main.items;
 const ItemStack = items.ItemStack;
 const random = main.random;
 
-const c = @import("c");
-
 pub var entityComponentID: main.entity.EntityComponentId = undefined;
 pub const entityComponentVersion = 0;
 
