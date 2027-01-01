@@ -122,7 +122,10 @@ pub const client = struct { // MARK: client
 		defer main.client.entity_manager.mutex.unlock();
 
 		// TODO: #3342
-		for (entity.components.@"cubyz:model".client.components.dense.items, entity.components.@"cubyz:model".client.components.denseToSparseIndex.items) |*component, id| {
+		var iterator = entity.components.@"cubyz:model".client.iterator();
+		while (iterator.next()) |kv| {
+			const id = kv.key;
+			const component = kv.valuePtr;
 			if (id == game.player.id) continue; // don't process local player
 
 			const entModel = component.entityModel.get();
@@ -147,7 +150,10 @@ pub const client = struct { // MARK: client
 			main.systems.systems.model_renderer.client.nodeBuffer.uploadData(component.matrices, &component.bufferAllocation);
 		}
 
-		for (entity.components.@"cubyz:model".client.components.dense.items, entity.components.@"cubyz:model".client.components.denseToSparseIndex.items) |component, id| {
+		iterator = entity.components.@"cubyz:model".client.iterator();
+		while (iterator.next()) |kv| {
+			const id = kv.key;
+			const component = kv.valuePtr;
 			if (id == game.player.id) continue; // don't render local player
 
 			const entModel = component.entityModel.get();
