@@ -8,10 +8,10 @@ const Vec4f = vec.Vec4f;
 
 pub const components = @import("entityComponent/_list.zig");
 
-pub fn ClientComponent(component_namespace: type, Container: type) type { // MARK: ClientComponent
+// TODO: Use Container.Child instead of passing ComponentType after https://github.com/zigtools/zls/issues/1993
+pub fn ClientComponent(component_namespace: type, ComponentType: type, Container: type) type { // MARK: ClientComponent
 	_ = component_namespace;
 	return struct {
-		const ComponentType = Container.Child;
 		var container: Container = undefined;
 		pub fn init() void {
 			container = .{};
@@ -64,9 +64,9 @@ pub fn ClientComponent(component_namespace: type, Container: type) type { // MAR
 	};
 }
 
-pub fn ServerComponent(component_namespace: type, Container: type) type { // MARK: ServerComponent
+// TODO: Use Container.Child instead of passing ComponentType after https://github.com/zigtools/zls/issues/1993
+pub fn ServerComponent(component_namespace: type, ComponentType: type, Container: type) type { // MARK: ServerComponent
 	return struct {
-		const ComponentType = Container.Child;
 		var container: Container = undefined;
 		pub fn init() void {
 			container = .{};

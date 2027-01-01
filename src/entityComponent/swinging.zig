@@ -52,5 +52,5 @@ const Component = struct {
 	}
 };
 
-pub const client = main.entity.ClientComponent(@This(), main.utils.SparseSet(Component, Entity));
-pub const server = main.entity.ServerComponent(@This(), main.utils.SparseSet(Component, Entity));
+pub const client = main.entity.ClientComponent(@This(), Component, main.utils.SparseSet(Component, Entity));
+pub const server = main.entity.ServerComponent(@This(), Component, main.utils.SparseSet(Component, Entity));

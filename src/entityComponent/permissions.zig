@@ -100,4 +100,4 @@ const ServerComponent = struct {
 	}
 };
 
-pub const server = main.entity.ServerComponent(@This(), main.utils.SparseSet(ServerComponent, Entity));
+pub const server = main.entity.ServerComponent(@This(), ServerComponent, main.utils.SparseSet(ServerComponent, Entity));

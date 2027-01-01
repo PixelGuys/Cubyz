@@ -53,5 +53,5 @@ pub const Gamemode = enum(u8) {
 	}
 };
 
-pub const client = main.entity.ClientComponent(@This(), main.utils.SparseSet(Gamemode, Entity));
-pub const server = main.entity.ServerComponent(@This(), main.utils.SparseSet(Gamemode, Entity));
+pub const client = main.entity.ClientComponent(@This(), Gamemode, main.utils.SparseSet(Gamemode, Entity));
+pub const server = main.entity.ServerComponent(@This(), Gamemode, main.utils.SparseSet(Gamemode, Entity));
