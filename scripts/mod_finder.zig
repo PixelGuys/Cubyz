@@ -87,6 +87,28 @@ pub fn makeModFeatureList(io: std.Io, gpa: std.mem.Allocator, modsFolder: []cons
 	try std.Io.Dir.cwd().writeFile(io, .{.data = featureList.items, .sub_path = outputFile});
 }
 
+pub fn makeModList(io: std.Io, gpa: std.mem.Allocator, modsFolder: []const u8, outputFolder: []const u8) !void {
+	var modList: std.ArrayListUnmanaged(u8) = .empty;
+	defer modList.deinit(gpa);
+
+	var modDir = try std.Io.Dir.cwd().openDir(io, modsFolder, .{.iterate = true});
+	defer modDir.close(io);
+
+	var iterator = modDir.iterate();
+	while (try iterator.next(io)) |modEntry| {
+		if (modEntry.kind != .directory) continue;
+
+		try modList.print(gpa, "pub const {s} = @import(\"{s}/info.zig\");\n", .{modEntry.name, modEntry.name});
+	}
+
+	try modList.appendSlice(gpa, testText);
+	try modList.append(gpa, '\n');
+
+	const outputFile = try std.fmt.allocPrint(gpa, "{s}/mods.zig", .{outputFolder});
+	defer gpa.free(outputFile);
+	try std.Io.Dir.cwd().writeFile(io, .{.data = modList.items, .sub_path = outputFile});
+}
+
 fn printUsage(args: std.process.Init) !noreturn {
 	const actualArgs = try std.mem.join(args.arena.allocator(), ", ", (try args.minimal.args.toSlice(args.arena.allocator()))[1..]);
 	std.log.err("Inccorect usage, found \n{s}\nexpected:\n<input mods folder> <output mods folder>", .{actualArgs});
@@ -100,6 +122,8 @@ pub fn main(args: std.process.Init) !void {
 	const modsFolder = argsIterator.next() orelse try printUsage(args);
 	const outputFolder = argsIterator.next() orelse try printUsage(args);
 	if (argsIterator.next() != null) try printUsage(args);
+
+	try makeModList(args.io, args.gpa, modsFolder, outputFolder);
 	
 	try makeModFeatureList(args.io, args.gpa, modsFolder, "rotations", outputFolder);
 }
