@@ -720,10 +720,7 @@ pub fn loadWorldAssets(assetFolder: []const u8, blockPalette: *Palette, itemPale
 	registerStructures(&worldAssets);
 	main.audio.music_tracks.registerTracks(&worldAssets.musicTracks);
 
-	iterator = worldAssets.particles.iterator();
-	while (iterator.next()) |entry| {
-		particles.particle_manager.register(assetFolder, entry.key_ptr.*, entry.value_ptr.*);
-	}
+	particles.particle_manager.registerParticles(&worldAssets.particles, assetFolder);
 
 	// Biomes:
 	var nextBiomeNumericId: u32 = 0;

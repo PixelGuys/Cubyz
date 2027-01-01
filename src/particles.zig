@@ -2,6 +2,7 @@ const std = @import("std");
 
 const main = @import("main");
 const physics = @import("physics.zig");
+const assets = @import("assets.zig");
 const chunk_meshing = @import("renderer/chunk_meshing.zig");
 const graphics = @import("graphics.zig");
 const SSBO = graphics.SSBO;
@@ -12,6 +13,7 @@ const ZonElement = main.ZonElement;
 const random = @import("random.zig");
 const RandomRange = random.RandomRange;
 const vec = @import("vec.zig");
+const Assets = assets.Assets;
 const Mat4f = vec.Mat4f;
 const Vec3d = vec.Vec3d;
 const Vec4d = vec.Vec4d;
@@ -58,28 +60,47 @@ pub const particle_manager = struct { // MARK: particle_manager
 		particle_system.reset();
 	}
 
-	pub fn register(assetsFolder: []const u8, id: []const u8, zon: ZonElement) void {
-		const textureId = zon.get([]const u8, "texture") orelse {
-			std.log.err("Particle texture id was not specified for {s} ({s})", .{id, assetsFolder});
-			return;
-		};
+	pub fn registerParticles(zonElements: *Assets.ZonHashMap, assetsFolder: []const u8) void {
+		var iterator = zonElements.iterator();
+		while (iterator.next()) |entry| {
+			const id = entry.key_ptr.*;
+			const zon = entry.value_ptr.*;
+			const textureId = zon.get([]const u8, "texture") orelse {
+				std.log.err("Particle texture id was not specified for {s} ({s})", .{id, assetsFolder});
+				return;
+			};
 
-		const particleType = readTextureDataAndParticleType(assetsFolder, textureId);
-		var rotVel: RandomRange(f32) = RandomRange(f32).fromZon(zon.getChild("rotationVelocity")) orelse .init(20, 60);
-		rotVel.min = std.math.degreesToRadians(rotVel.min);
-		rotVel.max = std.math.degreesToRadians(rotVel.max);
-		const particleTypeLocal = ParticleTypeLocal{
-			.density = RandomRange(f32).fromZon(zon.getChild("density")) orelse .init(2, 3),
-			.rotVel = rotVel,
-			.dragCoefficient = RandomRange(f32).fromZon(zon.getChild("dragCoefficient")) orelse .init(0.5, 0.6),
-			.loopTime = RandomRange(f32).fromZon(zon.getChild("loopTime")),
-		};
+			const particleType = readTextureDataAndParticleType(assetsFolder, textureId);
+			var rotVel: RandomRange(f32) = RandomRange(f32).fromZon(zon.getChild("rotationVelocity")) orelse .init(20, 60);
+			rotVel.min = std.math.degreesToRadians(rotVel.min);
+			rotVel.max = std.math.degreesToRadians(rotVel.max);
+			const particleTypeLocal = ParticleTypeLocal{
+				.density = RandomRange(f32).fromZon(zon.getChild("density")) orelse .init(2, 3),
+				.rotVel = rotVel,
+				.dragCoefficient = RandomRange(f32).fromZon(zon.getChild("dragCoefficient")) orelse .init(0.5, 0.6),
+				.loopTime = RandomRange(f32).fromZon(zon.getChild("loopTime")),
+				.onCollide = blk: {
+					break :blk main.callbacks.ParticleCollideCallback.init(
+						zon.getChildOrNull("onCollide") orelse break :blk .noop,
+						.{
+							.particle = .{
+								.typ = @intCast(types.items.len),
+								.pos = undefined,
+							},
+						},
+					) orelse {
+						std.log.err("Failed to load onCollide event for particle {s}", .{id});
+						break :blk .noop;
+					};
+				},
+			};
 
-		particleTypeHashmap.put(main.worldArena.allocator, id, @intCast(types.items.len)) catch unreachable;
-		types.append(main.worldArena, particleType);
-		typesLocal.append(main.worldArena, particleTypeLocal);
+			particleTypeHashmap.put(main.worldArena.allocator, id, @intCast(types.items.len)) catch unreachable;
+			types.append(main.worldArena, particleType);
+			typesLocal.append(main.worldArena, particleTypeLocal);
 
-		std.log.debug("Registered particle type: {s}", .{id});
+			std.log.debug("Registered particle type: {s}", .{id});
+		}
 	}
 
 	fn readTextureDataAndParticleType(assetsFolder: []const u8, textureId: []const u8) ParticleType {
@@ -168,6 +189,7 @@ pub const particle_system = struct { // MARK: particle_system
 	var particles: [maxCapacity]Particle = undefined;
 	var particlesLocal: [maxCapacity]ParticleLocal = undefined;
 	var previousPlayerPos: Vec3i = undefined;
+	var isRemovingParticle: [maxCapacity]bool = undefined;
 
 	var mutex: main.utils.Mutex = .{};
 	var networkCreationQueue: main.List(struct { emitter: Emitter, pos: Vec3d, count: u32 }) = .empty;
@@ -233,12 +255,10 @@ pub const particle_system = struct { // MARK: particle_system
 		while (i < particleCount) {
 			const particle = &particles[i];
 			const particleLocal = &particlesLocal[i];
+
 			particle.currentFrame -= particleLocal.frameRate*deltaTime;
-			if (particle.currentFrame < 0) {
-				particleCount -= 1;
-				particles[i] = particles[particleCount];
-				particlesLocal[i] = particlesLocal[particleCount];
-				continue;
+			if (particle.currentFrame <= 0) {
+				markParticleForRemoval(i);
 			}
 
 			var pos: Vec3f = particle.pos;
@@ -255,35 +275,16 @@ pub const particle_system = struct { // MARK: particle_system
 
 			if (particleLocal.collides) {
 				var v3Pos = playerPos + (pos + prevPlayerPosDifference);
-				const size = particle_manager.types.items[particle.typ].size;
+				const particleType = particle_manager.types.items[particle.typ];
+				const particleTypeLocal = particle_manager.typesLocal.items[particle.typ];
+				const size = particleType.size;
 				const hitBox: physics.collision.Box = .{.min = @splat(size*-0.5), .max = @splat(size*0.5)};
 
 				const posDelta = particleLocal.velAndRotationVel*vecDeltaTime;
 
-				v3Pos[0] += posDelta[0];
-				if (physics.collision.collides(.client, .x, -posDelta[0], v3Pos, hitBox)) |box| {
-					if (posDelta[0] < 0) {
-						v3Pos[0] = box.max[0] - hitBox.min[0] + physics.epsilon;
-					} else {
-						v3Pos[0] = box.min[0] - hitBox.max[0] - physics.epsilon;
-					}
-				}
-				v3Pos[1] += posDelta[1];
-				if (physics.collision.collides(.client, .y, -posDelta[1], v3Pos, hitBox)) |box| {
-					if (posDelta[1] < 0) {
-						v3Pos[1] = box.max[1] - hitBox.min[1] + physics.epsilon;
-					} else {
-						v3Pos[1] = box.min[1] - hitBox.max[1] - physics.epsilon;
-					}
-				}
-				v3Pos[2] += posDelta[2];
-				if (physics.collision.collides(.client, .z, -posDelta[2], v3Pos, hitBox)) |box| {
-					if (posDelta[2] < 0) {
-						v3Pos[2] = box.max[2] - hitBox.min[2] + physics.epsilon;
-					} else {
-						v3Pos[2] = box.min[2] - hitBox.max[2] - physics.epsilon;
-					}
-				}
+				collideOnAxis(&v3Pos, posDelta, hitBox, 0, particleTypeLocal, particle, i);
+				collideOnAxis(&v3Pos, posDelta, hitBox, 1, particleTypeLocal, particle, i);
+				collideOnAxis(&v3Pos, posDelta, hitBox, 2, particleTypeLocal, particle, i);
 				pos = @as(Vec3f, @floatCast(v3Pos - playerPos));
 			} else {
 				const posDelta = particleLocal.velAndRotationVel*vecDeltaTime;
@@ -307,9 +308,42 @@ pub const particle_system = struct { // MARK: particle_system
 				@as(u32, light[5] >> 3);
 			particle.light = compressedLight;
 
+			if (isRemovingParticle[i]) {
+				removeParticle(i);
+				continue;
+			}
+
 			i += 1;
 		}
 		previousPlayerPos = playerPosInt;
+	}
+
+	fn collideOnAxis(v3Pos: *Vec3d, posDelta: Vec4f, hitBox: physics.collision.Box, comptime dir: u2, particleTypeLocal: ParticleTypeLocal, particle: *Particle, particleIndex: u32) void {
+		if (isRemovingParticle[particleIndex]) return;
+		var collisionDirection: Vec3f = .{0, 0, 0};
+		v3Pos.*[dir] += posDelta[dir];
+		if (physics.collision.collides(.client, @fromBackingInt(dir), -posDelta[dir], v3Pos.*, hitBox)) |box| {
+			if (posDelta[dir] < 0) {
+				collisionDirection[dir] = 1;
+				v3Pos.*[dir] = box.max[dir] - hitBox.min[dir] + physics.epsilon;
+			} else {
+				collisionDirection[dir] = -1;
+				v3Pos.*[dir] = box.min[dir] - hitBox.max[dir] - physics.epsilon;
+			}
+			_ = particleTypeLocal.onCollide.run(.{.source = particle, .pos = particle.pos, .particleIndex = particleIndex, .collisionDirection = collisionDirection});
+		}
+	}
+
+	pub fn markParticleForRemoval(i: u32) void {
+		isRemovingParticle[i] = true;
+	}
+
+	fn removeParticle(i: u32) void {
+		particleCount -= 1;
+		particles[i] = particles[particleCount];
+		particlesLocal[i] = particlesLocal[particleCount];
+		isRemovingParticle[i] = isRemovingParticle[particleCount];
+		isRemovingParticle[particleCount] = false;
 	}
 
 	fn addParticle(typ: u32, particleTypeLocal: ParticleTypeLocal, particleType: ParticleType, pos: Vec3d, vel: Vec3f, collides: bool, properties: EmitterProperties) void {
@@ -565,6 +599,7 @@ pub const ParticleTypeLocal = struct {
 	rotVel: RandomRange(f32),
 	dragCoefficient: RandomRange(f32),
 	loopTime: ?RandomRange(f32),
+	onCollide: main.callbacks.ParticleCollideCallback,
 };
 
 pub const Particle = extern struct {
