@@ -2136,7 +2136,7 @@ pub fn SparseSet(comptime T: type, comptime IdType: type) type { // MARK: Sparse
 			container: Self,
 			index: usize = 0,
 
-			pub const KeyValuePair = struct {key: IdType, valuePtr: *T};
+			pub const KeyValuePair = struct { key: IdType, valuePtr: *T };
 
 			pub fn next(self: *Iterator) ?KeyValuePair {
 				if (self.index >= self.container.dense.items.len) return null;

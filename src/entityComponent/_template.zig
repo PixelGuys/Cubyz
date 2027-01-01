@@ -31,7 +31,6 @@ const c = @import("c");
 pub var entityComponentID: main.entity.EntityComponentId = undefined;
 pub const entityComponentVersion = 0;
 
-
 const Component = struct {
 	pub fn init(reader: *main.utils.BinaryReader, version: u32) !Component {
 		_ = reader;

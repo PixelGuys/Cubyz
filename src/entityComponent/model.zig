@@ -61,7 +61,7 @@ const ServerComponent = struct {
 	pub fn init(reader: *main.utils.BinaryReader, version: u32) !ServerComponent {
 		if (version != entityComponentVersion) return error.InvalidComponentVersion;
 		return .{
-			.entityModel = .{.index = reader.readVarInt(u32) catch return error.UnreadableComponentData}
+			.entityModel = .{.index = reader.readVarInt(u32) catch return error.UnreadableComponentData},
 		};
 	}
 
