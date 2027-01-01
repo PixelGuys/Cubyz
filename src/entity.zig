@@ -57,6 +57,10 @@ pub fn ClientComponent(component_namespace: type, Container: type) type { // MAR
 				ptr.* = data;
 			}
 		}
+
+		pub fn iterator() Container.Iterator {
+			return container.iterator();
+		}
 	};
 }
 
@@ -110,6 +114,10 @@ pub fn ServerComponent(component_namespace: type, Container: type) type { // MAR
 				ptr.* = data;
 			}
 			main.entity.server.transmitChange(component_namespace, entity);
+		}
+
+		pub fn iterator() Container.Iterator {
+			return container.iterator();
 		}
 	};
 }

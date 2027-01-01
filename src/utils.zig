@@ -2131,6 +2131,26 @@ pub fn SparseSet(comptime T: type, comptime IdType: type) type { // MARK: Sparse
 			if (index == .noValue) return null;
 			return &self.dense.items[@backingInt(index)];
 		}
+
+		pub const Iterator = struct {
+			container: Self,
+			index: usize = 0,
+
+			pub const KeyValuePair = struct {key: IdType, valuePtr: *T};
+
+			pub fn next(self: *Iterator) ?KeyValuePair {
+				if (self.index >= self.container.dense.items.len) return null;
+				defer self.index += 1;
+				return .{
+					.key = self.container.denseToSparseIndex.items[self.index],
+					.valuePtr = &self.container.dense.items[self.index],
+				};
+			}
+		};
+
+		pub fn iterator(self: Self) Iterator {
+			return .{.container = self};
+		}
 	};
 }
 
