@@ -55,11 +55,10 @@ pub fn onOpen() void {
 
 	const list = VerticalList.init(.{padding, padding + 16}, 300, 0);
 	// Some miscellanious slots and buttons:
-	// TODO: armor slots, backpack slot + stack-based backpack inventory, other items maybe?
 	{
 		const row = HorizontalList.init();
 		blk: {
-			row.add(GuiComponent.BagSlot.init(.{0, 0}, main.entity.components.@"cubyz:bag".client.getBag(main.game.player.id) orelse break :blk));
+			row.add(GuiComponent.BagSlot.init(.{0, 0}, &(main.entity.components.@"cubyz:bag".client.getPtr(main.game.player.id) orelse break :blk).bag));
 		}
 		row.add(Button.initIcon(.{32, 0}, .{32, 32}, craftingIcon, .{.onAction = gui.openWindowCallback("inventory_crafting")}));
 		list.add(row);

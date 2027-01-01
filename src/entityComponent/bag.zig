@@ -26,81 +26,35 @@ const items = main.items;
 const ItemStack = items.ItemStack;
 const random = main.random;
 
-const c = @import("c");
-
 pub var entityComponentID: main.entity.EntityComponentId = undefined;
 pub const entityComponentVersion = 0;
 
 const playerBagSizeLimit = 120;
 
-// ############################# Client only stuff ################################
-pub const client = struct {
-	const Component = struct {
-		bag: items.Inventory.BagInventory,
-	};
-	pub var components: main.utils.SparseSet(Component, Entity) = .{};
+const Component = struct {
+	bag: items.Inventory.BagInventory,
 
-	pub fn init() void {}
-	pub fn deinit() void {
-		components.deinit(main.globalAllocator);
-	}
-	pub fn clear() void {
-		components.clear();
-	}
-
-	pub fn getBag(entity: Entity) ?*items.Inventory.BagInventory {
-		return &(components.get(entity) orelse return null).bag;
-	}
-
-	pub fn load(entity: Entity, reader: *utils.BinaryReader, version: u32) main.entity.EntityComponentLoadError!void {
+	pub fn init(reader: *main.utils.BinaryReader, version: u32) !Component {
 		if (version != entityComponentVersion) return error.InvalidComponentVersion;
-		const bag = &components.add(main.globalAllocator, entity).bag;
-		bag.* = .init(main.globalAllocator, playerBagSizeLimit);
+		var bag: items.Inventory.BagInventory = .init(main.globalAllocator, playerBagSizeLimit);
 		bag.fromBytes(reader) catch return error.UnreadableComponentData;
+		return .{.bag = bag};
 	}
-	pub fn unload(entity: Entity) void {
-		const bag = components.fetchRemove(entity) catch return;
-		bag.bag.deinit();
+
+	pub const empty: Component = .{
+		.bag = .init(main.globalAllocator, playerBagSizeLimit),
+	};
+
+	pub fn deinit(self: Component) void {
+		self.bag.deinit();
+	}
+
+	pub fn save(self: Component, writer: *utils.BinaryWriter, audience: main.entity.AudienceInfo) main.entity.ComponentSaveBehaviour {
+		if (audience != .disk and audience != .playerHimself) return .discard;
+		self.bag.toBytes(writer);
+		return .save;
 	}
 };
 
-// ############################# Server only stuff ################################
-pub const server = struct {
-	pub const Component = struct {
-		bag: items.Inventory.BagInventory,
-		pub fn save(self: Component, writer: *utils.BinaryWriter, audience: main.entity.AudienceInfo) main.entity.ComponentSaveBehaviour {
-			if (audience != .disk and audience != .playerHimself) return .discard;
-			self.bag.toBytes(writer);
-			return .save;
-		}
-	};
-	pub var components: main.utils.SparseSet(Component, Entity) = .{};
-
-	pub fn init() void {
-		components = .{};
-	}
-	pub fn deinit() void {
-		components.deinit(main.globalAllocator);
-	}
-
-	pub fn get(entity: Entity) ?Component {
-		return (components.get(entity) orelse return null).*;
-	}
-	pub fn getBag(entity: Entity) ?*items.Inventory.BagInventory {
-		return &(components.get(entity) orelse return null).bag;
-	}
-	pub fn loadFromData(entity: Entity, reader: *utils.BinaryReader, version: u32) main.entity.EntityComponentLoadError!void {
-		if (version != entityComponentVersion) return error.InvalidComponentVersion;
-		const bag = &components.add(main.globalAllocator, entity).bag;
-		bag.* = .init(main.globalAllocator, playerBagSizeLimit);
-		bag.fromBytes(reader) catch return error.UnreadableComponentData;
-	}
-	pub fn loadEmpty(entity: Entity) void {
-		const bag = &components.add(main.globalAllocator, entity).bag;
-		bag.* = .init(main.globalAllocator, playerBagSizeLimit);
-	}
-	pub fn unload(entity: Entity) void {
-		const bag = components.fetchRemove(entity) catch return;
-		bag.bag.deinit();
-	}
-};
+pub const client = main.entity.ClientComponent(@This(), Component, main.utils.SparseSet(Component, Entity));
+pub const server = main.entity.ServerComponent(@This(), Component, main.utils.SparseSet(Component, Entity));

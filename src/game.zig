@@ -159,8 +159,8 @@ pub const player = struct { // MARK: player
 		return jumpCoyote;
 	}
 
-	pub fn updateGamemode(newGamemode: main.entity.components.@"cubyz:gamemode".Gamemode) void {
-		if (newGamemode != .creative) {
+	fn checkGamemode() void {
+		if (getGamemode() != .creative) {
 			isFlying.store(false, .monotonic);
 			isGhost.store(false, .monotonic);
 			hyperSpeed.store(false, .monotonic);
@@ -627,6 +627,7 @@ pub fn update(deltaTime: f64) void { // MARK: update()
 		main.exitToMenu();
 		return;
 	};
+	player.checkGamemode();
 
 	physics.calculateVolumeProperties(.client, &player.volumeProperties, player.super.pos, player.outerBoundingBox, physics.playerAirTerminalVelocity);
 	if (player.isFlying.load(.monotonic)) {

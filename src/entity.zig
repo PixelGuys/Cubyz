@@ -8,6 +8,115 @@ const Vec4f = vec.Vec4f;
 
 pub const components = @import("entityComponent/_list.zig");
 
+// TODO: Use Container.Child instead of passing ComponentType after https://github.com/zigtools/zls/issues/1993
+pub fn ClientComponent(component_namespace: type, ComponentType: type, Container: type) type { // MARK: ClientComponent
+	_ = component_namespace;
+	return struct {
+		var container: Container = undefined;
+		pub fn init() void {
+			container = .{};
+		}
+		pub fn deinit() void {
+			container.deinit(main.globalAllocator);
+		}
+		pub fn clear() void {
+			container.clear();
+		}
+
+		pub fn load(entity: Entity, reader: *main.utils.BinaryReader, version: u32) main.entity.EntityComponentLoadError!void {
+			const data: ComponentType = try .init(reader, version);
+			put(entity, data);
+		}
+		pub fn unload(entity: Entity) void {
+			var component = container.fetchRemove(entity) catch return;
+			component.deinit();
+		}
+
+		pub fn get(entity: Entity) ?ComponentType {
+			return (container.get(entity) orelse return null).*;
+		}
+
+		pub fn getPtr(entity: Entity) ?*ComponentType {
+			return container.get(entity);
+		}
+
+		pub fn getOrPut(entity: Entity, initalValue: ComponentType) *ComponentType {
+			return container.get(entity) orelse {
+				const result = container.add(main.globalAllocator, entity);
+				result.* = initalValue;
+				return result;
+			};
+		}
+
+		pub fn put(entity: Entity, data: ComponentType) void {
+			if (container.get(entity)) |ptr| {
+				ptr.deinit();
+				ptr.* = data;
+			} else {
+				const ptr = container.add(main.globalAllocator, entity);
+				ptr.* = data;
+			}
+		}
+
+		pub fn iterator() Container.Iterator {
+			return container.iterator();
+		}
+	};
+}
+
+// TODO: Use Container.Child instead of passing ComponentType after https://github.com/zigtools/zls/issues/1993
+pub fn ServerComponent(component_namespace: type, ComponentType: type, Container: type) type { // MARK: ServerComponent
+	return struct {
+		var container: Container = undefined;
+		pub fn init() void {
+			container = .{};
+		}
+		pub fn deinit() void {
+			container.deinit(main.globalAllocator);
+		}
+
+		pub fn loadFromData(entity: Entity, reader: *main.utils.BinaryReader, version: u32) main.entity.EntityComponentLoadError!void {
+			const data: ComponentType = try .init(reader, version);
+			put(entity, data);
+		}
+		pub fn unload(entity: Entity) void {
+			var component = container.fetchRemove(entity) catch return;
+			component.deinit();
+		}
+
+		pub fn get(entity: Entity) ?ComponentType {
+			return (container.get(entity) orelse return null).*;
+		}
+
+		pub fn getPtr(entity: Entity) ?*ComponentType {
+			return container.get(entity);
+		}
+
+		pub fn getOrPut(entity: Entity, initalValue: ComponentType) *ComponentType {
+			return container.get(entity) orelse {
+				const result = container.add(main.globalAllocator, entity);
+				result.* = initalValue;
+				return result;
+			};
+		}
+
+		pub fn put(entity: Entity, data: ComponentType) void {
+			if (container.get(entity)) |ptr| {
+				ptr.deinit();
+				ptr.* = data;
+			} else {
+				const ptr = container.add(main.globalAllocator, entity);
+				ptr.* = data;
+			}
+			main.entity.server.transmitChange(component_namespace, entity);
+		}
+
+		pub fn iterator() Container.Iterator {
+			return container.iterator();
+		}
+	};
+}
+
 pub const EntityNetworkData = struct {
 	id: main.entity.Entity,
 	pos: Vec3d,

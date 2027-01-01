@@ -305,27 +305,27 @@ pub const User = struct { // MARK: User
 			}
 		}
 		if (main.entity.components.@"cubyz:bag".server.get(self.id) == null) {
-			main.entity.components.@"cubyz:bag".server.loadEmpty(self.id);
+			main.entity.components.@"cubyz:bag".server.put(self.id, .empty);
 		}
 		if (main.entity.components.@"cubyz:gamemode".server.get(self.id) == null) {
 			main.entity.components.@"cubyz:gamemode".server.put(self.id, world.?.settings.defaultGamemode);
 		}
 		if (main.entity.components.@"cubyz:permissions".server.get(self.id) == null) {
-			main.entity.components.@"cubyz:permissions".server.loadEmpty(self.id);
+			main.entity.components.@"cubyz:permissions".server.put(self.id, .empty);
 		}
-		main.entity.components.@"cubyz:permissions".server.addToGroup(self.id, permission.Group.default);
+		main.entity.components.@"cubyz:permissions".server.getOrPut(self.id, .empty).addToGroup(permission.Group.default);
 
 		if (self.isLocal) {
-			main.entity.components.@"cubyz:permissions".server.addToGroup(self.id, permission.Group.moderator);
+			main.entity.components.@"cubyz:permissions".server.getPtr(self.id).?.addToGroup(permission.Group.moderator);
 			if (world.?.settings.allowCheats) {
-				main.entity.components.@"cubyz:permissions".server.addPermission(self.id, .white, "/");
+				main.entity.components.@"cubyz:permissions".server.getPtr(self.id).?.addPermission(.white, "/");
 			}
 		}
 
 		self.interpolation.init(@ptrCast(&self.player().pos), @ptrCast(&self.player().vel));
 		self.loadUnloadChunks();
 
-		main.entity.components.@"cubyz:player".server.load(self.id, @truncate(self.playerIndex));
+		main.entity.components.@"cubyz:player".server.put(self.id, .{.playerIndex = @truncate(self.playerIndex)});
 	}
 
 	fn simArrIndex(x: i32) usize {

@@ -451,6 +451,7 @@ pub const NeverFailingAllocator = struct { // MARK: NeverFailingAllocator
 	/// * `resize` which returns `false` when the `Allocator` implementation cannot
 	///   change the size without relocating the allocation.
 	pub fn realloc(self: NeverFailingAllocator, old_mem: anytype, new_n: usize) std.meta.Slice(std.meta.AbsorbSentinel(@TypeOf(old_mem))) {
+		if (@sizeOf(@TypeOf(old_mem[0])) == 0) return old_mem.ptr[0..new_n]; // https://codeberg.org/ziglang/zig/issues/38182
 		return self.allocator.realloc(old_mem, new_n) catch unreachable;
 	}
 
@@ -460,6 +461,7 @@ pub const NeverFailingAllocator = struct { // MARK: NeverFailingAllocator
 		new_n: usize,
 		return_address: usize,
 	) std.meta.Slice(std.meta.AbsorbSentinel(@TypeOf(old_mem))) {
+		if (@sizeOf(@TypeOf(old_mem[0])) == 0) return old_mem.ptr[0..new_n]; // https://codeberg.org/ziglang/zig/issues/38182
 		return self.allocator.reallocAdvanced(old_mem, new_n, return_address) catch unreachable;
 	}
 

@@ -1417,8 +1417,8 @@ pub const Command = struct { // MARK: Command
 		fn run(self: MoveToPlayerBag, ctx: Context) error{serverFailure}!void {
 			std.debug.assert(ctx.side == .client or ctx.user != null);
 			const bag = switch (ctx.side) {
-				.client => @"cubyz:bag".client.getBag(main.game.player.id).?,
-				.server => @"cubyz:bag".server.getBag((ctx.user orelse return error.serverFailure).id) orelse return error.serverFailure,
+				.client => &@"cubyz:bag".client.getPtr(main.game.player.id).?.bag,
+				.server => &(@"cubyz:bag".server.getPtr((ctx.user orelse return error.serverFailure).id) orelse return error.serverFailure).bag,
 			};
 			ctx.execute(.{.moveToBag = .{.dest = bag, .source = self.source, .amount = self.amount}});
 		}
@@ -1454,8 +1454,8 @@ pub const Command = struct { // MARK: Command
 		fn run(self: TakeFromPlayerBag, ctx: Context) error{serverFailure}!void {
 			std.debug.assert(ctx.side == .client or ctx.user != null);
 			const bag = switch (ctx.side) {
-				.client => @"cubyz:bag".client.getBag(main.game.player.id).?,
-				.server => @"cubyz:bag".server.getBag((ctx.user orelse return error.serverFailure).id) orelse return error.serverFailure,
+				.client => &@"cubyz:bag".client.getPtr(main.game.player.id).?.bag,
+				.server => &(@"cubyz:bag".server.getPtr((ctx.user orelse return error.serverFailure).id) orelse return error.serverFailure).bag,
 			};
 			var amount: u16 = 0;
 			const item = bag.peek(0).item;

@@ -22,74 +22,25 @@ const BinaryReader = main.utils.BinaryReader;
 pub var entityComponentID: main.entity.EntityComponentId = undefined;
 pub const entityComponentVersion = 0;
 
-// ############################# Client only stuff ################################
-pub const client = struct {
-	const Component = struct {
-		playerIndex: u32,
-	};
-	pub var components: main.utils.SparseSet(Component, Entity) = .{};
+const Component = struct {
+	playerIndex: u32,
 
-	pub fn init() void {}
-	pub fn deinit() void {
-		components.deinit(main.globalAllocator);
-	}
-	pub fn clear() void {
-		components.clear();
-	}
-	pub fn load(entity: Entity, reader: *utils.BinaryReader, version: u32) main.entity.EntityComponentLoadError!void {
-		if (version != 0) return error.InvalidComponentVersion;
-		const playerIndex = reader.readVarInt(u32) catch return error.UnreadableComponentData;
+	pub fn init(reader: *main.utils.BinaryReader, version: u32) !Component {
+		if (version != entityComponentVersion) return error.InvalidComponentVersion;
 
-		const ptr = components.get(entity) orelse components.add(main.globalAllocator, entity);
-		ptr.* = Component{
-			.playerIndex = playerIndex,
+		return .{
+			.playerIndex = reader.readVarInt(u32) catch return error.UnreadableComponentData,
 		};
 	}
-	pub fn unload(entity: Entity) void {
-		components.remove(entity) catch {};
-	}
-	pub fn get(entity: Entity) ?*Component {
-		return components.get(entity);
+
+	pub fn deinit(_: Component) void {}
+
+	pub fn save(self: Component, writer: *utils.BinaryWriter, audience: main.entity.AudienceInfo) main.entity.ComponentSaveBehaviour {
+		if (audience == .disk) return .discard;
+		writer.writeVarInt(u32, self.playerIndex);
+		return .save;
 	}
 };
 
-// ############################# Server only stuff ################################
-
-pub const server = struct {
-	pub const Component = struct {
-		playerIndex: u32, // model
-		pub fn save(self: Component, writer: *utils.BinaryWriter, audience: main.entity.AudienceInfo) main.entity.ComponentSaveBehaviour {
-			if (audience == .disk) return .discard;
-			writer.writeVarInt(u32, self.playerIndex);
-			return .save;
-		}
-	};
-	var components: main.utils.SparseSet(Component, Entity) = undefined;
-	pub fn init() void {
-		components = .{};
-	}
-	pub fn deinit() void {
-		components.deinit(main.globalAllocator);
-	}
-	pub fn loadFromData(entity: Entity, reader: *utils.BinaryReader, version: u32) main.entity.EntityComponentLoadError!void {
-		if (version != 0) return error.InvalidComponentVersion;
-		const playerIndex = reader.readVarInt(u32) catch return error.UnreadableComponentData;
-
-		load(entity, playerIndex);
-	}
-	pub fn load(entity: Entity, playerIndex: u32) void {
-		put(entity, Component{
-			.playerIndex = playerIndex,
-		});
-	}
-	pub fn unload(entity: Entity) void {
-		components.remove(entity) catch {};
-	}
-	pub fn put(entity: Entity, renderComponent: Component) void {
-		const ptr = components.get(entity) orelse components.add(main.globalAllocator, entity);
-		ptr.* = renderComponent;
-	}
-	pub fn get(entity: Entity) ?*Component {
-		return components.get(entity);
-	}
-};
+pub const client = main.entity.ClientComponent(@This(), Component, main.utils.SparseSet(Component, Entity));
+pub const server = main.entity.ServerComponent(@This(), Component, main.utils.SparseSet(Component, Entity));

@@ -1143,16 +1143,10 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 	}
 
 	pub fn breakBlock(inventory: main.items.Inventory.ClientInventory, slot: u32, deltaTime: f64) void {
-		const swinging = main.entity.components.@"cubyz:swinging".client.get(main.game.player.id) orelse blk: {
-			main.entity.components.@"cubyz:swinging".client.put(main.game.player.id);
-			break :blk main.entity.components.@"cubyz:swinging".client.get(main.game.player.id).?;
-		};
+		const swinging = main.entity.components.@"cubyz:swinging".client.getOrPut(main.game.player.id, .{});
 
 		const selection = getSelection(inventory.getItem(slot), .client) orelse return;
-		const breaking = main.entity.components.@"cubyz:breaking".client.get(main.game.player.id) orelse blk: {
-			main.entity.components.@"cubyz:breaking".client.put(main.game.player.id, selection.blockPos);
-			break :blk main.entity.components.@"cubyz:breaking".client.get(main.game.player.id).?;
-		};
+		const breaking = main.entity.components.@"cubyz:breaking".client.getOrPut(main.game.player.id, .{.blockPos = @splat(0)});
 		const stack = inventory.getStack(slot);
 		const isSelectionWand = stack.item == .baseItem and std.mem.eql(u8, stack.item.baseItem.id(), "cubyz:selection_wand");
 		if (isSelectionWand) {
@@ -1163,7 +1157,7 @@ pub const mesh_selection = struct { // MARK: mesh_selection
 
 		if (@reduce(.Or, breaking.blockPos != selection.blockPos)) {
 			mesh_storage.removeBreakingAnimation(breaking.blockPos);
-			main.entity.components.@"cubyz:breaking".client.put(main.game.player.id, selection.blockPos);
+			breaking.* = .{.blockPos = selection.blockPos};
 			swinging.currentSwingProgress = 0;
 			swinging.currentSwingTime = 0;
 		}
