@@ -17,9 +17,6 @@ const Vec3f = vec.Vec3f;
 const NeverFailingAllocator = main.heap.NeverFailingAllocator;
 const EntityModel = main.entity_model.EntityModel;
 
-const c = @import("c");
-const Self = @This();
-
 pub var entityComponentID: main.entity.EntityComponentId = undefined;
 pub const entityComponentVersion = 0;
 

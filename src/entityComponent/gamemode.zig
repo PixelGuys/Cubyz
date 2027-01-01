@@ -31,8 +31,6 @@ const c = @import("c");
 pub var entityComponentID: main.entity.EntityComponentId = undefined;
 pub const entityComponentVersion = 0;
 
-const Self = @This();
-
 pub const Gamemode = enum(u8) {
 	survival = 0,
 	creative = 1,
