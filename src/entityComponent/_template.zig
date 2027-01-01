@@ -38,10 +38,6 @@ const Component = struct {
 		return .{};
 	}
 
-	pub fn initEmpty() Component {
-		return .{};
-	}
-
 	pub fn deinit(self: Component) void {
 		_ = self;
 	}

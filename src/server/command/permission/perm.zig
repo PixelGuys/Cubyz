@@ -41,9 +41,9 @@ pub fn execute(args: Args, source: Source) void {
 			}
 
 			switch (params.action) {
-				.add => main.entity.components.@"cubyz:permissions".server.getOrPut(target.user.id).addPermission(listType, params.permissionPath.path),
+				.add => main.entity.components.@"cubyz:permissions".server.getOrPut(target.user.id, .empty).addPermission(listType, params.permissionPath.path),
 				.remove => {
-					if (!main.entity.components.@"cubyz:permissions".server.getOrPut(target.user.id).removePermission(listType, params.permissionPath.path)) {
+					if (!main.entity.components.@"cubyz:permissions".server.getOrPut(target.user.id, .empty).removePermission(listType, params.permissionPath.path)) {
 						source.sendMessage("#ff0000Permission path {s} is not present inside users permission {s}list", .{params.permissionPath.path, @tagName(listType)});
 					}
 				},

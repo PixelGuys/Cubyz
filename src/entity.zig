@@ -40,10 +40,10 @@ pub fn ClientComponent(component_namespace: type, Container: type) type { // MAR
 			return container.get(entity);
 		}
 
-		pub fn getOrPut(entity: Entity) *ComponentType {
+		pub fn getOrPut(entity: Entity, initalValue: ComponentType) *ComponentType {
 			return container.get(entity) orelse {
 				const result = container.add(main.globalAllocator, entity);
-				result.* = .initEmpty();
+				result.* = initalValue;
 				return result;
 			};
 		}
@@ -79,11 +79,6 @@ pub fn ServerComponent(component_namespace: type, Container: type) type { // MAR
 			const data: ComponentType = try .init(reader, version);
 			put(entity, data);
 		}
-		pub fn loadEmpty(entity: Entity) void {
-			const component = container.add(main.globalAllocator, entity);
-			errdefer container.remove(entity) catch unreachable;
-			component.* = .initEmpty();
-		}
 		pub fn unload(entity: Entity) void {
 			var component = container.fetchRemove(entity) catch return;
 			component.deinit();
@@ -97,10 +92,10 @@ pub fn ServerComponent(component_namespace: type, Container: type) type { // MAR
 			return container.get(entity);
 		}
 
-		pub fn getOrPut(entity: Entity) *ComponentType {
+		pub fn getOrPut(entity: Entity, initalValue: ComponentType) *ComponentType {
 			return container.get(entity) orelse {
 				const result = container.add(main.globalAllocator, entity);
-				result.* = .initEmpty();
+				result.* = initalValue;
 				return result;
 			};
 		}

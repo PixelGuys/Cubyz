@@ -305,15 +305,15 @@ pub const User = struct { // MARK: User
 			}
 		}
 		if (main.entity.components.@"cubyz:bag".server.get(self.id) == null) {
-			main.entity.components.@"cubyz:bag".server.loadEmpty(self.id);
+			main.entity.components.@"cubyz:bag".server.put(self.id, .empty);
 		}
 		if (main.entity.components.@"cubyz:gamemode".server.get(self.id) == null) {
 			main.entity.components.@"cubyz:gamemode".server.put(self.id, world.?.settings.defaultGamemode);
 		}
 		if (main.entity.components.@"cubyz:permissions".server.get(self.id) == null) {
-			main.entity.components.@"cubyz:permissions".server.loadEmpty(self.id);
+			main.entity.components.@"cubyz:permissions".server.put(self.id, .empty);
 		}
-		main.entity.components.@"cubyz:permissions".server.getOrPut(self.id).addToGroup(permission.Group.default);
+		main.entity.components.@"cubyz:permissions".server.getOrPut(self.id, .empty).addToGroup(permission.Group.default);
 
 		if (self.isLocal) {
 			main.entity.components.@"cubyz:permissions".server.getPtr(self.id).?.addToGroup(permission.Group.moderator);

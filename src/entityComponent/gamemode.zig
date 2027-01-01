@@ -40,10 +40,6 @@ pub const Gamemode = enum(u8) {
 		return reader.readEnum(Gamemode) catch return error.UnreadableComponentData;
 	}
 
-	pub fn initEmpty() Gamemode {
-		return .creative;
-	}
-
 	pub fn deinit(_: Gamemode) void {}
 
 	pub fn save(self: Gamemode, writer: *utils.BinaryWriter, audience: main.entity.AudienceInfo) main.entity.ComponentSaveBehaviour {

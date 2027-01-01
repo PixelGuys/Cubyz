@@ -40,10 +40,6 @@ const ClientComponent = struct {
 		};
 	}
 
-	pub fn initEmpty() ClientComponent {
-		return .{.entityModel = undefined};
-	}
-
 	pub fn deinit(self: ClientComponent) void {
 		main.globalAllocator.free(self.matrices);
 		main.globalAllocator.free(self.nodes);
@@ -60,10 +56,6 @@ const ServerComponent = struct {
 		return .{
 			.entityModel = .{.index = reader.readVarInt(u32) catch return error.UnreadableComponentData},
 		};
-	}
-
-	pub fn initEmpty() ServerComponent {
-		return .{.entityModel = undefined};
 	}
 
 	pub fn deinit(_: ServerComponent) void {}

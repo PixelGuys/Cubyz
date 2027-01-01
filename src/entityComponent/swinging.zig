@@ -44,10 +44,6 @@ const Component = struct {
 		};
 	}
 
-	pub fn initEmpty() Component {
-		return .{};
-	}
-
 	pub fn deinit(_: Component) void {}
 
 	pub fn save(self: Component, writer: *utils.BinaryWriter, audience: main.entity.AudienceInfo) main.entity.ComponentSaveBehaviour {

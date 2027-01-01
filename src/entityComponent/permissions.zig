@@ -30,7 +30,7 @@ const ServerComponent = struct {
 
 	pub fn init(reader: *main.utils.BinaryReader, version: u32) !ServerComponent {
 		if (version != entityComponentVersion) return error.InvalidComponentVersion;
-		var component: ServerComponent = .initEmpty();
+		var component: ServerComponent = .empty;
 		component.permissions.fromBytes(reader) catch return error.UnreadableComponentData;
 		const len = reader.readVarInt(usize) catch return error.UnreadableComponentData;
 		for (0..len) |_| {
@@ -43,12 +43,10 @@ const ServerComponent = struct {
 		return component;
 	}
 
-	pub fn initEmpty() ServerComponent {
-		return .{
-			.permissions = .init(main.globalAllocator),
-			.permissionGroups = .empty,
-		};
-	}
+	pub const empty: ServerComponent = .{
+		.permissions = .init(main.globalAllocator),
+		.permissionGroups = .empty,
+	};
 
 	pub fn deinit(self: ServerComponent) void {
 		self.permissions.deinit();

@@ -43,9 +43,9 @@ const Component = struct {
 		return .{.bag = bag};
 	}
 
-	pub fn initEmpty() Component {
-		return .{.bag = .init(main.globalAllocator, playerBagSizeLimit)};
-	}
+	pub const empty: Component = .{
+		.bag = .init(main.globalAllocator, playerBagSizeLimit),
+	};
 
 	pub fn deinit(self: Component) void {
 		self.bag.deinit();
